@@ -119,6 +119,39 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
         assertAuditEventSchema(openApi);
         assertChangeRequestApprovalInboxContract(openApi);
         assertWorkDiaryContract(openApi);
+        String laborPdf = "/api/v1/company/workforce/employments/{employmentId}/contract-terms/{employmentVersion}/document";
+        String commercialPdf = "/api/v1/company/contracts/{contractId}/document";
+        for (String path : List.of(laborPdf, commercialPdf)) {
+            assertOperation(reportRoot, path, "get", "200", "404");
+            assertOperation(reportRoot, path, "post", "200", "201", "400", "403", "404", "409", "413", "503");
+            assertOperation(reportRoot, path + "/download", "get", "200", "404", "503");
+            var methods = reportRoot.path("paths").path(path);
+            assertEquals("binary", methods.at("/post/requestBody/content/multipart~1form-data/schema/properties/file/format").asText());
+            assertEquals("binary", reportRoot.path("paths").path(path + "/download")
+                    .at("/get/responses/200/content/application~1pdf/schema/format").asText());
+            var expected = path.equals(laborPdf) ? Set.of("employmentId", "employmentVersion") : Set.of("contractId");
+            for (String method : List.of("get", "post")) {
+                Set<String> actual = new TreeSet<>();
+                for (var parameter : methods.path(method).path("parameters")) {
+                    assertTrue(parameter.path("required").asBoolean(), parameter.toString());
+                    actual.add(parameter.path("name").asText());
+                }
+                assertEquals(expected, actual);
+            }
+        }
+        String chargeLedger = "/api/v1/platform/subscriptions/charge-ledger";
+        assertOperation(reportRoot, chargeLedger, "get", "200", "400", "401", "403");
+        assertOperation(reportRoot, chargeLedger + "/{chargeId}", "get", "200", "400", "401", "403", "404");
+        assertOperation(reportRoot, chargeLedger + "/{chargeId}/notices", "get", "200", "400", "401", "403", "404");
+        assertEquals("#/components/schemas/PlatformChargeSummaryResponse",
+                reportRoot.path("paths").path(chargeLedger + "/{chargeId}")
+                        .at("/get/responses/200/content/application~1json/schema/$ref").asText());
+        String workforce = "/api/v1/company/workforce";
+        String employment = workforce + "/employments/{employmentId}";
+        assertOperation(reportRoot, workforce + "/employment-dates", "get", "200", "403");
+        assertOperation(reportRoot, employment + "/periods/{kind}", "get", "200", "403", "404");
+        assertOperation(reportRoot, employment + "/periods/{kind}/{periodId}/revisions", "get", "200", "403", "404");
+        assertOperation(reportRoot, employment + "/periods/{kind}/{periodId}", "put", "200", "202", "400", "403", "404", "409");
 
         String exportPath = System.getenv("OPENAPI_EXPORT_PATH");
         if (exportPath != null && !exportPath.isBlank()) {
@@ -1225,6 +1258,12 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
         assertTrue(responseProperties.has("requester"));
         assertTrue(responseProperties.has("entity"));
         assertTrue(responseProperties.has("proposedSummary"));
+        assertTrue(responseProperties.path("billingReview").toString().contains("#/components/schemas/BillingApprovalReviewResponse"));
+        for (String schema : List.of("BillingApprovalReviewResponse", "BillingApprovalReviewServiceResponse")) {
+            var amount = document.at("/components/schemas/" + schema + "/properties/proposedAmount");
+            assertEquals("string", amount.path("type").asText());
+            assertEquals("decimal", amount.path("format").asText());
+        }
         JsonNode requesterProperties = document.at("/components/schemas/ChangeRequestRequesterResponse/properties");
         assertTrue(requesterProperties.has("id"));
         assertTrue(requesterProperties.has("displayName"));

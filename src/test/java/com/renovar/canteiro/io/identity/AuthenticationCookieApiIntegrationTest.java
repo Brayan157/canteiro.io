@@ -10,10 +10,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
@@ -37,6 +42,9 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
 
     @Autowired
     private PasswordHasher passwordHasher;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Test
     void remembersAccessInHttpOnlyCookieAndRotatesItWithoutReturningRefreshToken() throws Exception {
@@ -83,6 +91,96 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
                 .andReturn();
 
         assertEquals(0, requireRefreshCookie(logout).getMaxAge());
+
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(rotatedCookie)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        for (var request : java.util.List.of(post("/api/v1/auth/logout").cookie(rotatedCookie), post("/api/v1/auth/logout"))) {
+            MvcResult repeated = mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isNoContent()).andReturn();
+            assertEquals(0, requireRefreshCookie(repeated).getMaxAge());
+            assertEquals(rotatedCookie.getPath(), requireRefreshCookie(repeated).getPath());
+        }
+    }
+
+    @Test
+    void locksNormalizedIdentityAcrossOriginsAndResetsFailuresOnSuccess() throws Exception {
+        String email = "throttle-account@example.test";
+        createActiveUser(email);
+        var tasks = IntStream.range(0, 6).mapToObj(n -> (Callable<Integer>) () ->
+                attempt(n % 2 == 0 ? email : email.toUpperCase(java.util.Locale.ROOT),
+                        "Wrong-password", "192.0.2." + (10 + n)).getResponse().getStatus()).toList();
+        try (var workers = Executors.newFixedThreadPool(6)) {
+            var outcomes = workers.invokeAll(tasks);
+            var statuses = new java.util.ArrayList<Integer>();
+            for (var outcome : outcomes) {
+                statuses.add(outcome.get());
+            }
+            assertEquals(5, java.util.Collections.frequency(statuses, 401));
+            assertEquals(1, java.util.Collections.frequency(statuses, 429));
+        }
+        assertLimited(attempt(email, PASSWORD, "192.0.2.20"), 60);
+        unlock(email);
+        assertEquals(401, attempt(email, "Wrong-password", "192.0.2.20").getResponse().getStatus());
+        assertLimited(attempt(email, PASSWORD, "192.0.2.20"), 300);
+        unlock(email);
+        assertEquals(401, attempt(email, "Wrong-password", "192.0.2.20").getResponse().getStatus());
+        assertLimited(attempt(email, PASSWORD, "192.0.2.20"), 900);
+        unlock(email);
+        assertEquals(200, attempt(email, PASSWORD, "192.0.2.20").getResponse().getStatus());
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, attempt(email, "Wrong-password", "192.0.2.20").getResponse().getStatus());
+        }
+        assertLimited(attempt(email, PASSWORD, "192.0.2.20"), 60);
+    }
+
+    @Test
+    void appliesTheSameLimitsToUnknownAccountsAndIgnoresClientForwardingHeaders() throws Exception {
+        String email = "missing-account@example.test";
+        String origin = "198.51.100.1";
+        for (int i = 0; i < 5; i++) {
+            var response = attempt(email, "Wrong-password", origin).getResponse();
+            assertEquals(401, response.getStatus());
+            assertTrue(response.getContentAsString().contains("Invalid email or password"));
+        }
+        for (int i = 5; i < 30; i++) {
+            assertLimited(attempt(email, "Wrong-password", origin), 60);
+        }
+        assertLimited(attempt("different-account@example.test", "Wrong-password", origin), 60);
+        assertEquals(401, attempt("different-account@example.test", "Wrong-password", "198.51.100.2")
+                .getResponse().getStatus());
+    }
+
+    private void unlock(String email) {
+        jdbc.sql("""
+                UPDATE login_attempt_limit SET blocked_until = CURRENT_TIMESTAMP - INTERVAL '1 second'
+                WHERE scope = 'ACCOUNT' AND subject_hash = encode(digest(:email, 'sha256'), 'hex')
+                """).param("email", email).update();
+    }
+
+    private void assertLimited(MvcResult result, long maximumDelay) throws Exception {
+        var response = result.getResponse();
+        assertEquals(429, response.getStatus());
+        long retry = Long.parseLong(response.getHeader("Retry-After"));
+        assertTrue(retry > 0 && retry <= maximumDelay);
+        assertTrue(response.getContentAsString().contains("LOGIN_RATE_LIMITED"));
+        assertFalse(response.getContentAsString().contains("@example.test"));
+    }
+
+    private MvcResult attempt(String email, String password, String origin) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s","rememberAccess":false}
+                                """.formatted(email, password))
+                        .header("Origin", "http://localhost:5173")
+                        .header("X-Forwarded-For", java.util.UUID.randomUUID().toString())
+                        .with(request -> {
+                            request.setRemoteAddr(origin);
+                            return request;
+                        }))
+                .andExpect(header().string("Access-Control-Expose-Headers",
+                        org.hamcrest.Matchers.containsString("Retry-After")))
+                .andReturn();
     }
 
     @Test

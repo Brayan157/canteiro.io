@@ -5,6 +5,8 @@ public enum AuditModule {
     COMPANY,
     USERS,
     EMPLOYEES,
+    VACATIONS,
+    NOTICE_PERIODS,
     ROLES,
     CUSTOMERS,
     WORKS,

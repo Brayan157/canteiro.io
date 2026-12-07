@@ -1,6 +1,8 @@
 package com.renovar.canteiro.io.workforce;
 
 import com.renovar.canteiro.io.AbstractPostgresIntegrationTest;
+import com.renovar.canteiro.io.employees.domain.AsoAttachmentScanner;
+import com.renovar.canteiro.io.employees.domain.AsoAttachmentScanner.Verdict;
 import com.renovar.canteiro.io.shared.api.error.ApiException;
 import com.renovar.canteiro.io.shared.infrastructure.storage.StorageProvider;
 import com.renovar.canteiro.io.tenancy.application.TenantContextHolder;
@@ -15,18 +17,27 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -36,6 +47,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -47,6 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
+@ActiveProfiles({"aso-synthetic", "training-certificates", "occupational-exam-attachments"})
 class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTest {
     private static final LocalDate FIRST_DAY = LocalDate.of(2026, 10, 1);
     private static final LocalDate LAST_DAY = LocalDate.of(2026, 10, 10);
@@ -70,8 +84,751 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
     @Autowired
     private ObjectMapper json;
 
-    @Autowired
+    @MockitoSpyBean(name = "storageProvider")
     private StorageProvider storage;
+
+    @MockitoSpyBean
+    private AsoAttachmentScanner asoScanner;
+
+    @DynamicPropertySource
+    static void syntheticAsoProperties(DynamicPropertyRegistry registry) {
+        byte[] testKey = new byte[32];
+        new SecureRandom().nextBytes(testKey);
+        registry.add("security.aso.synthetic-key", () -> Base64.getEncoder().encodeToString(testKey));
+        byte[] trainingKey = new byte[32];
+        new SecureRandom().nextBytes(trainingKey);
+        registry.add("security.training-certificates.synthetic-key", () -> Base64.getEncoder().encodeToString(trainingKey));
+        byte[] examKey = new byte[32];
+        new SecureRandom().nextBytes(examKey);
+        registry.add("security.occupational-exam-attachments.synthetic-key", () -> Base64.getEncoder().encodeToString(examKey));
+        registry.add("security.contract-documents.key-file", () -> {
+            try {
+                var path = Files.createTempFile("contract-pdf-test-", ".key");
+                byte[] key = new byte[32];
+                new SecureRandom().nextBytes(key);
+                Files.writeString(path, Base64.getEncoder().encodeToString(key));
+                path.toFile().deleteOnExit();
+                return path.toString();
+            } catch (java.io.IOException exception) {
+                throw new java.io.UncheckedIOException(exception);
+            }
+        });
+    }
+
+    @Test
+    void persistsPrivateContractPdfsOnTheirExactOfficialOrigins() throws Exception {
+        var owner = fixture();
+        var other = fixture();
+        var requester = new Fixture(owner.companyId(), owner.workId(), createUser(owner.companyId()), owner.employeeId());
+        grantRolePermissions(owner, "WORKFORCE", "MANAGE_USERS");
+        grantRolePermissions(owner, "EMPLOYEES", "VIEW_EMPLOYMENT_TERMS", "MANAGE_EMPLOYMENT_TERMS",
+                "VIEW_CONTRACT_DOCUMENT", "MANAGE_CONTRACT_DOCUMENT");
+        grantRolePermissions(owner, "WORKS", "READ");
+        grantRolePermissions(owner, "CONTRACTS", "READ", "UPDATE_DIRECT", "VIEW_CONTRACT_DOCUMENT", "MANAGE_CONTRACT_DOCUMENT");
+        grantRolePermissions(other, "EMPLOYEES", "VIEW_EMPLOYMENT_TERMS", "VIEW_CONTRACT_DOCUMENT");
+        grantRolePermissions(other, "WORKS", "READ");
+        grantRolePermissions(other, "CONTRACTS", "READ", "VIEW_CONTRACT_DOCUMENT");
+        grantRolePermissions(requester, "WORKS", "READ");
+        grantRolePermissions(requester, "CONTRACTS", "READ", "REQUEST_UPDATE", "VIEW_CONTRACT_DOCUMENT", "MANAGE_CONTRACT_DOCUMENT");
+        var auth = jwt().jwt(token -> token.subject(owner.userId().toString()));
+        var foreign = jwt().jwt(token -> token.subject(other.userId().toString()));
+        var requestOnly = jwt().jwt(token -> token.subject(requester.userId().toString()));
+        String employments = "/api/v1/company/workforce/employments";
+        var typed = Map.of("employeeId", owner.employeeId(), "startedOn", FIRST_DAY, "operationId", UUID.randomUUID(),
+                "contractTerm", Map.of("contractType", "FIXED_TERM", "plannedEndOn", LAST_DAY));
+        var response = mvc.perform(post(employments).with(auth).contentType("application/json")
+                .content(json.writeValueAsString(typed))).andExpect(status().isCreated()).andReturn().getResponse();
+        String employment = json.readTree(response.getContentAsString()).get("id").asText();
+        String terms = employments + "/" + employment + "/contract-terms";
+        String labor = terms + "/1/document";
+        UUID contract = UUID.randomUUID();
+        jdbc.update("INSERT INTO contract (id, company_id, work_id, name, status) VALUES (?, ?, ?, 'Synthetic PDF', 'FINALIZED')",
+                contract, owner.companyId(), owner.workId());
+        String commercial = "/api/v1/company/contracts/" + contract + "/document";
+        byte[] pdf = contractPdf();
+        var file = new MockMultipartFile("file", "private-name.pdf", "application/pdf", pdf);
+        mvc.perform(multipart(commercial).file(file).with(requestOnly)).andExpect(status().isForbidden());
+        try (var document = new org.apache.pdfbox.pdmodel.PDDocument();
+             var bytes = new ByteArrayOutputStream()) {
+            for (int page = 0; page < 101; page++) {
+                document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            }
+            document.getPages().getCOSObject().setInt(org.apache.pdfbox.cos.COSName.COUNT, 1);
+            document.save(bytes);
+            byte[] forged = bytes.toByteArray();
+            try (var parsed = org.apache.pdfbox.Loader.loadPDF(forged)) {
+                assertThat(parsed.getNumberOfPages()).isEqualTo(1);
+            }
+            mvc.perform(multipart(commercial).file(new MockMultipartFile("file", "miscounted.pdf", "application/pdf", forged))
+                    .with(auth)).andExpect(status().isBadRequest());
+        }
+        for (String path : List.of(labor, commercial)) {
+            mvc.perform(get(path).with(auth)).andExpect(status().isNotFound());
+            mvc.perform(multipart(path).file(new MockMultipartFile("file", "bad.pdf", "application/pdf", new byte[]{1}))
+                    .with(auth)).andExpect(status().isBadRequest());
+            doReturn(Verdict.INCONCLUSIVE).when(asoScanner).scan(any());
+            mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isServiceUnavailable());
+            mvc.perform(get(path).with(auth)).andExpect(status().isNotFound());
+            doReturn(Verdict.CLEAN).when(asoScanner).scan(any());
+            org.mockito.Mockito.doThrow(new IllegalStateException("Synthetic storage failure")).doCallRealMethod()
+                    .when(storage).store(org.mockito.ArgumentMatchers.contains("/private-contract-documents/"), any());
+            mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.reason").value("CONTRACT_DOCUMENT_STORAGE_UNAVAILABLE"));
+            mvc.perform(get(path).with(auth)).andExpect(status().isNotFound());
+            mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isCreated());
+            mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isOk());
+            mvc.perform(get(path).with(auth)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.sizeBytes").value(pdf.length))
+                    .andExpect(jsonPath("$.storageKey").doesNotExist());
+            mvc.perform(get(path + "/download").with(foreign)).andExpect(status().isNotFound());
+            mvc.perform(get(path + "/download").param("inline", "true").with(auth)).andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline")))
+                    .andExpect(content().bytes(pdf));
+        }
+        mvc.perform(put(terms).with(auth).contentType("application/json")
+                        .content("{\"expectedVersion\":1,\"operation\":\"MAKE_INDEFINITE\",\"contractType\":\"INDEFINITE\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(terms + "/2/document").with(auth)).andExpect(status().isNotFound());
+        mvc.perform(get(labor + "/download").with(auth)).andExpect(status().isOk()).andExpect(content().bytes(pdf));
+    }
+
+    private byte[] contractPdf() throws Exception {
+        try (var document = new org.apache.pdfbox.pdmodel.PDDocument();
+             var bytes = new ByteArrayOutputStream()) {
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(bytes);
+            return bytes.toByteArray();
+        }
+    }
+
+    @Test
+    void restrictsPrivateExamPdfToConfirmedAdministrativeEvidenceAndItsExactExam() throws Exception {
+        var manager = fixture();
+        var foreign = fixture();
+        var reader = new Fixture(manager.companyId(), manager.workId(), createUser(manager.companyId()), manager.employeeId());
+        grantRolePermissions(manager, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "MANAGE_OCCUPATIONAL_HEALTH",
+                "VIEW_OCCUPATIONAL_EXAM_ATTACHMENT");
+        grantRolePermissions(reader, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "VIEW_ASO_ATTACHMENT");
+        grantRolePermissions(foreign, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "VIEW_OCCUPATIONAL_EXAM_ATTACHMENT");
+        var auth = jwt().jwt(token -> token.subject(manager.userId().toString()));
+        var read = jwt().jwt(token -> token.subject(reader.userId().toString()));
+        var outside = jwt().jwt(token -> token.subject(foreign.userId().toString()));
+        String employee = "/api/v1/company/employees/" + manager.employeeId();
+        String exams = employee + "/occupational-exams";
+        var record = mvc.perform(post(exams).with(auth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("examName", "Audiometria", "examinedOn", FIRST_DAY))))
+                .andExpect(status().isCreated()).andReturn();
+        String examId = json.readTree(record.getResponse().getContentAsString()).get("id").asText();
+        String path = exams + "/" + examId + "/attachment";
+        String asoId = createSyntheticAso(employee + "/aso-records", auth);
+        byte[] pdf;
+        try (var document = new org.apache.pdfbox.pdmodel.PDDocument(); var out = new ByteArrayOutputStream()) {
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(out);
+            pdf = out.toByteArray();
+        }
+        var file = new MockMultipartFile("file", "nome-privado.pdf", "application/pdf", pdf);
+        mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isBadRequest());
+        var confirmed = new MockPart("administrativeOnly", "true".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var declined = new MockPart("administrativeOnly", "false".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        mvc.perform(multipart(path).file(file).part(declined).with(auth)).andExpect(status().isBadRequest());
+        mvc.perform(multipart(exams + "/" + asoId + "/attachment").file(file).part(confirmed).with(auth))
+                .andExpect(status().isNotFound());
+        var uploaded = mvc.perform(multipart(path).file(file).part(confirmed).with(auth))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("QUARANTINED")).andReturn();
+        UUID fileId = UUID.fromString(json.readTree(uploaded.getResponse().getContentAsString()).get("id").asText());
+        String key = "companies/" + manager.companyId() + "/occupational-exam-attachments/" + manager.employeeId() + "/"
+                + examId + "/" + fileId;
+        try {
+            assertThat(storage.load(key)).hasSize(pdf.length + 28).isNotEqualTo(pdf);
+            mvc.perform(get(path + "/download").with(auth)).andExpect(status().isConflict());
+            mvc.perform(get(path).with(read)).andExpect(status().isForbidden());
+            mvc.perform(get(path + "/download").with(outside)).andExpect(status().isNotFound());
+            mvc.perform(post(path + "/verification").with(auth)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("QUARANTINED"));
+            doReturn(Verdict.CLEAN).when(asoScanner).scan(any());
+            mvc.perform(post(path + "/verification").with(auth)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("AVAILABLE"));
+            mvc.perform(put(exams + "/" + examId + "/inactivate").with(auth)).andExpect(status().isNoContent());
+            mvc.perform(get(exams).with(auth).param("scope", "HISTORY")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].attachment").doesNotExist());
+            mvc.perform(get(path + "/download").with(auth)).andExpect(status().isOk())
+                    .andExpect(content().bytes(pdf)).andExpect(header().string("Cache-Control", "no-store"));
+            assertThat(jdbc.queryForList("""
+                    SELECT concat(action, '|', metadata->>'category') FROM audit_event
+                    WHERE entity_type = 'OccupationalExamAttachment' AND entity_id = ?
+                    """, String.class, fileId)).containsExactlyInAnyOrder("CREATE|EXAM", "UPDATE|EXAM", "VIEW_SENSITIVE|EXAM");
+        } finally {
+            storage.delete(key);
+        }
+    }
+
+    @Test
+    void quarantinesThePrivateCertificateAndKeepsItOnTheOriginalCourseAfterRenewal() throws Exception {
+        var manager = fixture();
+        var foreign = fixture();
+        var reader = new Fixture(manager.companyId(), manager.workId(), createUser(manager.companyId()), manager.employeeId());
+        grantRolePermissions(manager, "EMPLOYEES", "VIEW_TRAINING_RECORDS", "MANAGE_TRAINING_RECORDS", "VIEW_TRAINING_CERTIFICATE");
+        grantRolePermissions(reader, "EMPLOYEES", "VIEW_TRAINING_RECORDS");
+        grantRolePermissions(foreign, "EMPLOYEES", "VIEW_TRAINING_RECORDS", "VIEW_TRAINING_CERTIFICATE");
+        var manage = jwt().jwt(token -> token.subject(manager.userId().toString()));
+        var read = jwt().jwt(token -> token.subject(reader.userId().toString()));
+        var outside = jwt().jwt(token -> token.subject(foreign.userId().toString()));
+        String training = "/api/v1/company/employees/" + manager.employeeId() + "/training-records";
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        String expired = json.writeValueAsString(Map.of("title", "NR 35", "issuedOn", today.minusDays(60),
+                "validUntil", today.minusDays(1)));
+        var record = mvc.perform(post(training).with(manage).contentType("application/json").content(expired))
+                .andExpect(status().isCreated()).andReturn();
+        String recordId = json.readTree(record.getResponse().getContentAsString()).get("id").asText();
+        String certificate = training + "/" + recordId + "/certificate";
+        byte[] pdf;
+        try (var document = new org.apache.pdfbox.pdmodel.PDDocument(); var output = new ByteArrayOutputStream()) {
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(output);
+            pdf = output.toByteArray();
+        }
+        var file = new MockMultipartFile("file", "certificado.pdf", "application/pdf", pdf);
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "png", png);
+        mvc.perform(multipart(certificate).file(new MockMultipartFile("file", "falso.pdf", "application/pdf", png.toByteArray()))
+                .with(manage)).andExpect(status().isBadRequest());
+        var created = mvc.perform(multipart(certificate).file(file).with(manage)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("QUARANTINED"))
+                .andExpect(jsonPath("$.storageKey").doesNotExist()).andReturn();
+        String attachmentId = json.readTree(created.getResponse().getContentAsString()).get("id").asText();
+        String key = "companies/" + manager.companyId() + "/training-certificates/" + manager.employeeId() + "/"
+                + recordId + "/" + attachmentId;
+        try {
+            assertThat(storage.load(key)).hasSize(pdf.length + 28).isNotEqualTo(pdf);
+            mvc.perform(multipart(certificate).file(file).with(manage)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(attachmentId));
+            mvc.perform(get(certificate + "/download").with(manage)).andExpect(status().isConflict());
+            mvc.perform(post(certificate + "/verification").with(manage)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("QUARANTINED"));
+            doReturn(Verdict.CLEAN).when(asoScanner).scan(any());
+            mvc.perform(post(certificate + "/verification").with(manage)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("AVAILABLE"));
+            mvc.perform(get(certificate).with(read)).andExpect(status().isForbidden());
+            mvc.perform(get(certificate + "/download").with(outside)).andExpect(status().isNotFound());
+            String renewal = json.writeValueAsString(Map.of("title", "NR 35", "issuedOn", today));
+            var renewed = mvc.perform(post(training + "/" + recordId + "/renew").with(manage)
+                            .contentType("application/json").content(renewal))
+                    .andExpect(status().isCreated()).andReturn();
+            String renewedId = json.readTree(renewed.getResponse().getContentAsString()).get("id").asText();
+            String renewedVersion = json.readTree(renewed.getResponse().getContentAsString()).get("version").asText();
+            String invalidCorrection = json.writeValueAsString(Map.of("title", "NR 35", "issuedOn", today.minusDays(60),
+                    "expectedVersion", renewedVersion));
+            mvc.perform(put(training + "/" + renewedId).with(manage).contentType("application/json")
+                            .content(invalidCorrection)).andExpect(status().isConflict());
+            String historyVersion = json.readTree(mvc.perform(get(training).with(manage).param("scope", "HISTORY"))
+                    .andReturn().getResponse().getContentAsString()).get(0).get("version").asText();
+            String correction = json.writeValueAsString(Map.of("title", "NR 35 corrigida", "issuedOn", today.minusDays(60),
+                    "validUntil", today.minusDays(1), "expectedVersion", historyVersion));
+            mvc.perform(put(training + "/" + recordId).with(read).contentType("application/json")
+                            .content(correction)).andExpect(status().isForbidden());
+            mvc.perform(put(training + "/" + recordId).with(manage).contentType("application/json").content(correction))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(recordId))
+                    .andExpect(jsonPath("$.inactiveAt").isNotEmpty()).andExpect(jsonPath("$.title").value("NR 35 corrigida"));
+            mvc.perform(put(training + "/" + recordId).with(manage).contentType("application/json").content(correction))
+                    .andExpect(status().isConflict());
+            mvc.perform(get(training + "/" + renewedId + "/certificate").with(manage)).andExpect(status().isNotFound());
+            mvc.perform(get(training).with(read).param("scope", "HISTORY")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(recordId)).andExpect(jsonPath("$[0].certificate").doesNotExist());
+            mvc.perform(get(certificate + "/download").with(manage)).andExpect(status().isOk())
+                    .andExpect(content().bytes(pdf)).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().string("Content-Disposition", "attachment; filename=\"certificado.pdf\""));
+        } finally {
+            storage.delete(key);
+        }
+    }
+
+    @Test
+    void quarantinesEncryptedAsoAndRechecksPermissionBeforeEveryDownload() throws Exception {
+        var manager = fixture();
+        var reader = new Fixture(manager.companyId(), manager.workId(), createUser(manager.companyId()), manager.employeeId());
+        var foreign = fixture();
+        grantRolePermissions(manager, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "MANAGE_OCCUPATIONAL_HEALTH");
+        grantRolePermissions(reader, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "VIEW_ASO_ATTACHMENT");
+        grantRolePermissions(foreign, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "VIEW_ASO_ATTACHMENT");
+        var manage = jwt().jwt(token -> token.subject(manager.userId().toString()));
+        var view = jwt().jwt(token -> token.subject(reader.userId().toString()));
+        var outside = jwt().jwt(token -> token.subject(foreign.userId().toString()));
+        String base = "/api/v1/company/employees/" + manager.employeeId() + "/aso-records";
+        String recordId = createSyntheticAso(base, manage);
+        String path = base + "/" + recordId + "/attachment";
+        byte[] syntheticPdf;
+        try (var pdf = new org.apache.pdfbox.pdmodel.PDDocument(); var output = new ByteArrayOutputStream()) {
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            pdf.save(output);
+            syntheticPdf = output.toByteArray();
+        }
+        var file = new MockMultipartFile("file", "original-name.txt", "text/plain", syntheticPdf);
+        mvc.perform(multipart(path).file(file).with(view)).andExpect(status().isForbidden());
+        mvc.perform(multipart(path).file(new MockMultipartFile("file", "wrong.pdf", "application/pdf", new byte[] {1}))
+                .with(manage)).andExpect(status().isBadRequest());
+        var created = mvc.perform(multipart(path).file(file).with(manage)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("QUARANTINED"))
+                .andExpect(jsonPath("$.contentType").value("application/pdf"))
+                .andExpect(jsonPath("$.storageKey").doesNotExist()).andReturn();
+        String id = json.readTree(created.getResponse().getContentAsString()).get("id").asText();
+        String key = "companies/" + manager.companyId() + "/occupational-health/" + manager.employeeId() + "/" + recordId + "/" + id;
+        try {
+            byte[] encrypted = storage.load(key);
+            assertThat(encrypted).hasSize(syntheticPdf.length + 28);
+            assertThat(new String(encrypted, 0, 4, java.nio.charset.StandardCharsets.US_ASCII)).isNotEqualTo("%PDF");
+            mvc.perform(multipart(path).file(file).with(manage)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(id));
+            mvc.perform(get(path).with(manage)).andExpect(status().isForbidden());
+            mvc.perform(get(path).with(outside)).andExpect(status().isNotFound());
+            mvc.perform(get(path + "/download").with(view)).andExpect(status().isConflict());
+            mvc.perform(post(path + "/verification").with(manage)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("QUARANTINED"));
+            doReturn(Verdict.INCONCLUSIVE).when(asoScanner).scan(any());
+            mvc.perform(post(path + "/verification").with(manage)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("QUARANTINED"));
+            doReturn(Verdict.CLEAN).when(asoScanner).scan(any());
+            mvc.perform(post(path + "/verification").with(manage)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("AVAILABLE"));
+            mvc.perform(get(path + "/download").with(view)).andExpect(status().isOk())
+                    .andExpect(content().bytes(syntheticPdf)).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().string("Content-Disposition", "attachment; filename=\"aso.pdf\""))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+            jdbc.update("DELETE FROM user_role WHERE user_id = ?", reader.userId());
+            grantRolePermissions(reader, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH");
+            mvc.perform(get(path + "/download").with(view)).andExpect(status().isForbidden());
+            assertThat(jdbc.queryForList("""
+                    SELECT action FROM audit_event WHERE entity_type = 'AsoAttachment' AND entity_id = ?
+                    """, String.class, UUID.fromString(id))).containsExactlyInAnyOrder("CREATE", "UPDATE", "VIEW_SENSITIVE");
+        } finally {
+            storage.delete(key);
+        }
+    }
+
+    @Test
+    void rejectsSyntheticPhotoOnDetectionAndExportsTheProfileContract() throws Exception {
+        var manager = fixture();
+        grantRolePermissions(manager, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "MANAGE_OCCUPATIONAL_HEALTH", "VIEW_ASO_ATTACHMENT");
+        var auth = jwt().jwt(token -> token.subject(manager.userId().toString()));
+        String base = "/api/v1/company/employees/" + manager.employeeId() + "/aso-records";
+        String recordId = createSyntheticAso(base, auth);
+        String path = base + "/" + recordId + "/attachment";
+        var image = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "png", image);
+        int originalSize = image.size();
+        image.write("synthetic trailing data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var file = new MockMultipartFile("file", "synthetic.png", "image/png", image.toByteArray());
+        var result = mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sizeBytes").value(originalSize)).andReturn();
+        String id = json.readTree(result.getResponse().getContentAsString()).get("id").asText();
+        String key = "companies/" + manager.companyId() + "/occupational-health/" + manager.employeeId() + "/" + recordId + "/" + id;
+        try {
+            doReturn(Verdict.DETECTED).when(asoScanner).scan(any());
+            mvc.perform(post(path + "/verification").with(auth)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("REJECTED"));
+            mvc.perform(get(path + "/download").with(auth)).andExpect(status().isConflict());
+            doReturn(Verdict.CLEAN).when(asoScanner).scan(any());
+            mvc.perform(post(path + "/verification").with(auth)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("REJECTED"));
+        } finally {
+            storage.delete(key);
+        }
+        String openApi = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String contractPath = "/api/v1/company/employees/{employeeId}/aso-records/{recordId}/attachment";
+        var paths = json.readTree(openApi).path("paths");
+        assertThat(paths.path(contractPath).path("post").path("requestBody").path("content").has("multipart/form-data")).isTrue();
+        assertThat(paths.path(contractPath + "/verification").has("post")).isTrue();
+        assertThat(paths.path(contractPath + "/download").path("get").path("responses").path("200")
+                .path("content").has("application/pdf")).isTrue();
+        String exportPath = System.getenv("ASO_OPENAPI_EXPORT_PATH");
+        if (exportPath != null && !exportPath.isBlank()) {
+            Files.writeString(Path.of(exportPath), openApi);
+        }
+    }
+
+    private String createSyntheticAso(String base, org.springframework.test.web.servlet.request.RequestPostProcessor auth)
+            throws Exception {
+        var result = mvc.perform(post(base).with(auth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("examType", "PERIODIC", "examinedOn", FIRST_DAY))))
+                .andExpect(status().isCreated()).andReturn();
+        return json.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    @Test
+    void renewsOnlyTheSelectedTrainingAndReplaysConcurrentRequests() throws Exception {
+        var actor = fixture();
+        var other = fixture();
+        grantRolePermissions(actor, "EMPLOYEES", "VIEW_TRAINING_RECORDS", "MANAGE_TRAINING_RECORDS");
+        grantRolePermissions(other, "EMPLOYEES", "VIEW_TRAINING_RECORDS", "MANAGE_TRAINING_RECORDS");
+        var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
+        var outsider = jwt().jwt(token -> token.subject(other.userId().toString()));
+        String path = "/api/v1/company/employees/" + actor.employeeId() + "/training-records";
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        String oldInput = json.writeValueAsString(Map.of("title", "Curso", "issuedOn", today.minusDays(60),
+                "validUntil", today.minusDays(1)));
+        var predecessor = mvc.perform(post(path).with(auth).contentType("application/json").content(oldInput))
+                .andExpect(status().isCreated()).andReturn();
+        String id = json.readTree(predecessor.getResponse().getContentAsString()).get("id").asText();
+        var unrelated = mvc.perform(post(path).with(auth).contentType("application/json").content(oldInput))
+                .andExpect(status().isCreated()).andReturn();
+        String unrelatedId = json.readTree(unrelated.getResponse().getContentAsString()).get("id").asText();
+        String input = json.writeValueAsString(Map.of("title", "Curso atualizado", "issuedOn", today,
+                "validUntil", today.plusDays(60)));
+        String renew = path + "/" + id + "/renew";
+        mvc.perform(post(renew).with(outsider).contentType("application/json").content(input))
+                .andExpect(status().isNotFound());
+        var barrier = new CyclicBarrier(2);
+        java.util.concurrent.Callable<org.springframework.mock.web.MockHttpServletResponse> call = () -> {
+            barrier.await(5, TimeUnit.SECONDS);
+            return mvc.perform(post(renew).with(auth).contentType("application/json").content(input)).andReturn().getResponse();
+        };
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var outcomes = executor.invokeAll(List.of(call, call), 20, TimeUnit.SECONDS);
+            var first = outcomes.get(0).get();
+            var second = outcomes.get(1).get();
+            assertThat(List.of(first.getStatus(), second.getStatus())).containsExactlyInAnyOrder(201, 200);
+            assertThat(json.readTree(first.getContentAsString()).get("id").asText())
+                    .isEqualTo(json.readTree(second.getContentAsString()).get("id").asText());
+        }
+        mvc.perform(post(renew).with(auth).contentType("application/json")
+                        .content(input.replace("Curso atualizado", "Outro curso")))
+                .andExpect(status().isConflict());
+        mvc.perform(get(path).with(auth).param("scope", "CURRENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2)).andExpect(jsonPath("$[0].renewsRecordId").value(id))
+                .andExpect(jsonPath("$[1].id").value(unrelatedId));
+        mvc.perform(get(path).with(auth).param("scope", "HISTORY").param("limit", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].inactiveAt").isNotEmpty());
+        mvc.perform(get(path).with(auth).param("scope", "HISTORY").param("offset", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(path).with(auth)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+    }
+
+    @Test
+    void recordsMultipleNamedOccupationalExamsIndependentlyOfAsoAndProtectsTheirHistory() throws Exception {
+        var secretary = fixture();
+        var foreign = fixture();
+        var reader = new Fixture(secretary.companyId(), secretary.workId(), createUser(secretary.companyId()),
+                secretary.employeeId());
+        grantRolePermissions(secretary, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "MANAGE_OCCUPATIONAL_HEALTH");
+        grantRolePermissions(foreign, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "MANAGE_OCCUPATIONAL_HEALTH");
+        grantRolePermissions(reader, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH");
+        var edit = jwt().jwt(token -> token.subject(secretary.userId().toString()));
+        var read = jwt().jwt(token -> token.subject(reader.userId().toString()));
+        var outside = jwt().jwt(token -> token.subject(foreign.userId().toString()));
+        String employee = "/api/v1/company/employees/" + secretary.employeeId();
+        String exams = employee + "/occupational-exams";
+        String aso = employee + "/aso-records";
+        String asoId = createSyntheticAso(aso, edit);
+        String audiometry = json.writeValueAsString(Map.of("examName", "  Audiometria  ", "examinedOn", FIRST_DAY,
+                "validUntil", LAST_DAY));
+        var result = mvc.perform(post(exams).with(edit).contentType("application/json").content(audiometry))
+                .andExpect(status().isCreated()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.examName").value("Audiometria"))
+                .andExpect(jsonPath("$.examType").doesNotExist()).andReturn();
+        String examId = json.readTree(result.getResponse().getContentAsString()).get("id").asText();
+        String blood = json.writeValueAsString(Map.of("examName", "Exame de sangue", "examinedOn", LAST_DAY));
+        mvc.perform(post(exams).with(edit).contentType("application/json").content(blood))
+                .andExpect(status().isCreated());
+        mvc.perform(post(exams).with(read).contentType("application/json").content(blood))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(exams).with(edit).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("examName", "  ", "examinedOn", FIRST_DAY))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(exams).with(outside)).andExpect(status().isNotFound());
+        mvc.perform(get(exams).with(read).param("limit", "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].examName").value("Exame de sangue"));
+        mvc.perform(put(aso + "/" + examId + "/inactivate").with(edit)).andExpect(status().isNotFound());
+        mvc.perform(put(exams + "/" + asoId + "/inactivate").with(edit)).andExpect(status().isNotFound());
+        mvc.perform(put(exams + "/" + examId + "/inactivate").with(outside)).andExpect(status().isNotFound());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(put(exams + "/" + examId + "/inactivate").with(edit)).andExpect(status().isNoContent());
+        }
+        mvc.perform(get(exams).with(read).param("scope", "HISTORY")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(examId))
+                .andExpect(jsonPath("$[0].inactiveAt").isNotEmpty());
+        mvc.perform(get(exams).with(read).param("scope", "CURRENT")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(aso).with(read)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(asoId)).andExpect(jsonPath("$[0].examType").value("PERIODIC"));
+    }
+
+    @Test
+    void separatesAdministrativeAsoAndTrainingHistoryByPermissionAndCompany() throws Exception {
+        var hr = fixture();
+        var sst = new Fixture(hr.companyId(), hr.workId(), createUser(hr.companyId()), hr.employeeId());
+        var other = fixture();
+        grantRolePermissions(hr, "EMPLOYEES", "VIEW_TRAINING_RECORDS", "MANAGE_TRAINING_RECORDS");
+        grantRolePermissions(sst, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH", "MANAGE_OCCUPATIONAL_HEALTH");
+        grantRolePermissions(other, "EMPLOYEES", "VIEW_OCCUPATIONAL_HEALTH");
+        var hrAuth = jwt().jwt(token -> token.subject(hr.userId().toString()));
+        var sstAuth = jwt().jwt(token -> token.subject(sst.userId().toString()));
+        var otherAuth = jwt().jwt(token -> token.subject(other.userId().toString()));
+        String base = "/api/v1/company/employees/" + hr.employeeId();
+        String training = base + "/training-records";
+        String aso = base + "/aso-records";
+        for (String title : List.of("Curso inicial", "Reciclagem")) {
+            mvc.perform(post(training).with(hrAuth).contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("title", title, "issuedOn", FIRST_DAY))))
+                    .andExpect(status().isCreated());
+        }
+        mvc.perform(get(training).with(hrAuth).param("offset", "1").param("limit", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(training).with(sstAuth)).andExpect(status().isForbidden());
+        mvc.perform(get(aso).with(hrAuth)).andExpect(status().isForbidden());
+        mvc.perform(get(aso).with(otherAuth)).andExpect(status().isNotFound());
+        var input = Map.of("examType", "PERIODIC", "examinedOn", FIRST_DAY, "validUntil", LAST_DAY);
+        var first = mvc.perform(post(aso).with(sstAuth).contentType("application/json")
+                        .content(json.writeValueAsString(input)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.diagnosis").doesNotExist())
+                .andExpect(jsonPath("$.examName").doesNotExist()).andReturn();
+        String id = json.readTree(first.getResponse().getContentAsString()).get("id").asText();
+        var named = mvc.perform(post(aso).with(sstAuth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("examType", "RETURN_TO_WORK", "examinedOn", LAST_DAY,
+                                "examName", "  Audiometria  "))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.examName").value("Audiometria"))
+                .andExpect(jsonPath("$.examType").value("RETURN_TO_WORK")).andReturn();
+        UUID namedId = UUID.fromString(json.readTree(named.getResponse().getContentAsString()).get("id").asText());
+        String asoVersion = json.readTree(named.getResponse().getContentAsString()).get("version").asText();
+        String correction = json.writeValueAsString(Map.of("examType", "PERIODIC", "examinedOn", LAST_DAY,
+                "examName", "Nome corrigido", "expectedVersion", asoVersion));
+        mvc.perform(put(aso + "/" + namedId).with(hrAuth).contentType("application/json").content(correction))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(aso + "/" + namedId).with(sstAuth).contentType("application/json").content(correction))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(namedId.toString()))
+                .andExpect(jsonPath("$.examName").value("Nome corrigido"));
+        mvc.perform(put(aso + "/" + namedId).with(sstAuth).contentType("application/json").content(correction))
+                .andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("""
+                SELECT concat(before_data, after_data, metadata) FROM audit_event
+                WHERE entity_id = ? AND entity_type = 'EmployeeComplianceRecord' AND action = 'UPDATE'
+                """, String.class, namedId)).doesNotContain("Audiometria", "Nome corrigido");
+        assertThat(jdbc.queryForObject("""
+                SELECT concat(before_data, after_data, metadata) FROM audit_event
+                WHERE entity_id = ? AND entity_type = 'EmployeeComplianceRecord' AND action = 'CREATE'
+                """, String.class, namedId)).doesNotContain("Audiometria");
+        mvc.perform(post(aso).with(sstAuth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("examType", "PERIODIC", "examinedOn", LAST_DAY,
+                                "examName", "a".repeat(121)))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(aso).with(sstAuth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("examType", "PERIODIC", "examinedOn", LAST_DAY,
+                                "validUntil", FIRST_DAY))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(training + "/" + id + "/inactivate").with(hrAuth)).andExpect(status().isNotFound());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(put(aso + "/" + id + "/inactivate").with(sstAuth)).andExpect(status().isNoContent());
+        }
+        mvc.perform(get(aso).with(sstAuth)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].examName").value("Nome corrigido"))
+                .andExpect(jsonPath("$[1].examName").doesNotExist())
+                .andExpect(jsonPath("$[1].inactiveAt").isNotEmpty());
+    }
+
+    @Test
+    void versionsContractTermsWithoutEndingEmploymentOrGrantingHrAccessToStaffing() throws Exception {
+        var actor = fixture();
+        var other = fixture();
+        var staffing = new Fixture(actor.companyId(), actor.workId(), createUser(actor.companyId()), actor.employeeId());
+        var reader = new Fixture(actor.companyId(), actor.workId(), createUser(actor.companyId()), actor.employeeId());
+        grantRolePermissions(actor, "WORKFORCE", "MANAGE_USERS");
+        grantRolePermissions(staffing, "WORKFORCE", "MANAGE_USERS");
+        grantRolePermissions(actor, "EMPLOYEES", "VIEW_EMPLOYMENT_TERMS", "MANAGE_EMPLOYMENT_TERMS");
+        grantRolePermissions(other, "EMPLOYEES", "VIEW_EMPLOYMENT_TERMS");
+        grantRolePermissions(reader, "EMPLOYEES", "VIEW_EMPLOYMENT_TERMS");
+        var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
+        var staffingAuth = jwt().jwt(token -> token.subject(staffing.userId().toString()));
+        var otherAuth = jwt().jwt(token -> token.subject(other.userId().toString()));
+        var readerAuth = jwt().jwt(token -> token.subject(reader.userId().toString()));
+        String base = "/api/v1/company/workforce/employments";
+        var created = mvc.perform(post(base).with(auth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("employeeId", actor.employeeId(), "startedOn", FIRST_DAY))))
+                .andExpect(status().isCreated()).andReturn();
+        UUID id = UUID.fromString(json.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        String path = base + "/" + id + "/contract-terms";
+        mvc.perform(get(base).with(readerAuth).param("employeeId", actor.employeeId().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id.toString()));
+        mvc.perform(get(path).with(auth)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.revisions").isEmpty());
+        mvc.perform(get(path).with(staffingAuth)).andExpect(status().isForbidden());
+        mvc.perform(get(path).with(otherAuth)).andExpect(status().isNotFound());
+        String initial = json.writeValueAsString(Map.of("expectedVersion", 0, "operation", "RECORD",
+                "contractType", "PROBATION", "plannedEndOn", LAST_DAY.plusDays(18)));
+        mvc.perform(put(path).with(staffingAuth).contentType("application/json").content(initial))
+                .andExpect(status().isForbidden());
+        assertTermCommand(path, auth, 0, "RECORD", "PROBATION", FIRST_DAY.plusDays(90), 400);
+        assertTermCommand(path, auth, 0, "RECORD", "FIXED_TERM", FIRST_DAY.plusYears(2), 400);
+        mvc.perform(put(path).with(auth).contentType("application/json")
+                        .content("{\"expectedVersion\":0,\"operation\":\"RECORD\",\"contractType\":\"PROBATION\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(path).with(auth).contentType("application/json").content(initial))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.employmentVersion").value(1));
+        mvc.perform(put(path).with(auth).contentType("application/json").content(initial))
+                .andExpect(status().isConflict());
+        var extension = Map.of("expectedVersion", 1, "operation", "EXTEND", "contractType", "PROBATION",
+                "plannedEndOn", FIRST_DAY.plusDays(80));
+        mvc.perform(put(path).with(auth).contentType("application/json").content(json.writeValueAsString(extension)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.employmentVersion").value(2));
+        assertTermCommand(path, auth, 2, "EXTEND", "PROBATION", FIRST_DAY.plusDays(89), 409);
+        mvc.perform(put(path).with(auth).contentType("application/json")
+                        .content("{\"expectedVersion\":2,\"operation\":\"MAKE_INDEFINITE\",\"contractType\":\"INDEFINITE\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.employmentVersion").value(3));
+        mvc.perform(get(path).with(auth).param("limit", "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.employmentId").value(id.toString())).andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.revisions[0].contractType").value("INDEFINITE"))
+                .andExpect(jsonPath("$.revisions[1].operation").value("EXTEND"));
+        mvc.perform(get(path).with(auth).param("offset", "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.revisions[0].operation").value("RECORD"));
+        assertThat(workforce.findEmployment(actor.companyId(), id).orElseThrow().endedOn()).isNull();
+        mvc.perform(get(base).with(staffingAuth).param("employeeId", actor.employeeId().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].contractType").doesNotExist());
+    }
+
+    @Test
+    void createsEmploymentAndInitialTermAtomically() throws Exception {
+        var actor = fixture();
+        grantRolePermissions(actor, "WORKFORCE", "MANAGE_USERS");
+        grantRolePermissions(actor, "EMPLOYEES", "VIEW_EMPLOYMENT_TERMS", "MANAGE_EMPLOYMENT_TERMS");
+        var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
+        String base = "/api/v1/company/workforce/employments";
+        var payload = new java.util.HashMap<String, Object>(Map.of("employeeId", actor.employeeId(),
+                "startedOn", FIRST_DAY, "contractTerm", Map.of("contractType", "FIXED_TERM"),
+                "operationId", UUID.randomUUID()));
+        mvc.perform(post(base).with(auth).contentType("application/json").content(json.writeValueAsString(payload)))
+                .andExpect(status().isBadRequest());
+        assertThat(workforce.listEmployments(actor.companyId(), actor.employeeId(), 0, 20)).isEmpty();
+        payload.put("contractTerm", Map.of("contractType", "FIXED_TERM", "plannedEndOn", LAST_DAY));
+        String body = json.writeValueAsString(payload);
+        var created = mvc.perform(post(base).with(auth).contentType("application/json").content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(1)).andReturn();
+        var id = json.readTree(created.getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(post(base).with(auth).contentType("application/json").content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(id));
+        mvc.perform(get(base + "/" + id + "/contract-terms").with(auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revisions[0].contractType").value("FIXED_TERM"));
+        String dates = "/api/v1/company/workforce/employment-dates";
+        mvc.perform(get(dates).with(auth).param("kind", "CONTRACT_TERM"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].employmentId").value(id));
+        var conversion = Map.of("expectedVersion", 1, "operation", "MAKE_INDEFINITE",
+                "contractType", "INDEFINITE", "operationId", UUID.randomUUID());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(put(base + "/" + id + "/contract-terms").with(auth).contentType("application/json")
+                    .content(json.writeValueAsString(conversion)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.employmentVersion").value(2));
+        }
+        mvc.perform(get(base + "/" + id + "/contract-terms").with(auth).param("offset", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.current.contractType").value("INDEFINITE"))
+                .andExpect(jsonPath("$.status").value("NO_PLANNED_END"))
+                .andExpect(jsonPath("$.revisions[0].contractType").value("FIXED_TERM"));
+        mvc.perform(get(dates).with(auth)).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void restrictsAndProjectsOfficialEmploymentDates() throws Exception {
+        var actor = fixture();
+        var outsider = fixture();
+        var staffing = new Fixture(actor.companyId(), actor.workId(), createUser(actor.companyId()), actor.employeeId());
+        grantRolePermissions(actor, "WORKFORCE", "MANAGE_USERS");
+        grantRolePermissions(actor, "VACATIONS", "READ", "CREATE_DIRECT", "UPDATE_DIRECT", "CANCEL_DIRECT");
+        grantRolePermissions(actor, "NOTICE_PERIODS", "READ", "CREATE_DIRECT", "CANCEL_DIRECT");
+        grantRolePermissions(outsider, "VACATIONS", "READ");
+        var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
+        var other = jwt().jwt(token -> token.subject(outsider.userId().toString()));
+        var restricted = jwt().jwt(token -> token.subject(staffing.userId().toString()));
+        String base = "/api/v1/company/workforce";
+        mvc.perform(get(base + "/employment-dates").with(restricted)).andExpect(status().isForbidden());
+        var creation = mvc.perform(post(base + "/employments").with(auth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("employeeId", actor.employeeId(), "startedOn", FIRST_DAY))))
+                .andExpect(status().isCreated()).andReturn();
+        String id = json.readTree(creation.getResponse().getContentAsString()).get("id").asText();
+        String periods = base + "/employments/" + id + "/periods/VACATION";
+        mvc.perform(get(periods).with(other)).andExpect(status().isNotFound());
+        var overview = mvc.perform(get(base + "/employment-dates").with(auth)).andExpect(status().isOk()).andReturn();
+        LocalDate today = LocalDate.parse(json.readTree(overview.getResponse().getContentAsString()).get("asOf").asText());
+        String path = periods + "/" + UUID.randomUUID();
+        String body = json.writeValueAsString(Map.of("operation", "CREATE", "expectedVersion", 0,
+                "startedOn", today, "plannedEndOn", today));
+        mvc.perform(put(path).with(auth).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.period.status").value("IN_PROGRESS"));
+        mvc.perform(put(path).with(auth).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.period.version").value(1));
+        mvc.perform(put(periods + "/" + UUID.randomUUID()).with(auth).contentType("application/json").content(body))
+                .andExpect(status().isConflict());
+        mvc.perform(put(path).with(auth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("operation", "UPDATE", "expectedVersion", 1,
+                                "startedOn", today, "plannedEndOn", today.minusDays(1), "reason", "Conferência"))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(base + "/employment-dates").with(auth).param("kind", "VACATION"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].employmentId").value(id))
+                .andExpect(jsonPath("$.items[0].status").value("IN_PROGRESS"));
+        mvc.perform(get(base + "/employment-dates").with(other)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(put(path).with(auth).contentType("application/json")
+                        .content("{\"operation\":\"CANCEL\",\"expectedVersion\":1,\"reason\":\"Correção administrativa\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.period.status").value("CANCELLED"));
+        mvc.perform(get(path + "/revisions").with(auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].version").value(2)).andExpect(jsonPath("$.items[1].version").value(1));
+        mvc.perform(get(base + "/employment-dates").with(auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void approvesNoticeWithoutAutomaticTerminationAndRetainsRevocation() throws Exception {
+        var actor = fixture();
+        var requester = new Fixture(actor.companyId(), actor.workId(), createUser(actor.companyId()), actor.employeeId());
+        var reviewer = new Fixture(actor.companyId(), actor.workId(), createUser(actor.companyId()), actor.employeeId());
+        grantRolePermissions(actor, "WORKFORCE", "MANAGE_USERS");
+        grantRolePermissions(actor, "NOTICE_PERIODS", "READ", "CANCEL_DIRECT");
+        grantRolePermissions(requester, "NOTICE_PERIODS", "READ", "REQUEST_CREATE");
+        grantRolePermissions(requester, "VACATIONS", "READ", "REQUEST_CREATE");
+        grantRolePermissions(reviewer, "NOTICE_PERIODS", "READ", "APPROVE");
+        var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
+        var requestAuth = jwt().jwt(token -> token.subject(requester.userId().toString()));
+        var reviewAuth = jwt().jwt(token -> token.subject(reviewer.userId().toString()));
+        String base = "/api/v1/company/workforce";
+        var response = mvc.perform(post(base + "/employments").with(auth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("employeeId", actor.employeeId(), "startedOn", FIRST_DAY))))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String id = json.readTree(response.getContentAsString()).get("id").asText();
+        String periods = base + "/employments/" + id + "/periods/NOTICE_PERIOD";
+        String path = periods + "/" + UUID.randomUUID();
+        String payload = json.writeValueAsString(Map.of("operation", "CREATE", "expectedVersion", 0,
+                "startedOn", FIRST_DAY, "plannedEndOn", FIRST_DAY, "reason", "Registro administrativo"));
+        var pending = mvc.perform(put(path).with(requestAuth).contentType("application/json").content(payload))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.mode").value("REQUEST_APPROVAL"))
+                .andReturn().getResponse();
+        String requestId = json.readTree(pending.getContentAsString()).get("changeRequestId").asText();
+        var vacationPending = mvc.perform(put(path.replace("/NOTICE_PERIOD/", "/VACATION/")).with(requestAuth)
+                        .contentType("application/json").content(payload)).andExpect(status().isAccepted())
+                .andReturn().getResponse();
+        assertThat(json.readTree(vacationPending.getContentAsString()).get("changeRequestId").asText())
+                .isNotEqualTo(requestId);
+        mvc.perform(put(path).with(requestAuth).contentType("application/json").content(payload))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.changeRequestId").value(requestId));
+        mvc.perform(get(periods).with(auth)).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(post("/api/v1/company/change-requests/" + requestId + "/approve").with(reviewAuth)
+                .contentType("application/json").content("{}")).andExpect(status().isOk());
+        mvc.perform(get(base + "/employment-dates").with(auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].status").value("END_PASSED"));
+        assertThat(workforce.findEmployment(actor.companyId(), UUID.fromString(id)).orElseThrow().endedOn()).isNull();
+        mvc.perform(put(path).with(auth).contentType("application/json")
+                        .content("{\"operation\":\"CANCEL\",\"expectedVersion\":1,\"reason\":\"Revogação registrada\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.period.status").value("REVOKED"));
+        mvc.perform(get(periods).with(auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].status").value("REVOKED"));
+    }
+
+    private void assertTermCommand(String path,
+            org.springframework.test.web.servlet.request.RequestPostProcessor auth, long version,
+            String operation, String type, LocalDate plannedEndOn, int expectedStatus) throws Exception {
+        var request = Map.of("expectedVersion", version, "operation", operation,
+                "contractType", type, "plannedEndOn", plannedEndOn);
+        mvc.perform(put(path).with(auth).contentType("application/json").content(json.writeValueAsString(request)))
+                .andExpect(status().is(expectedStatus));
+    }
 
     @Test
     void attachesPrivatePhotosWithRevisionAndKeepsWithdrawnMetadata() throws Exception {
@@ -281,7 +1038,7 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
     }
 
     @Test
-    void givesAnExistingOwnerOperationalPermissionsAndStillRequiresEachWorksGrant() throws Exception {
+    void givesAnExistingOwnerTheActiveCatalogAndStillRequiresEachWorksGrant() throws Exception {
         var owner = fixture();
         var foreign = fixture();
         UUID teammate = createUser(owner.companyId());
@@ -296,14 +1053,20 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
         var teammateAuth = jwt().jwt(token -> token.subject(teammate.toString()));
         String workforcePath = "/api/v1/company/workforce";
         String operations = "/api/v1/company/works/" + owner.workId() + "/diary/operations";
+        String training = "/api/v1/company/employees/" + owner.employeeId() + "/training-records";
+        int activePermissions = jdbc.queryForObject("SELECT count(*) FROM permission WHERE active", Integer.class);
+        String[] catalog = jdbc.queryForList("SELECT module || '.' || action FROM permission WHERE active",
+                String.class).toArray(String[]::new);
 
         mvc.perform(get("/api/v1/auth/me").with(auth)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.containsInAnyOrder(
-                        "ROLES.READ", "WORKFORCE.MANAGE_USERS", "WORKFORCE.MANAGE_ROLES",
-                        "WORK_DIARY.READ", "WORK_DIARY.CREATE_DIRECT", "WORK_DIARY.UPDATE_DIRECT")));
+                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.containsInAnyOrder(catalog)));
         mvc.perform(get("/api/v1/company/access/roles").with(auth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[?(@.systemProtected == true)].permissionIds")
-                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.hasSize(5))));
+                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.hasSize(activePermissions))));
+        mvc.perform(get(training).with(auth)).andExpect(status().isOk());
+        mvc.perform(get(training).with(teammateAuth)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/company/employees/" + foreign.employeeId() + "/training-records").with(auth))
+                .andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/auth/me").with(teammateAuth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.permissions").isEmpty());
         mvc.perform(get(workforcePath + "/employments").param("employeeId", owner.employeeId().toString())
@@ -333,6 +1096,29 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
                 .andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM role_permission WHERE role_id = ?", Integer.class,
                 protectedRole)).isZero();
+
+        UUID newPermission = UUID.randomUUID();
+        jdbc.update("INSERT INTO permission (id, module, action, active) VALUES (?, 'EMPLOYEES', 'EXPORT', TRUE)", newPermission);
+        try {
+            mvc.perform(get("/api/v1/auth/me").with(auth)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItem("EMPLOYEES.EXPORT")));
+        } finally {
+            jdbc.update("DELETE FROM permission WHERE id = ?", newPermission);
+        }
+
+        jdbc.update("UPDATE permission SET active = FALSE WHERE module = 'EMPLOYEES' AND action = 'VIEW_TRAINING_RECORDS'");
+        try {
+            mvc.perform(get(training).with(auth)).andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/auth/me").with(auth)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.not(
+                            org.hamcrest.Matchers.hasItem("EMPLOYEES.VIEW_TRAINING_RECORDS"))));
+        } finally {
+            jdbc.update("UPDATE permission SET active = TRUE WHERE module = 'EMPLOYEES' AND action = 'VIEW_TRAINING_RECORDS'");
+        }
+        jdbc.update("UPDATE user_role SET active = FALSE WHERE role_id = ? AND user_id = ?", protectedRole, owner.userId());
+        mvc.perform(get(training).with(auth)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/auth/me").with(auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.contains("ROLES.READ")));
     }
 
     @Test

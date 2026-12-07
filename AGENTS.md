@@ -363,9 +363,13 @@ Antes de considerar uma tarefa concluída:
 - trocar gateway, banco, stack, arquitetura modular ou estratégia Flyway;
 - fazer migration destrutiva, reset de dados ou alteração irreversível.
 
-### 14.1 Atualização local necessária ao pedido humano — decisão de 29/10/2026
+### 14.1 Atualização local necessária ao pedido humano — decisão atualizada em 03/12/2026
 
 O usuário determinou: **“pode mudar isso, se foi eu quem pediu atualize”**. Pedidos humanos de implementação ou correção também autorizam atualizar/reiniciar os componentes **locais** necessários para disponibilizar o mesmo recorte, inclusive a API em `localhost:8081`, após implementação, testes adequados, pacote concreto revisado, conferência da referência ativa, preservação de versão compatível para retorno e verificação das evidências. Não pedir nova confirmação apenas porque o pacote mudou dentro do trabalho solicitado.
 
-Essa autorização não se aplica a pedidos somente de análise/documentação, mudanças não relacionadas, aplicação de migrations/seeds ou alteração do banco persistente do usuário, operações reais de negócio, publicação remota/produção ou infraestrutura não incluída explicitamente. Criar/testar uma migration em banco temporário não autoriza aplicá-la no banco real. Restrições humanas específicas continuam prevalecendo, assim como as invariantes e os demais limites da seção14. Se a referência ativa divergir da revisada, diagnosticar e revisar o escopo antes de substituir; não trocar uma versão desconhecida por inferência. Permissões técnicas do ambiente não substituem autorização de domínio.
+O usuário ampliou essa autorização para as migrações Flyway não destrutivas necessárias à atualização da instalação local que ele usa para conferir o trabalho. Aplique-as sem pedir nova confirmação quando forem parte do recorte solicitado, após testes, conferência do alvo e do histórico Flyway, backup verificado e preparação do retorno. Valide a versão e o contrato ativos depois da troca.
+
+Em 04/12/2026, o usuário autorizou reiniciar normalmente o Docker Desktop quando o motor travar e isso for necessário para retomar o trabalho local. Confirme o travamento antes do reinício e verifique o retorno dos serviços. Preserve os volumes.
+
+A autorização se limita à instalação local e ao recorte solicitado. Migração destrutiva, reset, ajuste manual de dados ou de acessos, seeds fora da migração revisada, operação real de negócio e publicação remota exigem autorização própria. Restrições humanas específicas, invariantes e demais limites da seção 14 continuam aplicáveis. Se a referência ativa divergir da revisada, diagnostique e confira o escopo antes de substituir. Permissões técnicas do ambiente não substituem autorização de domínio.
 

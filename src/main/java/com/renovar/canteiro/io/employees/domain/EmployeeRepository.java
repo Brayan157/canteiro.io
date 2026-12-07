@@ -10,6 +10,7 @@ import java.util.UUID;
 public interface EmployeeRepository {
     Employee save(Employee employee);
     Optional<Employee> findByIdAndCompanyId(UUID id, UUID companyId);
+    boolean existsByIdAndCompanyId(UUID id, UUID companyId);
     Optional<Employee> findByUserIdAndCompanyId(UUID userId, UUID companyId);
     Optional<String> findFullNameByUserIdAndCompanyId(UUID userId, UUID companyId);
     Page<Employee> findByCompanyId(UUID companyId, EmployeeFilter filter, Pageable pageable);

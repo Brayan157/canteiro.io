@@ -35,7 +35,8 @@ public class ChangeRequestService {
         requireRequestAuthorization(command);
         var tenant=tenantContextHolder.requireCurrentTenant();
         return changeRequestRepository.findPendingByEntity(tenant.companyId(),command.entityType(),command.entityId()).stream()
-            .filter(r->r.getRequesterUserId().equals(tenant.userId())&&r.getOperation()==command.operation()
+            .filter(r->r.getModule()==command.module()
+                &&r.getRequesterUserId().equals(tenant.userId())&&r.getOperation()==command.operation()
                 &&r.getEntityVersion()==command.entityVersion()
                 &&r.getSnapshot().proposedData().values().equals(command.snapshot().proposedData().values()))
             .findFirst().orElseGet(()->create(command));
@@ -89,6 +90,8 @@ public class ChangeRequestService {
             case COMPANY -> AccessModule.COMPANY;
             case USERS -> AccessModule.USERS;
             case EMPLOYEES -> AccessModule.EMPLOYEES;
+            case VACATIONS -> AccessModule.VACATIONS;
+            case NOTICE_PERIODS -> AccessModule.NOTICE_PERIODS;
             case ROLES -> AccessModule.ROLES;
             case CUSTOMERS -> AccessModule.CUSTOMERS;
             case WORKS -> AccessModule.WORKS;

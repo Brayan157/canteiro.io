@@ -1,17 +1,29 @@
 package com.renovar.canteiro.io.governance.application;
 
+import com.renovar.canteiro.io.access.application.AccessAuthorizationService;
+import com.renovar.canteiro.io.access.domain.AccessAction;
+import com.renovar.canteiro.io.access.domain.AccessModule;
+import com.renovar.canteiro.io.contracts.domain.ContractRepository;
+import com.renovar.canteiro.io.contracts.domain.ContractServiceRepository;
 import com.renovar.canteiro.io.employees.domain.Employee;
 import com.renovar.canteiro.io.employees.domain.EmployeeRepository;
 import com.renovar.canteiro.io.governance.domain.AuditModule;
 import com.renovar.canteiro.io.governance.domain.ChangeRequest;
+import com.renovar.canteiro.io.governance.domain.ChangeRequestOperation;
 import com.renovar.canteiro.io.identity.domain.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /** Builds the safe, human-readable view used by the company approval inbox. */
 @Service
@@ -22,6 +34,9 @@ public class ChangeRequestPresentationService {
 
     private final UserRepository userRepository;
     private final EmployeeRepository employeeRepository;
+    private final ContractRepository contracts;
+    private final ContractServiceRepository services;
+    private final AccessAuthorizationService authorization;
 
     public ChangeRequestListItem present(ChangeRequest request) {
         Map<String, Object> previous = safePayload(request, previousPayload(request));
@@ -33,8 +48,62 @@ public class ChangeRequestPresentationService {
                 entity(request, proposedSummary),
                 previous,
                 proposed,
-                proposedSummary
+                proposedSummary,
+                billingReview(request)
         );
+    }
+
+    private BillingApprovalReview billingReview(ChangeRequest request) {
+        if (request.getModule() != AuditModule.BILLING || request.getOperation() != ChangeRequestOperation.CREATE
+                || !"NetBillingInstallment".equals(request.getEntityType())
+                || !authorization.hasPermission(AccessModule.BILLING, AccessAction.READ)
+                || !authorization.hasPermission(AccessModule.BILLING, AccessAction.APPROVE)) {
+            return null;
+        }
+
+        var snapshot = request.getSnapshot().proposedData().values();
+        if (!(snapshot.get("contractId") instanceof String contractId)
+                || !(snapshot.get("dueOn") instanceof String dueOn)
+                || !(snapshot.get("allocations") instanceof List<?> allocations) || allocations.isEmpty()) {
+            return null;
+        }
+        UUID contractKey;
+        LocalDate dueDate;
+        Map<UUID, BigDecimal> amounts = new LinkedHashMap<>();
+        try {
+            contractKey = UUID.fromString(contractId);
+            dueDate = LocalDate.parse(dueOn);
+            for (Object allocation : allocations) {
+                if (!(allocation instanceof Map<?, ?> line)
+                        || !(line.get("contractServiceId") instanceof String serviceId)
+                        || !(line.get("netAmount") instanceof String amount)
+                        || !amount.matches("[0-9]{1,17}\\.[0-9]{2}")) {
+                    return null;
+                }
+                BigDecimal value = new BigDecimal(amount);
+                if (value.signum() <= 0) return null;
+                amounts.merge(UUID.fromString(serviceId), value, BigDecimal::add);
+            }
+        } catch (IllegalArgumentException | DateTimeParseException invalidSnapshot) {
+            return null;
+        }
+
+        UUID companyId = request.getCompanyId();
+        var contract = contracts.findByIdAndCompanyId(contractKey, companyId).orElse(null);
+        if (contract == null) return null;
+
+        List<BillingApprovalReview.Service> destinations = new ArrayList<>();
+        for (var entry : amounts.entrySet()) {
+            var service = services.findByIdAndCompanyId(entry.getKey(), companyId)
+                    .filter(candidate -> contractKey.equals(candidate.getContractId())).orElse(null);
+            if (service == null) return null;
+            destinations.add(new BillingApprovalReview.Service(service.getId(), safeText(service.getName(), HISTORICAL),
+                    entry.getValue().toPlainString()));
+        }
+        String reference = safeText(contract.getReference(), null);
+        BigDecimal total = amounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new BillingApprovalReview(contractKey, safeText(contract.getName(), HISTORICAL), reference,
+                contract.getCurrency(), dueDate, total.toPlainString(), List.copyOf(destinations));
     }
 
     public boolean matchesSearch(ChangeRequestListItem item, String search) {
@@ -68,6 +137,10 @@ public class ChangeRequestPresentationService {
     private ChangeRequestEntityProjection entity(ChangeRequest request, Map<String, Object> proposedSummary) {
         String displayName = switch (request.getModule()) {
             case EMPLOYEES -> employeeDisplayName(request, proposedSummary);
+            case VACATIONS, NOTICE_PERIODS -> employeeRepository.findByIdAndCompanyId(
+                            UUID.fromString((String) request.getSnapshot().proposedData().values().get("employeeId")),
+                            request.getCompanyId())
+                    .map(Employee::getFullName).map(value -> safeText(value, HISTORICAL)).orElse(HISTORICAL);
             default -> entityTitle(request.getSnapshot().proposedData().values(), previousPayload(request));
         };
         return new ChangeRequestEntityProjection(request.getEntityType(), request.getEntityId(), displayName);
@@ -104,6 +177,14 @@ public class ChangeRequestPresentationService {
             return employeeSummary(request.getModule(), payload);
         }
         Map<String, Object> safePayload = new LinkedHashMap<>();
+        if (request.getModule() == AuditModule.VACATIONS || request.getModule() == AuditModule.NOTICE_PERIODS) {
+            copySafeText(payload, safePayload, "employeeId");
+            copySafeText(payload, safePayload, "employmentId");
+            copySafeText(payload, safePayload, "startedOn");
+            copySafeText(payload, safePayload, "plannedEndOn");
+            copySafeText(payload, safePayload, "reason");
+            return Collections.unmodifiableMap(safePayload);
+        }
         copySafeText(payload, safePayload, "name");
         copySafeText(payload, safePayload, "title");
         copySafeText(payload, safePayload, "code");

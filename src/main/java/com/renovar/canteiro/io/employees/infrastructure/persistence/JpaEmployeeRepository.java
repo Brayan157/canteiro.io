@@ -35,6 +35,11 @@ public class JpaEmployeeRepository implements EmployeeRepository {
     }
 
     @Override
+    public boolean existsByIdAndCompanyId(UUID id, UUID companyId) {
+        return jpaRepository.existsByIdAndCompanyId(id, companyId);
+    }
+
+    @Override
     public Optional<Employee> findByUserIdAndCompanyId(UUID userId, UUID companyId) {
         return jpaRepository.findByUserIdAndCompanyId(userId, companyId).map(mapper::toDomain);
     }

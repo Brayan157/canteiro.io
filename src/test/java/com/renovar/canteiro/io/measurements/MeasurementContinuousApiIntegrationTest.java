@@ -1319,13 +1319,34 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
 
     @Test
     void serviceNetBillingApprovalReservesNothingAndRejectsChangedCapacity() throws Exception {
-        Fixture f=fixture(true,ContractPricingMode.FIXED);var service=contractServices.save(ContractService.create(f.company.getId(),f.contract.getId(),"Base",null,ContractServiceStatus.ACTIVE,BigDecimal.ONE,new BigDecimal("100.00")));
+        Fixture base = fixture(true, ContractPricingMode.FIXED);
+        Contract numbered = contracts.save(Contract.create(base.company.getId(), base.work.getId(),
+                "ID-COMERCIAL", "NUM-2026-014", "Contrato de revisão", ContractStatus.ACTIVE, null, null, null));
+        Fixture f = new Fixture(base.company, base.user, base.work, numbered);
+        var service=contractServices.save(ContractService.create(f.company.getId(),f.contract.getId(),"Base",null,ContractServiceStatus.ACTIVE,BigDecimal.ONE,new BigDecimal("100.00")));
         Fixture requester=actor(f,Map.of(AccessModule.BILLING,List.of(AccessAction.REQUEST_CREATE)));
         Fixture approver=actor(f,Map.of(AccessModule.BILLING,List.of(AccessAction.APPROVE)));
         String route="/api/v1/company/billing-installments/net/by-service";var quote=call(f,get(netPath(f)+"/services"),null,200);
         var body=serviceNetPayload(f,quote,service.getId(),"ALL_AVAILABLE",null);
         var pending=call(requester,post(route),body,202);assertTrue(pending.path("billingInstallment").isNull());
         assertEquals(pending,call(requester,post(route),body,202));assertEquals(quote.path("capacityVersion"),netCapacity(f).path("capacityVersion"));
+        var reviewer = actor(f, Map.of(AccessModule.AUDIT, List.of(AccessAction.READ),
+                AccessModule.BILLING, List.of(AccessAction.READ, AccessAction.APPROVE)));
+        String inbox = "/api/v1/company/change-requests";
+        var review = call(reviewer, get(inbox).param("module", "BILLING"), null, 200).at("/items/0/billingReview");
+        assertEquals("100.00", review.path("proposedAmount").asText());
+        assertEquals("BRL", review.path("currency").asText());
+        assertEquals("2026-11-01", review.path("dueOn").asText());
+        assertEquals(f.contract.getId().toString(), review.path("contractId").asText());
+        assertEquals("NUM-2026-014", review.path("contractReference").asText());
+        assertEquals("Base", review.at("/services/0/serviceName").asText());
+        assertEquals("100.00", review.at("/services/0/proposedAmount").asText());
+        assertFalse(review.has("capacityVersion"));
+        var auditOnly = actor(f, Map.of(AccessModule.AUDIT, List.of(AccessAction.READ)));
+        assertTrue(call(auditOnly, get(inbox), null, 200).at("/items/0/billingReview").isMissingNode());
+        var foreign = actor(fixture(true, ContractPricingMode.FIXED), Map.of(AccessModule.AUDIT, List.of(AccessAction.READ),
+                AccessModule.BILLING, List.of(AccessAction.READ, AccessAction.APPROVE)));
+        assertEquals(0, call(foreign, get(inbox), null, 200).path("totalItems").asInt());
         call(approver,post("/api/v1/company/change-requests/"+pending.path("changeRequestId").asText()+"/approve"),Map.of(),200);
         assertEquals("100.00",call(requester,post(route),body,200).at("/receivable/originalAmount").asText());
         Fixture another=fixture(true,ContractPricingMode.FIXED);var s=contractServices.save(ContractService.create(another.company.getId(),another.contract.getId(),"Base",null,ContractServiceStatus.ACTIVE,BigDecimal.ONE,new BigDecimal("100.00")));

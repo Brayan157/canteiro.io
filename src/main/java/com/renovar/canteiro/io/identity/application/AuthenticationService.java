@@ -5,12 +5,17 @@ import com.renovar.canteiro.io.identity.domain.RefreshTokenRepository;
 import com.renovar.canteiro.io.identity.domain.User;
 import com.renovar.canteiro.io.identity.domain.UserRepository;
 import com.renovar.canteiro.io.identity.domain.UserStatus;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -24,14 +29,42 @@ public class AuthenticationService {
     private final RefreshTokenHasher refreshTokenHasher;
     private final AuthenticationProperties authenticationProperties;
     private final Clock clock;
+    private final TransactionTemplate transactions;
+    private final LoginAttemptPolicy loginAttempts;
+    private String dummyPasswordHash;
 
-    @Transactional
+    @PostConstruct
+    void prepareDummyPasswordHash() {
+        dummyPasswordHash = passwordHasher.hash("Dummy#Aa9-" + UUID.randomUUID());
+    }
+
     public AuthenticationTokens login(LoginCommand command) {
-        User user = userRepository.findByEmail(command.email().trim())
-                .filter(this::isActiveWithPassword)
-                .filter(currentUser -> passwordHasher.matches(command.password(), currentUser.getPasswordHash()))
-                .orElseThrow(() -> new InvalidAuthenticationException("Invalid email or password"));
+        return login(command, "internal");
+    }
 
+    public AuthenticationTokens login(LoginCommand command, String remoteAddress) {
+        loginAttempts.admitOrigin(remoteAddress);
+        String email = command.email().trim().toLowerCase(Locale.ROOT);
+        String key = loginAttempts.key(email);
+        AuthenticationTokens tokens = transactions.execute(status -> authenticate(command, email, key));
+        if (tokens == null) {
+            throw new InvalidAuthenticationException("Invalid email or password");
+        }
+        return tokens;
+    }
+
+    private AuthenticationTokens authenticate(LoginCommand command, String email, String key) {
+        var state = loginAttempts.admitAccount(key);
+        User user = userRepository.findByEmail(email).filter(this::isActiveWithPassword).orElse(null);
+        // Match a BCrypt hash even for absent accounts and overlong passwords.
+        boolean admissible = command.password().getBytes(StandardCharsets.UTF_8).length <= 72;
+        String hash = user == null || !admissible ? dummyPasswordHash : user.getPasswordHash();
+        boolean matches = passwordHasher.matches(admissible ? command.password() : "Invalid long password", hash);
+        if (user == null || !admissible || !matches) {
+            loginAttempts.failure(key, state);
+            return null;
+        }
+        loginAttempts.success(key);
         return issueTokens(user, command.rememberAccess());
     }
 

@@ -2,9 +2,11 @@ package com.renovar.canteiro.io.workforce.api;
 
 import com.renovar.canteiro.io.workforce.application.WorkforceAdministrationService;
 import com.renovar.canteiro.io.workforce.domain.EmployeeEmployment;
+import com.renovar.canteiro.io.workforce.domain.EmploymentContractTerm.ContractType;
 import com.renovar.canteiro.io.workforce.domain.WorkAccessGrant;
 import com.renovar.canteiro.io.workforce.domain.WorkAssignment;
 import com.renovar.canteiro.io.workforce.domain.WorkOperation;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -12,6 +14,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,10 +42,13 @@ public class WorkforceAdministrationController {
     }
 
     @GetMapping("/employments")
-    public List<EmploymentResponse> listWorkforceEmployments(@RequestParam UUID employeeId,
+    @Operation(summary = "Lists an employee's historical employment periods",
+            description = "Requires WORKFORCE.MANAGE_USERS, EMPLOYEES.VIEW_EMPLOYMENT_TERMS, VACATIONS.READ or NOTICE_PERIODS.READ.")
+    public ResponseEntity<List<EmploymentResponse>> listWorkforceEmployments(@RequestParam UUID employeeId,
             @RequestParam(defaultValue = "0") @Min(0) int offset,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit) {
-        return administration.employments(employeeId, offset, limit).stream().map(EmploymentResponse::from).toList();
+        var employments = administration.employments(employeeId, offset, limit).stream().map(EmploymentResponse::from).toList();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(employments);
     }
 
     @GetMapping("/assignments")
@@ -66,7 +73,12 @@ public class WorkforceAdministrationController {
     @PostMapping("/employments")
     @ResponseStatus(HttpStatus.CREATED)
     public EmploymentResponse recordEmployment(@Valid @RequestBody EmploymentCreateRequest request) {
-        return EmploymentResponse.from(administration.recordEmployment(request.employeeId(), request.startedOn(), request.endedOn()));
+        var term = request.contractTerm();
+        return EmploymentResponse.from(term == null && request.operationId() == null
+                ? administration.recordEmployment(request.employeeId(), request.startedOn(), request.endedOn())
+                : administration.recordEmploymentWithTerm(request.employeeId(), request.startedOn(), request.endedOn(),
+                        request.operationId(), term == null ? null : term.contractType(),
+                        term == null ? null : term.plannedEndOn()));
     }
 
     @PutMapping("/employments/{employmentId}/end")
@@ -105,8 +117,13 @@ public class WorkforceAdministrationController {
         return GrantResponse.from(administration.revokeAccess(grantId));
     }
 
-    public record EmploymentCreateRequest(@NotNull UUID employeeId, @NotNull LocalDate startedOn, LocalDate endedOn) {
+    public record EmploymentCreateRequest(@NotNull UUID employeeId, @NotNull LocalDate startedOn, LocalDate endedOn,
+                                          UUID operationId, @Valid InitialEmploymentTermRequest contractTerm) {
     }
+
+    public record InitialEmploymentTermRequest(
+            @NotNull ContractType contractType,
+            LocalDate plannedEndOn) { }
 
     public record AssignmentCreateRequest(@NotNull UUID workId, @NotNull UUID employmentId,
                                           @NotNull LocalDate startedOn, LocalDate endedOn) {

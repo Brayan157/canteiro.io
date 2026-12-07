@@ -1,0 +1,417 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Canteiro.io Platform Billing",
+    "version": "0.0.1-SNAPSHOT"
+  },
+  "paths": {
+    "/api/v1/platform/subscriptions/charge-ledger": {
+      "get": {
+        "tags": [
+          "Platform subscriptions"
+        ],
+        "summary": "Lists platform charges and effective company access for the platform owner",
+        "operationId": "listChargeLedger",
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CONFIRMED",
+                "OVERDUE",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Charge page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponsePlatformChargeSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemDetail"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/subscriptions/charge-ledger/{chargeId}": {
+      "get": {
+        "tags": [
+          "Platform subscriptions"
+        ],
+        "summary": "Reads a platform charge and effective company access for the platform owner",
+        "operationId": "getChargeLedgerEntry",
+        "parameters": [
+          {
+            "name": "chargeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Charge details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformChargeSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemDetail"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/subscriptions/charge-ledger/{chargeId}/notices": {
+      "get": {
+        "tags": [
+          "Platform subscriptions"
+        ],
+        "summary": "Lists automatic notice delivery states for a platform charge",
+        "operationId": "listChargeNotices",
+        "parameters": [
+          {
+            "name": "chargeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notice delivery history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformChargeNoticeResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProblemDetail"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemDetail"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PageResponsePlatformChargeSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformChargeSummaryResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlatformChargeSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "company": {
+            "$ref": "#/components/schemas/ChargeCompanyResponse"
+          },
+          "amount": {
+            "type": "string",
+            "example": "99.90"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "BRL"
+            ],
+            "example": "BRL"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "OVERDUE",
+              "CANCELLED"
+            ]
+          },
+          "confirmationObservedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Latest gateway observation supporting the confirmed status, when recorded."
+          },
+          "accessLevel": {
+            "type": "string",
+            "enum": [
+              "FULL",
+              "READ_ONLY",
+              "DELINQUENT_READ_ONLY",
+              "BLOCKED"
+            ]
+          }
+        }
+      },
+      "ChargeCompanyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "corporateName": {
+            "type": "string"
+          },
+          "tradeName": {
+            "type": "string"
+          }
+        }
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri"
+          },
+          "code": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Optional controlled operational reason; temporary receipt creation blocking uses SETTLEMENT_INVOICE_LINK_REQUIRED. Never free-form client content."
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PlatformChargeNoticeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "noticeType": {
+            "type": "string",
+            "enum": [
+              "DUE_DATE",
+              "READ_ONLY",
+              "DELINQUENT",
+              "BLOCKED"
+            ]
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_DELIVERY",
+              "DELIVERING",
+              "DELIVERED",
+              "DELIVERY_FAILED",
+              "CANCELLED"
+            ]
+          },
+          "deliveryAttempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "responses": {
+      "ProblemDetail": {
+        "description": "Erro padronizado da API",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

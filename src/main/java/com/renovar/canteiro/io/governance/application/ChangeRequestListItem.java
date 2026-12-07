@@ -10,6 +10,7 @@ public record ChangeRequestListItem(
         ChangeRequestEntityProjection entity,
         Map<String, Object> previousData,
         Map<String, Object> proposedData,
-        Map<String, Object> proposedSummary
+        Map<String, Object> proposedSummary,
+        BillingApprovalReview billingReview
 ) {
 }

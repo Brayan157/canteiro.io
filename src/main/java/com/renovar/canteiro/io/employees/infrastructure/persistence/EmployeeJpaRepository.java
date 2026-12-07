@@ -12,6 +12,7 @@ import java.util.UUID;
 
 interface EmployeeJpaRepository extends JpaRepository<EmployeeJpaEntity, UUID>, JpaSpecificationExecutor<EmployeeJpaEntity> {
     Optional<EmployeeJpaEntity> findByIdAndCompanyId(UUID id, UUID companyId);
+    boolean existsByIdAndCompanyId(UUID id, UUID companyId);
     Optional<EmployeeJpaEntity> findByUserIdAndCompanyId(UUID userId, UUID companyId);
 
     @Query("select e.fullName from EmployeeJpaEntity e where e.userId = :userId and e.companyId = :companyId")

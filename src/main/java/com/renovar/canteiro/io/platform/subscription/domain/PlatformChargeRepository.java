@@ -1,5 +1,9 @@
 package com.renovar.canteiro.io.platform.subscription.domain;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,6 +15,10 @@ public interface PlatformChargeRepository {
     PlatformCharge save(PlatformCharge charge);
 
     Optional<PlatformCharge> findById(UUID id);
+
+    Page<PlatformCharge> findForAdministration(
+            UUID companyId, PlatformChargeStatus status, LocalDate today, Pageable pageable
+    );
 
     Optional<PlatformCharge> findByIdForUpdate(UUID id);
 

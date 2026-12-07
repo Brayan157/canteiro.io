@@ -23,6 +23,10 @@ import com.renovar.canteiro.io.identity.application.ResetPasswordCommand;
 import com.renovar.canteiro.io.identity.application.ResendAccountActivationCommand;
 import com.renovar.canteiro.io.identity.application.ResendAccountActivationService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -81,12 +85,20 @@ public class AuthenticationController {
 
     @PostMapping("/login")
     @Operation(summary = "Authenticates an active user and creates an access session")
-    public ResponseEntity<AuthenticationTokensResponse> login(@Valid @RequestBody LoginRequest request) {
+    @ApiResponse(responseCode = "200", description = "Session created", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail")
+    @ApiResponse(responseCode = "429", description = "Login temporarily limited",
+            headers = @Header(name = "Retry-After", description = "Seconds until a retry is allowed",
+                    schema = @Schema(type = "integer")),
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(ref = "#/components/schemas/ProblemDetail")))
+    public ResponseEntity<AuthenticationTokensResponse> login(@Valid @RequestBody LoginRequest request,
+                                                              HttpServletRequest servletRequest) {
         AuthenticationTokens tokens = authenticationService.login(new LoginCommand(
                 request.email(),
                 request.password(),
                 request.rememberAccess()
-        ));
+        ), servletRequest.getRemoteAddr());
         return sessionResponse(tokens);
     }
 

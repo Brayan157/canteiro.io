@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,14 +32,16 @@ class AuthenticationControllerTest {
     @Test
     void returnsOnlyAccessTokenAndCreatesPersistentSecureCookieWhenRemembered() {
         AuthenticationService service = mock(AuthenticationService.class);
-        when(service.login(any(LoginCommand.class))).thenReturn(tokens(true));
+        when(service.login(any(LoginCommand.class), anyString())).thenReturn(tokens(true));
         AuthenticationController controller = controller(service);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("192.0.2.1");
 
         ResponseEntity<AuthenticationTokensResponse> response = controller.login(new LoginRequest(
                 "user@example.com",
                 "Canteiro#2026Seguro",
                 true
-        ));
+        ), request);
 
         AuthenticationTokensResponse body = response.getBody();
         assertNotNull(body);

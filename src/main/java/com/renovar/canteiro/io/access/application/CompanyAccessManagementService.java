@@ -62,7 +62,7 @@ public class CompanyAccessManagementService {
     private final RolePermissionRepository rolePermissionRepository;
     private final UserRoleRepository userRoleRepository;
     private final Clock clock;
-    private final OwnerOperationalPermissions ownerOperationalPermissions;
+    private final OwnerCatalogPermissions ownerCatalogPermissions;
     private final EmployeeRepository employeeRepository;
 
     @Transactional
@@ -278,9 +278,9 @@ public class CompanyAccessManagementService {
     public Set<UUID> findRolePermissionIds(UUID roleId) {
         requireRolesRead();
         Role role = findCurrentCompanyRole(roleId);
-        Set<UUID> permissionIds = new HashSet<>(activePermissionIds(role.getId()));
-        ownerOperationalPermissions.forRole(role).map(Permission::getId).forEach(permissionIds::add);
-        return Set.copyOf(permissionIds);
+        return role.isSystemProtected()
+                ? ownerCatalogPermissions.forRole(role).map(Permission::getId).collect(java.util.stream.Collectors.toUnmodifiableSet())
+                : activePermissionIds(role.getId());
     }
 
     private void createActivationAndSendEmail(User employee) {

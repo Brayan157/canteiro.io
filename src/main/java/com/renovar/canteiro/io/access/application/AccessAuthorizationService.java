@@ -30,7 +30,7 @@ public class AccessAuthorizationService {
     private final RoleRepository roleRepository;
     private final RolePermissionRepository rolePermissionRepository;
     private final PermissionRepository permissionRepository;
-    private final OwnerOperationalPermissions ownerOperationalPermissions;
+    private final OwnerCatalogPermissions ownerCatalogPermissions;
 
     @Transactional(readOnly = true)
     public void requirePermission(AccessModule module, AccessAction action) {
@@ -82,11 +82,9 @@ public class AccessAuthorizationService {
                 .map(roleId -> roleRepository.findByIdAndCompanyId(roleId, tenant.companyId()))
                 .flatMap(java.util.Optional::stream)
                 .filter(role -> role.isActive())
-                .flatMap(role -> Stream.concat(
-                        storedPermissions(role.getId()),
-                        module == AccessModule.WORKFORCE || module == AccessModule.WORK_DIARY
-                                ? ownerOperationalPermissions.forUser(role, tenant.userId(), Stream.of(module))
-                                : Stream.empty()))
+                .flatMap(role -> role.isSystemProtected()
+                        ? ownerCatalogPermissions.forUser(role, tenant.userId(), module)
+                        : storedPermissions(role.getId()))
                 .filter(permission -> permission.getModule() == module)
                 .map(Permission::getAction)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());

@@ -4,6 +4,8 @@ public enum AccessModule {
     COMPANY,
     USERS,
     EMPLOYEES,
+    VACATIONS,
+    NOTICE_PERIODS,
     ROLES,
     CUSTOMERS,
     WORKS,

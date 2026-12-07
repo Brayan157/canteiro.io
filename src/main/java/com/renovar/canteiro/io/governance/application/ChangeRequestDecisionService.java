@@ -92,6 +92,9 @@ public class ChangeRequestDecisionService {
     }
 
     private void requireApprovalPermission(AuditModule module, AccessAction action) {
+        if (module == AuditModule.VACATIONS || module == AuditModule.NOTICE_PERIODS) {
+            accessAuthorizationService.requirePermission(toAccessModule(module), AccessAction.READ);
+        }
         accessAuthorizationService.requirePermission(toAccessModule(module), action);
     }
 
@@ -100,6 +103,8 @@ public class ChangeRequestDecisionService {
             case COMPANY -> AccessModule.COMPANY;
             case USERS -> AccessModule.USERS;
             case EMPLOYEES -> AccessModule.EMPLOYEES;
+            case VACATIONS -> AccessModule.VACATIONS;
+            case NOTICE_PERIODS -> AccessModule.NOTICE_PERIODS;
             case ROLES -> AccessModule.ROLES;
             case CUSTOMERS -> AccessModule.CUSTOMERS;
             case WORKS -> AccessModule.WORKS;

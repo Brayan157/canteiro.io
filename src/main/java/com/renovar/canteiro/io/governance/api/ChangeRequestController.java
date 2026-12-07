@@ -5,6 +5,7 @@ import com.renovar.canteiro.io.governance.api.response.ChangeRequestDecisionResp
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestEntityResponse;
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestRequesterResponse;
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestResponse;
+import com.renovar.canteiro.io.governance.api.response.BillingApprovalReviewResponse;
 import com.renovar.canteiro.io.governance.api.response.AppliedEntityResponse;
 import com.renovar.canteiro.io.governance.application.ApproveChangeRequestCommand;
 import com.renovar.canteiro.io.governance.application.ChangeRequestFilter;
@@ -111,7 +112,8 @@ public class ChangeRequestController {
                 request.getModule(), request.getOperation(), request.getEntityType(), request.getEntityId(),
                 new ChangeRequestEntityResponse(item.entity().type(), item.entity().id(), item.entity().displayName()),
                 request.getEntityVersion(), request.getRevision(), request.getStatus(), item.previousData(), item.proposedData(),
-                item.proposedSummary(), request.getJustification(), request.getCreatedAt()
+                item.proposedSummary(), BillingApprovalReviewResponse.from(item.billingReview()),
+                request.getJustification(), request.getCreatedAt()
         );
     }
 

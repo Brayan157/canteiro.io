@@ -1,0 +1,365 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Canteiro.io — ASO sintético",
+    "version": "V108",
+    "description": "Perfil aso-synthetic. Documentos sintéticos em ambiente descartável."
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/company/employees/{employeeId}/aso-records/{recordId}/attachment": {
+      "get": {
+        "tags": [
+          "aso-attachment-controller"
+        ],
+        "summary": "Reads ASO attachment status",
+        "description": "Requires EMPLOYEES.VIEW_OCCUPATIONAL_HEALTH and EMPLOYEES.VIEW_ASO_ATTACHMENT.",
+        "operationId": "metadata",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsoAttachmentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemDetail"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "aso-attachment-controller"
+        ],
+        "summary": "Quarantines an ASO attachment",
+        "description": "Requires the ASO attachment service and occupational health view and management permissions.",
+        "operationId": "upload_4",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Equivalent attachment already stored",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsoAttachmentResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Quarantined",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsoAttachmentResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Exam already has a different attachment",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsoAttachmentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemDetail"
+          }
+        }
+      }
+    },
+    "/api/v1/company/employees/{employeeId}/aso-records/{recordId}/attachment/verification": {
+      "post": {
+        "tags": [
+          "aso-attachment-controller"
+        ],
+        "summary": "Requests local verification of the quarantined attachment",
+        "description": "Requires occupational health view and management. Missing or inconclusive scanner preserves QUARANTINED.",
+        "operationId": "verify",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsoAttachmentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemDetail"
+          }
+        }
+      }
+    },
+    "/api/v1/company/employees/{employeeId}/aso-records/{recordId}/attachment/download": {
+      "get": {
+        "tags": [
+          "aso-attachment-controller"
+        ],
+        "summary": "Downloads an available ASO attachment",
+        "description": "Requires EMPLOYEES.VIEW_OCCUPATIONAL_HEALTH and EMPLOYEES.VIEW_ASO_ATTACHMENT on every request.",
+        "operationId": "download_3",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private file",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Attachment is quarantined or rejected",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemDetail"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "AsoAttachmentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUARANTINED",
+              "AVAILABLE",
+              "REJECTED"
+            ]
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri"
+          },
+          "code": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Optional controlled operational reason; temporary receipt creation blocking uses SETTLEMENT_INVOICE_LINK_REQUIRED. Never free-form client content."
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "ProblemDetail": {
+        "description": "Erro padronizado da API",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      }
+    }
+  }
+}

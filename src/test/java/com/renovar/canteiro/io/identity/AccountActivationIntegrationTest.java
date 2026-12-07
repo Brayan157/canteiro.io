@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.UUID;
 import java.math.BigDecimal;
@@ -124,7 +125,7 @@ class AccountActivationIntegrationTest extends AbstractPostgresIntegrationTest {
         companyUserRepository.save(CompanyUser.create(owner.getId(), company.getId()));
         Subscription pendingSubscription = subscriptionRepository.save(Subscription.create(
                 company.getId(), new CatalogPriceQuote(
-                        Set.of(UUID.randomUUID()), new BigDecimal("99.90"), LocalDate.now(),
+                        Set.of(UUID.randomUUID()), new BigDecimal("99.90"), LocalDate.now(ZoneOffset.UTC),
                         CatalogPricingSource.INDIVIDUAL_PLANS, null
                 )
         ));
@@ -136,7 +137,7 @@ class AccountActivationIntegrationTest extends AbstractPostgresIntegrationTest {
 
         Subscription trialSubscription = subscriptionRepository.findById(pendingSubscription.getId()).orElseThrow();
         assertEquals(SubscriptionStatus.TRIAL, trialSubscription.getStatus());
-        assertEquals(LocalDate.now(), trialSubscription.getTrialStartedOn());
-        assertEquals(LocalDate.now().plusDays(30), trialSubscription.getTrialEndsOn());
+        assertEquals(LocalDate.now(ZoneOffset.UTC), trialSubscription.getTrialStartedOn());
+        assertEquals(LocalDate.now(ZoneOffset.UTC).plusDays(30), trialSubscription.getTrialEndsOn());
     }
 }

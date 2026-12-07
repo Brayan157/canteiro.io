@@ -71,6 +71,10 @@ public class ChangeRequestQueryService {
     }
 
     private boolean visibleInWork(ChangeRequest request) {
+        if (request.getModule() == AuditModule.VACATIONS || request.getModule() == AuditModule.NOTICE_PERIODS) {
+            return accessAuthorizationService.hasPermission(AccessModule.valueOf(request.getModule().name()),
+                    AccessAction.READ);
+        }
         if (request.getModule() != AuditModule.WORK_DIARY) {
             return true;
         }

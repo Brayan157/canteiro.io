@@ -10,6 +10,8 @@ import com.renovar.canteiro.io.identity.domain.UserRepository;
 import com.renovar.canteiro.io.identity.domain.UserType;
 import com.renovar.canteiro.io.platform.catalog.domain.CatalogPriceQuote;
 import com.renovar.canteiro.io.platform.catalog.domain.CatalogPricingSource;
+import com.renovar.canteiro.io.platform.catalog.domain.Plan;
+import com.renovar.canteiro.io.platform.catalog.domain.PlanRepository;
 import com.renovar.canteiro.io.platform.company.domain.Company;
 import com.renovar.canteiro.io.platform.company.domain.CompanyRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.Subscription;
@@ -27,6 +29,7 @@ import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -56,6 +59,9 @@ class PlatformCompanyApiIntegrationTest extends AbstractPostgresIntegrationTest 
     @Autowired
     private SubscriptionItemRepository subscriptionItemRepository;
 
+    @Autowired
+    private PlanRepository planRepository;
+
     @Test
     void listsAndDetailsCompaniesForThePlatformOwner() throws Exception {
         User owner = User.create("owner@platform.example", UserType.PLATFORM);
@@ -67,7 +73,7 @@ class PlatformCompanyApiIntegrationTest extends AbstractPostgresIntegrationTest 
                 "Renovar Engenharia Ltda.", "Renovar", "12345678000199", "financeiro@renovar.example",
                 null, null, null
         ));
-        UUID planId = UUID.randomUUID();
+        UUID planId = planRepository.save(Plan.create("PRO", "Professional", null)).getId();
         CatalogPriceQuote quote = new CatalogPriceQuote(
                 Set.of(planId),
                 new BigDecimal("199.90"),
@@ -78,13 +84,12 @@ class PlatformCompanyApiIntegrationTest extends AbstractPostgresIntegrationTest 
         Subscription subscription = subscriptionRepository.save(Subscription.create(company.getId(), quote));
         subscriptionItemRepository.save(SubscriptionItem.create(subscription.getId(), planId, "PRO", "Professional"));
 
+        String item = "$.items[?(@.id == '" + company.getId() + "')]";
         mockMvc.perform(get("/api/v1/platform/companies")
                         .with(jwt().jwt(token -> token.subject(ownerId.toString()))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalItems").value(1))
-                .andExpect(jsonPath("$.items[0].id").value(company.getId().toString()))
-                .andExpect(jsonPath("$.items[0].subscriptionId").value(subscription.getId().toString()))
-                .andExpect(jsonPath("$.items[0].accessLevel").value("FULL"));
+                .andExpect(jsonPath(item + ".subscriptionId", contains(subscription.getId().toString())))
+                .andExpect(jsonPath(item + ".accessLevel", contains("FULL")));
 
         mockMvc.perform(get("/api/v1/platform/companies/{companyId}", company.getId())
                         .with(jwt().jwt(token -> token.subject(ownerId.toString()))))

@@ -1,8 +1,10 @@
 package com.renovar.canteiro.io.governance.api.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.renovar.canteiro.io.governance.domain.AuditModule;
 import com.renovar.canteiro.io.governance.domain.ChangeRequestOperation;
 import com.renovar.canteiro.io.governance.domain.ChangeRequestStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
 import java.util.Map;
@@ -23,6 +25,9 @@ public record ChangeRequestResponse(
         Map<String, Object> previousData,
         Map<String, Object> proposedData,
         Map<String, Object> proposedSummary,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Proposed net billing installment only. Requires BILLING.READ and BILLING.APPROVE in addition to inbox access.")
+        BillingApprovalReviewResponse billingReview,
         String justification,
         Instant createdAt
 ) {

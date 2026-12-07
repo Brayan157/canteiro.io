@@ -136,7 +136,7 @@ Base: `/api/v1/auth`
 |---|---|---|---|---|
 | GET | `/me` | — | `AuthenticatedUserResponse` | `200` |
 | POST | `/activate` | `ActivateAccountRequest` | vazio | `204` |
-| POST | `/login` | `LoginRequest` | `AuthenticationTokensResponse` + refresh cookie | `200` |
+| POST | `/login` | `LoginRequest` | `AuthenticationTokensResponse` + refresh cookie, ou Problem Details | `200`, `401`, `429` |
 | POST | `/refresh` | `{}` + refresh cookie | `AuthenticationTokensResponse` + refresh cookie rotacionado | `200` |
 | POST | `/logout` | `{}` + refresh cookie opcional | vazio + expiração do cookie | `204` |
 | POST | `/password-reset/request` | `PasswordResetRequest` | vazio | `204` |
@@ -147,6 +147,12 @@ Recuperação de senha é concluída por link de e-mail, não por cópia de toke
 `GET /me` exige Bearer JWT. Para usuário de empresa, retorna a empresa, papéis, permissões efetivas e `access.level`; `company.logoUrl`, quando presente, aponta para o download autenticado da logo. Para usuário de plataforma, retorna `platformRole` e contexto `PLATFORM`.
 
 O refresh token nunca integra o JSON. A API o mantém em cookie host-only, `HttpOnly`, `Secure`, `SameSite=Strict` e `Path=/api/v1/auth`. `LoginRequest.rememberAccess=false` produz cookie de sessão; `true` adiciona `Max-Age` limitado ao TTL do refresh. A escolha é persistida com o token e preservada na rotação. Frontend e API usam `credentials: include`; CORS aceita somente origens configuradas e nunca `*` com credenciais.
+
+Com a V104, `POST /login` admite até 30 requisições válidas por origem em uma janela de um minuto. A origem vem do endereço remoto recebido pelo servidor. Em ambientes com proxy reverso, a configuração de rede precisa preservar a origem por meio de uma fronteira confiável. O endpoint não usa cabeçalhos de encaminhamento recebidos do cliente como chave.
+
+Cinco falhas para o mesmo e-mail normalizado em 15 minutos iniciam uma espera de um minuto. Falhas após a liberação podem aumentar a espera para cinco e depois 15 minutos. Falhas durante a espera não prolongam o bloqueio. A contagem da conta expira após a janela de 15 minutos, ou 15 minutos após a última espera. Login bem-sucedido zera as falhas da conta e conta para o limite da origem. Identidades inexistentes seguem a mesma regra. Em `429`, use o cabeçalho `Retry-After` em segundos e o código `LOGIN_RATE_LIMITED`. O navegador pode ler o cabeçalho pelo CORS nas origens autorizadas.
+
+`POST /logout` retorna `204` e expira o cookie de renovação inclusive em chamadas repetidas ou sem cookie. Com um token de renovação conhecido, revoga esse token. O token JWT de acesso já emitido continua válido até sua expiração normal.
 
 ### 2.2 Onboarding da empresa — público
 
@@ -268,6 +274,10 @@ O retorno da mutação contém `diaryId`, revisão aplicada ou ID/situação da 
 
 Os comandos mínimos de administração ficam em `/api/v1/company/workforce`. `WORKFORCE.MANAGE_USERS` permite registrar `POST /employments` e `POST /assignments` e encerrá-los via `PUT /employments/{employmentId}/end` e `PUT /assignments/{assignmentId}/end`, com data e versão. `WORKFORCE.MANAGE_ROLES` permite `POST /grants` e `PUT /grants/{grantId}/revoke`. Lotação, vínculo histórico e concessão são registros independentes.
 
+O recorte de RH da V105 permite descobrir os IDs na lista mínima de vínculos com `EMPLOYEES.VIEW_EMPLOYMENT_TERMS`. Os termos detalhados têm rotas e permissões próprias. [Histórico de contratos de trabalho](FRONTEND-EMPLOYMENT-CONTRACT-TERMS.md)
+
+A V113 acrescenta cadastro atômico com termo inicial, férias e aviso com histórico e alçada, e `GET /api/v1/company/workforce/employment-dates` para a Visão geral. [Datas de RH e permissões](FRONTEND-EMPLOYMENT-DATES.md)
+
 O papel protegido ativo do proprietário inclui as permissões ativas do catálogo `WORKFORCE.MANAGE_USERS`, `WORKFORCE.MANAGE_ROLES`, `WORK_DIARY.READ`, `WORK_DIARY.CREATE_DIRECT` e `WORK_DIARY.UPDATE_DIRECT`. Para proprietários existentes, a API aplica essa regra em tempo de execução, sem regravar atribuições. Os códigos aparecem em `GET /api/v1/auth/me` e os IDs oficiais aparecem na matriz do papel protegido. Operar o Diário exige concessão vigente da operação na obra, inclusive para o proprietário. O modo de assinatura somente consulta continua bloqueando mutações.
 
 Para incluir na equipe a partir da obra selecionada, use `POST /api/v1/company/workforce/assignments/batch` com `workId`, `employeeIds` (de 1 a 100) e `startedOn` (data comum no formato `YYYY-MM-DD`). Requer `WORKFORCE.MANAGE_USERS`. O backend resolve o vínculo de trabalho compatível de cada funcionário e devolve `201` com as lotações abertas. Um reenvio da mesma obra, pessoa e início reutiliza a lotação ainda aberta. O lote é atômico e os resultados devem ser associados por `employeeId`.
@@ -308,7 +318,7 @@ Cada objeto da lista contém `id`, `revision` de origem, `activityId`, `occurren
 
 Leitura exige `WORK_DIARY.READ` e concessão vigente `READ` na obra. Upload e retirada exigem alçada direta de atualização no Diário e concessão `UPDATE` vigente na obra. Essas ações não abrem solicitação `202`. Uma revisão já fechada só aceita novas ações de foto após reabertura. O anexo referencia a revisão que estava aberta no upload e não cria uma revisão de conteúdo. A perda da concessão bloqueia inclusive o histórico. Upload, retirada e acesso ao conteúdo são auditados.
 
-As consultas administrativas usam `offset` padrão 0 e `limit` padrão 20, de 1 a 100. `GET /employments?employeeId=...` retorna os vínculos históricos. `GET /assignments?workId=...&from=...&through=...` retorna lotações cuja vigência intersecta o intervalo inclusivo, inclusive as encerradas, junto ao nome operacional. Ambas exigem `WORKFORCE.MANAGE_USERS`. `GET /grants?workId=...&userId=...` exige `WORKFORCE.MANAGE_ROLES` e lista concessões, inclusive encerradas e revogadas, com identificação do usuário. O filtro `userId` é opcional.
+As consultas administrativas usam `offset` padrão 0 e `limit` padrão 20, de 1 a 100. `GET /employments?employeeId=...` retorna os vínculos históricos a quem tem `WORKFORCE.MANAGE_USERS` ou uma das permissões de leitura de termos, férias e aviso. `GET /assignments?workId=...&from=...&through=...` exige `WORKFORCE.MANAGE_USERS` e retorna lotações cuja vigência intersecta o intervalo inclusivo, inclusive as encerradas, junto ao nome operacional. `GET /grants?workId=...&userId=...` exige `WORKFORCE.MANAGE_ROLES` e lista concessões, inclusive encerradas e revogadas, com identificação do usuário. O filtro `userId` é opcional.
 
 `GET /api/v1/company/works/{workId}/diary/operations` retorna as operações efetivas do usuário autenticado na obra e o instante UTC da consulta. Combina concessões vigentes e permissões ativas do papel. `mode` informa `DIRECT` ou `REQUEST_APPROVAL` nos comandos que têm alçada de alteração. A operação ausente está indisponível no instante consultado. A API revalida o escopo a cada comando.
 
@@ -446,6 +456,8 @@ Ordenação permitida: `fullName`, `jobTitle`, `department`, `employmentType`, `
 
 A foto é opcional e é destinada somente à identificação visual interna. Aceita PNG ou JPEG de até 2 MiB e 2048 × 2048 pixels; não há reconhecimento facial, uso biométrico ou URL pública. O `photoUrl` retornado em `EmployeeResponse` exige o mesmo Bearer JWT e deve ser baixado pelo cliente HTTP autenticado como Blob/object URL. Upload e remoção exigem `EMPLOYEES.UPDATE_DIRECT`; download exige `EMPLOYEES.READ`.
 
+O contrato administrativo V106 oferece listas separadas de cursos e ASOs por funcionário, com permissões independentes e histórico de inativação. [Cursos e ASOs](FRONTEND-EMPLOYEE-COMPLIANCE.md)
+
 ### 2.8 Usuários, papéis e permissões — JWT de empresa
 
 Base: `/api/v1/company/access`
@@ -474,9 +486,13 @@ Ordenação:
 
 O proprietário inicial é retornado normalmente em `GET /users`, com `companyOwner: true`. Exiba-o como **Proprietário protegido** e não ofereça as ações de trocar papéis ou desativar. A API também as bloqueia com `403 ACCESS_DENIED`, portanto a interface não deve depender apenas da ocultação do botão. O papel inicial correspondente vem com `systemProtected: true`; não permitir editar, desativar, trocar permissões ou atribuí-lo a outro usuário.
 
+O `permissionIds` do `Company Administrator` ativo acompanha todo o catálogo ativo. O `permissions` em `GET /api/v1/auth/me` e a autorização da empresa usam essa mesma regra para o proprietário com a atribuição ativa. Permissões adicionadas depois do onboarding entram automaticamente. A autorização por obra e as demais condições de cada operação continuam aplicáveis.
+
 ### 2.9 Solicitações de alteração — JWT de empresa
 
 Base: `/api/v1/company/change-requests`
+
+A revisão de criação de cobrança líquida pode incluir `billingReview` para aprovadores com leitura de faturamento. A projeção traz o total proposto, a moeda, o vencimento e os destinos por serviço. [Contrato e exemplo](FRONTEND-BILLING-APPROVAL-REVIEW.md)
 
 | Método | Caminho | Entrada | Resposta | Status |
 |---|---|---|---|---|
@@ -891,9 +907,38 @@ As consultas de preços retornam períodos encerrados, ativos e futuros, sem mod
 |---|---|---|---|---|
 | POST | `/api/v1/platform/support-users` | `CreatePlatformSupportUserRequest` | `PlatformSupportUserResponse` | `201` |
 | GET | `/api/v1/platform/subscriptions/charges` | Query: `page`, `size`, `sort=dueDate,asc|desc`, `eligibleForTrustUnlock` (padrão `true`) | `PageResponse<PlatformChargeTrustUnlockResponse>` | `200` |
+| GET | `/api/v1/platform/subscriptions/charge-ledger` | Query: `page`, `size`, `sort=dueDate,asc|desc`, `companyId`, `status` | `PageResponse<PlatformChargeSummaryResponse>` | `200` |
+| GET | `/api/v1/platform/subscriptions/charge-ledger/{chargeId}` | UUID interno da cobrança | `PlatformChargeSummaryResponse` | `200`, `404` |
+| GET | `/api/v1/platform/subscriptions/charge-ledger/{chargeId}/notices` | UUID interno da cobrança | `PlatformChargeNoticeResponse[]` | `200`, `404` |
 | POST | `/api/v1/platform/subscriptions/charges/{chargeId}/trust-unlocks` | `GrantTrustUnlockRequest` | `TrustUnlockResponse` | `201` |
 
 Somente o proprietário da plataforma pode listar cobranças vencidas e conceder desbloqueio de confiança. A listagem retorna empresa identificável, valor decimal canônico (`amount`), vencimento, situação, total de desbloqueios usados, limite fixo de dois, saldo disponível e, quando existir, `activeTrustUnlock.expiresAt`. O backend continua sendo a autoridade de elegibilidade; o POST responde `409` ao exceder o limite.
+
+O painel de cobranças usa `charge-ledger`, também exclusivo de `PLATFORM_OWNER`. A página começa em zero e tem 20 itens por padrão, com máximo de 100. A ordem padrão é vencimento decrescente com desempate por UUID. Os filtros opcionais são cumulativos. Os estados são `PENDING` (pendente), `OVERDUE` (vencida), `CONFIRMED` (pagamento confirmado) e `CANCELLED` (cancelada). Uma pendência passa a aparecer como vencida após o vencimento pelo relógio do backend, mesmo antes da atualização do gateway. O filtro usa a mesma regra do campo `status`.
+
+`id` é a referência interna da cobrança. O valor `amount` é decimal textual em `BRL`. `confirmationObservedAt` é a última observação que sustenta o status confirmado, quando registrada, ou `null`. Uma reconciliação registra o instante da observação. `accessLevel` é o acesso efetivo da empresa considerando todas as suas obrigações e desbloqueios. Consulte `GET /api/v1/platform/companies/{companyId}` para histórico e planos das assinaturas.
+
+Exemplo sintético de uma cobrança em `items` ou no detalhe.
+
+```json
+{
+  "id": "29b118b0-a343-4e6d-a912-d5695597841d",
+  "subscriptionId": "40fb3a0a-ada5-42ae-80cb-15b5c619225e",
+  "company": {
+    "id": "c0e32ca3-c998-4598-9562-b1196639bdf9",
+    "corporateName": "Construtora Sintética Ltda.",
+    "tradeName": null
+  },
+  "amount": "99.90",
+  "currency": "BRL",
+  "dueDate": "2026-12-05",
+  "status": "CONFIRMED",
+  "confirmationObservedAt": "2026-12-05T14:00:00Z",
+  "accessLevel": "FULL"
+}
+```
+
+O detalhe dos avisos é exclusivo de `PLATFORM_OWNER`. Cada item traz `id`, `noticeType`, `occurredOn`, `status`, `deliveryAttempts`, `lastAttemptAt` e `deliveredAt`. O retorno é `[]` quando a cobrança existe e nenhum aviso foi gerado. Os tipos são `DUE_DATE`, `READ_ONLY`, `DELINQUENT` e `BLOCKED`. Os estados são `PENDING_DELIVERY`, `DELIVERING`, `DELIVERED`, `DELIVERY_FAILED` e `CANCELLED`. `DELIVERED` registra a aceitação pelo adaptador SMTP. A geração é automática e deduplicada por cobrança e tipo. A retentativa automática respeita o intervalo configurado. A API oferece consulta dos avisos.
 
 ### 2.18 Empresas da plataforma — JWT de proprietário da plataforma
 

@@ -1,6 +1,6 @@
 package com.renovar.canteiro.io.identity.application;
 
-import com.renovar.canteiro.io.access.application.OwnerOperationalPermissions;
+import com.renovar.canteiro.io.access.application.OwnerCatalogPermissions;
 import com.renovar.canteiro.io.access.domain.Permission;
 import com.renovar.canteiro.io.access.domain.PermissionRepository;
 import com.renovar.canteiro.io.access.domain.Role;
@@ -43,7 +43,7 @@ public class AuthenticatedUserQueryService {
     private final PermissionRepository permissionRepository;
     private final CompanySubscriptionAccessService companySubscriptionAccessService;
     private final PlatformUserRepository platformUserRepository;
-    private final OwnerOperationalPermissions ownerOperationalPermissions;
+    private final OwnerCatalogPermissions ownerCatalogPermissions;
 
     @Transactional(readOnly = true)
     public AuthenticatedUserResponse currentUser(UUID userId) {
@@ -69,6 +69,7 @@ public class AuthenticatedUserQueryService {
                 .toList();
 
         Stream<Permission> storedPermissions = roles.stream()
+                .filter(role -> !role.isSystemProtected())
                 .flatMap(role -> rolePermissionRepository.findByRoleId(role.getId()).stream())
                 .filter(RolePermission::isActive)
                 .map(RolePermission::getPermissionId)
@@ -77,7 +78,7 @@ public class AuthenticatedUserQueryService {
                 .filter(java.util.Objects::nonNull)
                 .filter(Permission::isActive);
         List<String> permissions = Stream.concat(storedPermissions,
-                        roles.stream().flatMap(role -> ownerOperationalPermissions.forUser(role, user.getId())))
+                        roles.stream().flatMap(role -> ownerCatalogPermissions.forUser(role, user.getId())))
                 .map(Permission::code)
                 .distinct()
                 .sorted()

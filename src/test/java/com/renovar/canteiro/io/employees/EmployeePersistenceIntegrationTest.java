@@ -65,7 +65,7 @@ class EmployeePersistenceIntegrationTest extends AbstractPostgresIntegrationTest
         ));
         employeeRepository.save(Employee.create(
                 company.getId(), "João Lima", null, "Montador", "Obras", null, "FIL-002",
-                EmployeeDocumentType.CPF, "111.222.333-44", null, LocalDate.of(1990, 5, 20),
+                EmployeeDocumentType.CPF, "111.222.333-96", null, LocalDate.of(1990, 5, 20),
                 EmployeeEmploymentType.EMPLOYEE, LocalDate.of(2025, 2, 3), null, true,
                 EmployeeGender.MALE, null, EmployeeCompensationFrequency.MONTHLY, new BigDecimal("2500.00")
         ));

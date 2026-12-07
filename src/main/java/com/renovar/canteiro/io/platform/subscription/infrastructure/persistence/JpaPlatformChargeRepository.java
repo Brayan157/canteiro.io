@@ -8,11 +8,14 @@ import lombok.RequiredArgsConstructor;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 @Repository
 @RequiredArgsConstructor
@@ -41,6 +44,15 @@ public class JpaPlatformChargeRepository implements PlatformChargeRepository {
     @Override
     public Optional<PlatformCharge> findById(UUID id) {
         return repository.findById(id).map(mapper::toDomain);
+    }
+
+    @Override
+    public Page<PlatformCharge> findForAdministration(
+            UUID companyId, PlatformChargeStatus status, LocalDate today, Pageable pageable
+    ) {
+        return repository.findForAdministration(
+                companyId, status, today, PlatformChargeStatus.PENDING, PlatformChargeStatus.OVERDUE, pageable
+        ).map(mapper::toDomain);
     }
 
     @Override

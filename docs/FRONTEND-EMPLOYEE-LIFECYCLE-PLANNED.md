@@ -2,6 +2,8 @@
 
 **Status:** contrato de planejamento da Fase 10. **Nenhuma rota deste arquivo está disponível no OpenAPI ou deve ser consumida pelo frontend ainda.** A integração começa somente após a publicação de `/v3/api-docs` e da cópia `openapi/canteiro.openapi.json` correspondente.
 
+Para a implementação de termos, férias, aviso e Visão geral, use o [contrato executável de datas de RH](FRONTEND-EMPLOYMENT-DATES.md), com as rotas atuais sob `/api/v1/company/workforce`.
+
 Base futura: `/api/v1/company/employees/{employeeId}`. O tenant sempre vem do JWT; o frontend nunca envia `companyId`.
 
 ## Conceito central

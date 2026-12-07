@@ -6,14 +6,33 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 interface PlatformChargeJpaRepository extends JpaRepository<PlatformChargeJpaEntity, UUID> {
+
+    @Query("""
+            SELECT charge FROM PlatformChargeJpaEntity charge
+            WHERE (:companyId IS NULL OR charge.companyId = :companyId)
+              AND (:status IS NULL OR :status = CASE
+                  WHEN charge.status = :pending AND charge.dueDate < :today THEN :overdue
+                  ELSE charge.status
+              END)
+            """)
+    Page<PlatformChargeJpaEntity> findForAdministration(
+            @Param("companyId") UUID companyId,
+            @Param("status") PlatformChargeStatus status,
+            @Param("today") LocalDate today,
+            @Param("pending") PlatformChargeStatus pending,
+            @Param("overdue") PlatformChargeStatus overdue,
+            Pageable pageable
+    );
 
     Optional<PlatformChargeJpaEntity> findByProviderAndIdempotencyKey(
             String provider,

@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -36,6 +37,12 @@ public class JpaPermissionRepository implements PermissionRepository {
     @Override
     public Optional<Permission> findById(java.util.UUID permissionId) {
         return permissionJpaRepository.findById(permissionId).map(permissionPersistenceMapper::toDomain);
+    }
+
+    @Override
+    public List<Permission> findActiveByModule(AccessModule module) {
+        return permissionJpaRepository.findByModuleAndActiveTrue(module).stream()
+                .map(permissionPersistenceMapper::toDomain).toList();
     }
 
     @Override

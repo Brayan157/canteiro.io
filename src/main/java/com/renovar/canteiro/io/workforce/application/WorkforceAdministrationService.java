@@ -12,11 +12,15 @@ import com.renovar.canteiro.io.shared.api.error.FieldViolation;
 import com.renovar.canteiro.io.tenancy.application.TenantContextHolder;
 import com.renovar.canteiro.io.tenancy.domain.TenantContext;
 import com.renovar.canteiro.io.workforce.domain.EmployeeEmployment;
+import com.renovar.canteiro.io.workforce.domain.EmploymentContractTerm.ContractType;
+import com.renovar.canteiro.io.workforce.domain.EmploymentContractTerm.Operation;
+import com.renovar.canteiro.io.workforce.domain.EmploymentPeriodRepository;
 import com.renovar.canteiro.io.workforce.domain.WorkAccessGrant;
 import com.renovar.canteiro.io.workforce.domain.WorkAssignment;
 import com.renovar.canteiro.io.workforce.domain.WorkOperation;
 import com.renovar.canteiro.io.workforce.domain.WorkforceRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,10 +40,16 @@ public class WorkforceAdministrationService {
     private final TenantContextHolder tenantContext;
     private final AuditEventRecorder audit;
     private final Clock clock;
+    private final EmploymentContractTermService contractTerms;
+    private final EmploymentPeriodRepository periods;
 
     @Transactional(readOnly = true)
     public List<EmployeeEmployment> employments(UUID employee, int offset, int limit) {
-        return workforce.listEmployments(requireManager(AccessAction.MANAGE_USERS).companyId(), employee, offset, limit);
+        TenantContext tenant = authorization.hasPermission(AccessModule.EMPLOYEES, AccessAction.VIEW_EMPLOYMENT_TERMS)
+                || authorization.hasPermission(AccessModule.VACATIONS, AccessAction.READ)
+                || authorization.hasPermission(AccessModule.NOTICE_PERIODS, AccessAction.READ)
+                ? tenantContext.requireCurrentTenant() : requireManager(AccessAction.MANAGE_USERS);
+        return workforce.listEmployments(tenant.companyId(), employee, offset, limit);
     }
 
     @Transactional(readOnly = true)
@@ -62,10 +72,47 @@ public class WorkforceAdministrationService {
         TenantContext tenant = requireManager(AccessAction.MANAGE_USERS);
         requireDates(startedOn, endedOn);
         lockEmployee(tenant.companyId(), employeeId);
+        return insertEmployment(tenant, UUID.randomUUID(), employeeId, startedOn, endedOn);
+    }
+
+    @Transactional
+    public EmployeeEmployment recordEmploymentWithTerm(UUID employeeId, LocalDate startedOn, LocalDate endedOn,
+                                                       UUID operationId, ContractType type, LocalDate plannedEndOn) {
+        var tenant = requireManager(AccessAction.MANAGE_USERS);
+        contractTerms.requireWritePermission();
+        if (type == null || endedOn != null || operationId == null
+                || type == ContractType.FIXED_TERM && plannedEndOn == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
+                    "A new typed employment requires an operation ID, an open employment and a dated fixed term");
+        }
+        lockEmployee(tenant.companyId(), employeeId);
+        // Scope the client retry key to this company. The actual ID is still a UUID across tenants.
+        UUID employmentId = UUID.nameUUIDFromBytes((tenant.companyId() + ":" + operationId)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var existing = workforce.findEmployment(tenant.companyId(), employmentId);
+        if (existing.isPresent()) {
+            var employment = existing.get();
+            if (!employment.employeeId().equals(employeeId) || !employment.startedOn().equals(startedOn)
+                    || !contractTerms.matchesInitial(tenant, employmentId, type, plannedEndOn)) {
+                throw conflict("Employment operation ID has already been used");
+            }
+            return employment;
+        }
+        try {
+            insertEmployment(tenant, employmentId, employeeId, startedOn, null);
+        } catch (DuplicateKeyException exception) {
+            throw conflict("Employment operation ID has already been used");
+        }
+        contractTerms.record(employmentId, 0, Operation.RECORD, type, plannedEndOn);
+        return new EmployeeEmployment(employmentId, employeeId, startedOn, null, 1);
+    }
+
+    private EmployeeEmployment insertEmployment(TenantContext tenant, UUID id, UUID employeeId,
+                                                 LocalDate startedOn, LocalDate endedOn) {
         if (workforce.hasEmploymentOverlap(tenant.companyId(), employeeId, startedOn, endedOn)) {
             throw conflict("Employment periods cannot overlap");
         }
-        var employment = new EmployeeEmployment(UUID.randomUUID(), employeeId, startedOn, endedOn, 0);
+        var employment = new EmployeeEmployment(id, employeeId, startedOn, endedOn, 0);
         workforce.insertEmployment(tenant.companyId(), employment, tenant.userId(), clock.instant());
         audit.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.CREATE, "EmployeeEmployment", employment.id(),
                 null, Map.of("employeeId", employeeId), null);
@@ -82,8 +129,9 @@ public class WorkforceAdministrationService {
         requireDates(current.startedOn(), endedOn);
         if (endedOn == null || workforce.hasAssignmentAfter(companyId, employmentId, endedOn)
                 || workforce.hasRecordedTimeAfter(companyId, employmentId, null, endedOn)
+                || periods.preventsEnding(companyId, employmentId, endedOn)
                 || !workforce.endEmployment(companyId, employmentId, endedOn, expectedVersion)) {
-            throw conflict("Employment has a conflicting assignment, has ended, or its version has changed");
+            throw conflict("Employment has a conflicting assignment or administrative period, has ended, or its version has changed");
         }
         audit.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.UPDATE, "EmployeeEmployment", employmentId,
                 Map.of("version", expectedVersion), Map.of("version", expectedVersion + 1), null);

@@ -135,7 +135,7 @@ O frontend será um projeto separado no futuro e consumirá a API REST Spring. E
 | D-12 | O sistema não permite que o faturamento acumulado aprovado ultrapasse o valor líquido do contrato. |
 | D-13 | Uma redução de valor/desconto do contrato que deixaria o valor líquido abaixo do faturamento líquido já aprovado é bloqueada até haver estorno, crédito ou renegociação correspondente. |
 | D-14 | O onboarding público de uma empresa exige ao menos um plano. Ele cria a Company, o proprietário inicial pendente, o vínculo com a Company, as seleções de plano e o token de ativação; não depende de aprovação manual da plataforma. |
-| D-15 | O proprietário inicial recebe automaticamente o papel `Company Administrator` com todas as permissões ativas do catálogo controlado no momento do onboarding. Após ativar a conta, possui alçada direta efetiva, sem deixar de gerar auditoria nas ações futuras. |
+| D-15 | O proprietário inicial recebe automaticamente o papel protegido `Company Administrator`. Enquanto sua conta e a atribuição desse papel estiverem ativas, a autorização do proprietário acompanha todo o catálogo ativo da empresa, incluindo permissões adicionadas após o onboarding. As regras de tenant, assinatura, concessão por obra e auditoria continuam aplicáveis. |
 | D-16 | Desconto contratual é separado dos preços/aceites, que não são regravados. F05-21 autorizada em 16/10/2026: novos faturamentos recebem líquido positivo, com distribuição proporcional no backend exclusivamente sobre a capacidade ainda não comprometida de base/composição exata. Cada alocação congela base consumida e desconto aplicado; linhas negativas legadas e seus efeitos históricos são preservados. |
 | D-17 | Controle de faturamento, parcelas, saldo faturável, NFs e contas a receber pertencem ao contrato. A obra somente consolida esses valores entre seus contratos. |
 | D-18 | Receita, custos, gastos vinculados e lucro são apurados no nível da obra, somando os resultados dos seus contratos e os gastos diretamente atribuídos à obra. |
@@ -227,7 +227,7 @@ Perfis iniciais sugeridos:
 | Operador de cadastro | Cria ou altera dados, enviando-os para aprovação quando não tiver alçada direta. |
 | Relatórios | Consulta e exporta dados autorizados, sem alterar registros. |
 
-No onboarding, o perfil `Empresa master` é materializado como o papel `Company Administrator` e atribuído ao proprietário inicial. Ele recebe todas as permissões ativas do catálogo controlado disponível naquele momento. Esse perfil permite que uma empresa com um único usuário trabalhe sem pendências inviáveis de aprovar; empresas maiores podem posteriormente criar e atribuir papéis mais restritos.
+No onboarding, o perfil `Empresa master` é materializado como o papel `Company Administrator` e atribuído ao proprietário inicial. O evento de onboarding preserva as permissões iniciais. Em operação, o acesso desse papel protegido acompanha o catálogo ativo. Esse perfil permite que uma empresa com um único usuário trabalhe com a alçada direta prevista. Empresas maiores podem criar e atribuir papéis mais restritos.
 
 ### 4.3 Fluxo de aprovação
 

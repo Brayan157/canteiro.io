@@ -97,6 +97,9 @@ public class JwtSecurityConfiguration {
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        CorsConfiguration loginConfiguration = new CorsConfiguration(configuration);
+        loginConfiguration.setExposedHeaders(List.of("X-Correlation-Id", "Content-Disposition", "Retry-After"));
+        source.registerCorsConfiguration("/api/v1/auth/login", loginConfiguration);
         source.registerCorsConfiguration("/api/**", configuration);
         return source;
     }

@@ -21,7 +21,7 @@ class InitialPermissionCatalogIntegrationTest extends AbstractPostgresIntegratio
 
     @Test
     void seedsControlledPermissionsForEachInitialAccessCategory() {
-        assertEquals(163, permissionCount());
+        assertEquals(194, permissionCount());
         assertPermission(AccessModule.CUSTOMERS, AccessAction.READ);
         assertPermission(AccessModule.CONTRACTS, AccessAction.CREATE_DIRECT);
         assertPermission(AccessModule.CONTRACTS, AccessAction.CANCEL_DIRECT);
@@ -33,6 +33,19 @@ class InitialPermissionCatalogIntegrationTest extends AbstractPostgresIntegratio
         assertPermission(AccessModule.USERS, AccessAction.MANAGE_USERS);
         assertPermission(AccessModule.EMPLOYEES, AccessAction.CREATE_DIRECT);
         assertPermission(AccessModule.EMPLOYEES, AccessAction.APPROVE);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.VIEW_EMPLOYMENT_TERMS);
+        assertPermission(AccessModule.VACATIONS, AccessAction.READ);
+        assertPermission(AccessModule.VACATIONS, AccessAction.REQUEST_UPDATE);
+        assertPermission(AccessModule.NOTICE_PERIODS, AccessAction.READ);
+        assertPermission(AccessModule.NOTICE_PERIODS, AccessAction.REQUEST_CANCEL);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.MANAGE_EMPLOYMENT_TERMS);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.VIEW_TRAINING_RECORDS);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.MANAGE_TRAINING_RECORDS);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.VIEW_OCCUPATIONAL_HEALTH);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.MANAGE_OCCUPATIONAL_HEALTH);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.VIEW_ASO_ATTACHMENT);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.VIEW_TRAINING_CERTIFICATE);
+        assertPermission(AccessModule.EMPLOYEES, AccessAction.VIEW_OCCUPATIONAL_EXAM_ATTACHMENT);
         assertPermission(AccessModule.ROLES, AccessAction.MANAGE_ROLES);
         assertPermission(AccessModule.WORKFORCE, AccessAction.MANAGE_USERS);
         assertPermission(AccessModule.WORKFORCE, AccessAction.MANAGE_ROLES);
@@ -57,6 +70,10 @@ class InitialPermissionCatalogIntegrationTest extends AbstractPostgresIntegratio
         assertTrue(permissionRepository.findByModuleAndAction(
                 AccessModule.WORK_DIARY,
                 AccessAction.MANAGE_ROLES
+        ).isEmpty());
+        assertTrue(permissionRepository.findByModuleAndAction(
+                AccessModule.WORKFORCE,
+                AccessAction.VIEW_EMPLOYMENT_TERMS
         ).isEmpty());
     }
 

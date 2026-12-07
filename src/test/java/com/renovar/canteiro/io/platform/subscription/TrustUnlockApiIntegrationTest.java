@@ -14,7 +14,16 @@ import com.renovar.canteiro.io.platform.catalog.domain.CatalogPriceQuote;
 import com.renovar.canteiro.io.platform.catalog.domain.CatalogPricingSource;
 import com.renovar.canteiro.io.platform.company.domain.Company;
 import com.renovar.canteiro.io.platform.company.domain.CompanyRepository;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGateway;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayBillingMethod;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayChargeRequest;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayChargeResult;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayChargeStatus;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayEventProcessingService;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayEventService;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayWebhook;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayWebhookEventType;
+import com.renovar.canteiro.io.platform.subscription.application.PlatformChargeService;
 import com.renovar.canteiro.io.platform.subscription.application.SubscriptionDunningService;
 import com.renovar.canteiro.io.platform.subscription.domain.CompanySubscriptionAccessRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.PaymentGatewayProviderCode;
@@ -31,16 +40,22 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.contains;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -85,6 +100,94 @@ class TrustUnlockApiIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private AuditEventRepository auditEventRepository;
+
+    @Autowired
+    private PaymentGatewayEventService paymentGatewayEventService;
+
+    @Autowired
+    private PaymentGatewayEventProcessingService paymentGatewayEventProcessingService;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Test
+    void ownerFiltersOfficialChargesAndSeesProcessedPaymentOnce() throws Exception {
+        User owner = createPlatformUser(PlatformUserRole.PLATFORM_OWNER);
+        PlatformCharge overdue = chargeViaSyntheticGateway(LocalDate.now(ZoneOffset.UTC).minusDays(12));
+        PlatformCharge pending = chargeDueOn(LocalDate.now(ZoneOffset.UTC).plusDays(2));
+        String ledger = "/api/v1/platform/subscriptions/charge-ledger";
+
+        mockMvc.perform(get(ledger).with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .param("page", "0").param("size", "1").param("sort", "dueDate,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.size").value(1));
+
+        mockMvc.perform(get(ledger).with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .param("companyId", overdue.getCompanyId().toString()).param("status", "OVERDUE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(overdue.getId().toString()))
+                .andExpect(jsonPath("$.items[0].status").value("OVERDUE"))
+                .andExpect(jsonPath("$.items[0].accessLevel").value("BLOCKED"));
+
+        mockMvc.perform(get(ledger).with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .param("companyId", pending.getCompanyId().toString()).param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(pending.getId().toString()));
+
+        subscriptionDunningService.evaluateCompany(overdue.getCompanyId());
+        mockMvc.perform(get(ledger + "/{chargeId}/notices", overdue.getId())
+                        .with(jwt().jwt(token -> token.subject(owner.getId().toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("PENDING_DELIVERY"))
+                .andExpect(jsonPath("$[0].deliveryAttempts").value(0))
+                .andExpect(jsonPath("$[0].recipientEmail").doesNotExist());
+
+        Instant occurredAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        PaymentGatewayWebhook confirmation = new PaymentGatewayWebhook(
+                "evt-" + UUID.randomUUID(), overdue.getExternalChargeId(),
+                PaymentGatewayWebhookEventType.CHARGE_CONFIRMED, occurredAt, Map.of()
+        );
+        var event = paymentGatewayEventService.receiveVerifiedWebhook(PROVIDER, confirmation, occurredAt);
+        paymentGatewayEventProcessingService.process(event.getId());
+        var replay = paymentGatewayEventService.receiveVerifiedWebhook(PROVIDER, confirmation, occurredAt);
+        assertEquals(event.getId(), replay.getId());
+        paymentGatewayEventProcessingService.process(replay.getId());
+
+        mockMvc.perform(get(ledger).with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .param("companyId", overdue.getCompanyId().toString()).param("status", "CONFIRMED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].currency").value("BRL"))
+                .andExpect(jsonPath("$.items[0].confirmationObservedAt").value(occurredAt.toString()));
+
+        mockMvc.perform(get(ledger + "/{chargeId}", overdue.getId())
+                        .with(jwt().jwt(token -> token.subject(owner.getId().toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subscriptionId").value(overdue.getSubscriptionId().toString()))
+                .andExpect(jsonPath("$.company.id").value(overdue.getCompanyId().toString()))
+                .andExpect(jsonPath("$.accessLevel").value("FULL"));
+
+        mockMvc.perform(get(ledger + "/{chargeId}", UUID.randomUUID())
+                        .with(jwt().jwt(token -> token.subject(owner.getId().toString()))))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void supportCannotReadChargeLedger() throws Exception {
+        User support = createPlatformUser(PlatformUserRole.PLATFORM_SUPPORT);
+        mockMvc.perform(get("/api/v1/platform/subscriptions/charge-ledger")
+                        .with(jwt().jwt(token -> token.subject(support.getId().toString()))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/platform/subscriptions/charge-ledger/{chargeId}", UUID.randomUUID())
+                        .with(jwt().jwt(token -> token.subject(support.getId().toString()))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/platform/subscriptions/charge-ledger/{chargeId}/notices", UUID.randomUUID())
+                        .with(jwt().jwt(token -> token.subject(support.getId().toString()))))
+                .andExpect(status().isForbidden());
+    }
 
     @Test
     void ownerGrantsTrustUnlockRestoresAccessAndRecordsItsAuthor() throws Exception {
@@ -152,17 +255,17 @@ class TrustUnlockApiIntegrationTest extends AbstractPostgresIntegrationTest {
         PlatformCharge charge = overdueCharge();
         grant(owner, charge, "Payment promised", Instant.now().plusSeconds(86_400)).andExpect(status().isCreated());
 
+        String item = "$.items[?(@.id == '" + charge.getId() + "')]";
         mockMvc.perform(get("/api/v1/platform/subscriptions/charges")
                         .with(jwt().jwt(token -> token.subject(owner.getId().toString())))
                         .param("eligibleForTrustUnlock", "true"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].id").value(charge.getId().toString()))
-                .andExpect(jsonPath("$.items[0].company.id").value(charge.getCompanyId().toString()))
-                .andExpect(jsonPath("$.items[0].amount").value("99.90"))
-                .andExpect(jsonPath("$.items[0].trustUnlocksUsed").value(1))
-                .andExpect(jsonPath("$.items[0].trustUnlockLimit").value(2))
-                .andExpect(jsonPath("$.items[0].remainingTrustUnlocks").value(1))
-                .andExpect(jsonPath("$.items[0].activeTrustUnlock.expiresAt").exists());
+                .andExpect(jsonPath(item + ".company.id", contains(charge.getCompanyId().toString())))
+                .andExpect(jsonPath(item + ".amount", contains("99.90")))
+                .andExpect(jsonPath(item + ".trustUnlocksUsed", contains(1)))
+                .andExpect(jsonPath(item + ".trustUnlockLimit", contains(2)))
+                .andExpect(jsonPath(item + ".remainingTrustUnlocks", contains(1)))
+                .andExpect(jsonPath(item + ".activeTrustUnlock.expiresAt").exists());
     }
 
     @Test
@@ -196,21 +299,48 @@ class TrustUnlockApiIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     private PlatformCharge overdueCharge() {
+        return chargeDueOn(LocalDate.now(ZoneOffset.UTC).minusDays(12));
+    }
+
+    private PlatformCharge chargeDueOn(LocalDate dueDate) {
+        Subscription subscription = createSubscription();
+        return platformChargeRepository.save(PlatformCharge.create(
+                subscription.getCompanyId(), subscription.getId(), PROVIDER, "trust-key-" + UUID.randomUUID(),
+                "cus_123", "pay_" + UUID.randomUUID(), PaymentGatewayBillingMethod.PIX,
+                new BigDecimal("99.90"), dueDate, PlatformChargeStatus.PENDING
+        ));
+    }
+
+    private PlatformCharge chargeViaSyntheticGateway(LocalDate dueDate) {
+        Subscription subscription = createSubscription();
+        PaymentGateway gateway = mock(PaymentGateway.class);
+        PaymentGatewayChargeRequest request = new PaymentGatewayChargeRequest(
+                subscription.getId(), "cus_synthetic", new BigDecimal("99.90"), dueDate,
+                PaymentGatewayBillingMethod.PIX, "charge-qa-" + UUID.randomUUID()
+        );
+        when(gateway.providerCode()).thenReturn(PROVIDER);
+        when(gateway.createCharge(request)).thenReturn(new PaymentGatewayChargeResult(
+                "pay_" + UUID.randomUUID(), PaymentGatewayChargeStatus.PENDING
+        ));
+        PlatformChargeService service = new PlatformChargeService(gateway, subscriptionRepository, platformChargeRepository);
+        PlatformCharge charge = transactionTemplate.execute(tx -> service.createCharge(request));
+        PlatformCharge replay = transactionTemplate.execute(tx -> service.createCharge(request));
+        assertEquals(charge.getId(), replay.getId());
+        verify(gateway).createCharge(request);
+        return charge;
+    }
+
+    private Subscription createSubscription() {
         Company company = companyRepository.save(Company.create(
                 "Construtora Trust Ltda.", null, "DOC-" + UUID.randomUUID().toString().substring(0, 16),
                 "trust-" + UUID.randomUUID() + "@example.com", null, null, null
         ));
-        Subscription subscription = subscriptionRepository.save(Subscription.create(
+        return subscriptionRepository.save(Subscription.create(
                 company.getId(),
                 new CatalogPriceQuote(
                         Set.of(UUID.randomUUID()), new BigDecimal("99.90"), LocalDate.now(ZoneOffset.UTC),
                         CatalogPricingSource.INDIVIDUAL_PLANS, null
                 )
-        ));
-        return platformChargeRepository.save(PlatformCharge.create(
-                company.getId(), subscription.getId(), PROVIDER, "trust-key-" + UUID.randomUUID(),
-                "cus_123", "pay_" + UUID.randomUUID(), PaymentGatewayBillingMethod.PIX,
-                new BigDecimal("99.90"), LocalDate.now(ZoneOffset.UTC).minusDays(12), PlatformChargeStatus.PENDING
         ));
     }
 }
