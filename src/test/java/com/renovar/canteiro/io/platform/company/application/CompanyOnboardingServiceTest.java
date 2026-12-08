@@ -28,6 +28,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -40,11 +42,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -138,6 +142,64 @@ class CompanyOnboardingServiceTest {
         verify(subscriptionSnapshotService).createInitialSubscription(companyId, result.priceQuote());
         verify(accountActivationEmailSender).send(eq("owner@example.com"), eq("activation-token"), any());
         verify(auditEventRecorder).recordInitialCompanyOnboarding(eq(companyId), eq(ownerId), any());
+    }
+
+    @Test
+    void sendsTheActivationEmailOnlyAfterTheTransactionCommits() {
+        UUID planId = stubSuccessfulOnboarding();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.onboard(command(planId));
+
+            verify(accountActivationEmailSender, never()).send(any(), any(), any());
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            verify(accountActivationEmailSender).send(eq("owner@example.com"), eq("activation-token"), any());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void keepsTheCommittedOnboardingWhenTheActivationEmailFails() {
+        UUID planId = stubSuccessfulOnboarding();
+        doThrow(new IllegalStateException("SMTP unavailable"))
+                .when(accountActivationEmailSender).send(any(), any(), any());
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.onboard(command(planId));
+
+            assertDoesNotThrow(() -> TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    private UUID stubSuccessfulOnboarding() {
+        UUID companyId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        UUID planId = UUID.randomUUID();
+        when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.empty());
+        when(companyRepository.findByDocument("123")).thenReturn(Optional.empty());
+        when(companyRepository.findByEmail("company@example.com")).thenReturn(Optional.empty());
+        when(catalogPricingService.quote(eq(List.of(planId)), eq(LocalDate.of(2026, 8, 12))))
+                .thenReturn(new CatalogPriceQuote(
+                        Set.of(planId), new BigDecimal("99.90"), LocalDate.of(2026, 8, 12),
+                        CatalogPricingSource.INDIVIDUAL_PLANS, null
+                ));
+        when(companyRepository.save(any())).thenReturn(Company.rehydrate(
+                companyId, "Construtora", null, "123", "company@example.com", null, null, null, true, NOW, NOW
+        ));
+        when(userRepository.save(any())).thenReturn(User.rehydrate(
+                ownerId, "owner@example.com", UserType.COMPANY, UserStatus.PENDING_ACTIVATION,
+                null, null, null, NOW, NOW
+        ));
+        when(activationTokenGenerator.generate()).thenReturn("activation-token");
+        when(activationTokenHasher.hash("activation-token")).thenReturn("token-hash");
+        when(initialCompanyOwnerAccessProvisioner.provision(companyId, ownerId)).thenReturn(
+                new InitialCompanyOwnerAccess(UUID.randomUUID(), "Company Administrator", List.of("USERS.MANAGE_USERS"))
+        );
+        return planId;
     }
 
     @Test

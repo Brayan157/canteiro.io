@@ -24,9 +24,12 @@ import com.renovar.canteiro.io.platform.subscription.application.SubscriptionSna
 import com.renovar.canteiro.io.shared.api.error.ApiException;
 import com.renovar.canteiro.io.shared.api.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -34,6 +37,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CompanyOnboardingService {
@@ -113,6 +117,28 @@ public class CompanyOnboardingService {
         accountActivationTokenRepository.save(AccountActivationToken.create(
                 user.getId(), activationTokenHasher.hash(rawActivationToken), expiresAt
         ));
-        accountActivationEmailSender.send(user.getEmail(), rawActivationToken, expiresAt);
+        sendAfterCommit(user.getEmail(), rawActivationToken, expiresAt);
+    }
+
+    /**
+     * SMTP must not hold the onboarding transaction open: a slow mail server would keep the request
+     * waiting while the company is already provisioned. The invitation is sent once the data is
+     * committed; if delivery fails, the owner can use the existing resend-activation flow.
+     */
+    private void sendAfterCommit(String email, String rawActivationToken, Instant expiresAt) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            accountActivationEmailSender.send(email, rawActivationToken, expiresAt);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    accountActivationEmailSender.send(email, rawActivationToken, expiresAt);
+                } catch (RuntimeException exception) {
+                    log.warn("Company onboarding committed, but the activation email could not be sent", exception);
+                }
+            }
+        });
     }
 }

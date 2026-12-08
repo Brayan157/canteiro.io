@@ -31,6 +31,9 @@ public class AuditPresentationService {
     private final com.renovar.canteiro.io.payables.domain.SupplierRepository supplierRepository;
     private final com.renovar.canteiro.io.payables.domain.FinancialCategoryRepository categoryRepository;
     private final com.renovar.canteiro.io.payables.domain.PayableRepository payableRepository;
+    private final com.renovar.canteiro.io.platform.company.domain.CompanyRepository companyRepository;
+    private final com.renovar.canteiro.io.works.domain.WorkRepository workRepository;
+    private final com.renovar.canteiro.io.contracts.domain.ContractRepository contractRepository;
 
     public AuditPresentation capture(UUID companyId, UUID actorUserId, AuditActorType actorType, AuditAction action,
                                      String entityType, UUID entityId, Map<String, Object> metadata) {
@@ -64,12 +67,12 @@ public class AuditPresentationService {
     private String recoverEntityName(AuditEvent event, String fallback) {
         String type = event.getEntityType();
         return switch (type) {
-            case "FinalCustomer", "Role", "RolePermissions", "User", "UserRoles" -> {
+            case "FinalCustomer", "Role", "RolePermissions", "User", "UserRoles", "Company", "Work", "Contract" -> {
                 String current = entity(event.getCompanyId(), type, event.getEntityId(), event.getMetadata().values()).name();
                 if (HISTORICAL.equals(current)) {
                     yield fallback;
                 }
-                if (("FinalCustomer".equals(type) || "Role".equals(type)) && event.getAfterData() != null
+                if (("FinalCustomer".equals(type) || "Role".equals(type) || "Work".equals(type) || "Contract".equals(type)) && event.getAfterData() != null
                         && event.getAfterData().values().get("name") instanceof String recorded) {
                     yield safeDisplayName(recorded, current);
                 }
@@ -133,6 +136,41 @@ public class AuditPresentationService {
         if ("FinalCustomer".equals(type) && companyId != null && id != null) {
             return finalCustomerRepository.findByIdAndCompanyId(id, companyId)
                     .map(customer -> new EntityLabel(safeDisplayName(customer.getName(), HISTORICAL), null))
+                    .orElse(new EntityLabel(HISTORICAL, null));
+        }
+        // The tenant id scopes every lookup, so an event can only reveal names from its own company.
+        if ("Company".equals(type) && companyId != null && companyId.equals(id)) {
+            return companyRepository.findById(id)
+                    .map(company -> new EntityLabel(safeDisplayName(company.getTradeName() != null && !company.getTradeName().isBlank()
+                            ? company.getTradeName() : company.getCorporateName(), "Empresa"), null))
+                    .orElse(new EntityLabel(HISTORICAL, null));
+        }
+        if ("Work".equals(type) && companyId != null && id != null) {
+            return workRepository.findByIdAndCompanyId(id, companyId)
+                    .map(work -> new EntityLabel(safeDisplayName(work.getName(), "Obra"), safe(work.getReference(), null)))
+                    .orElse(new EntityLabel(HISTORICAL, null));
+        }
+        if ("Contract".equals(type) && companyId != null && id != null) {
+            return contractRepository.findByIdAndCompanyId(id, companyId)
+                    .map(contract -> new EntityLabel(safeDisplayName(contract.getName(), "Contrato"), safe(contract.getReference(), null)))
+                    .orElse(new EntityLabel(HISTORICAL, null));
+        }
+        // Every lookup is scoped to the event's company, so an entry can only reveal names from its own tenant.
+        if ("Company".equals(type) && companyId != null && companyId.equals(id)) {
+            return companyRepository.findById(id)
+                    .map(company -> new EntityLabel(safeDisplayName(
+                            company.getTradeName() != null && !company.getTradeName().isBlank()
+                                    ? company.getTradeName() : company.getCorporateName(), "Empresa"), null))
+                    .orElse(new EntityLabel(HISTORICAL, null));
+        }
+        if ("Work".equals(type) && companyId != null && id != null) {
+            return workRepository.findByIdAndCompanyId(id, companyId)
+                    .map(work -> new EntityLabel(safeDisplayName(work.getName(), "Obra"), safe(work.getReference(), null)))
+                    .orElse(new EntityLabel(HISTORICAL, null));
+        }
+        if ("Contract".equals(type) && companyId != null && id != null) {
+            return contractRepository.findByIdAndCompanyId(id, companyId)
+                    .map(contract -> new EntityLabel(safeDisplayName(contract.getName(), "Contrato"), safe(contract.getReference(), null)))
                     .orElse(new EntityLabel(HISTORICAL, null));
         }
         if("InvoiceXmlPreview".equals(type))return new EntityLabel("Prévia de XML de nota fiscal",null);

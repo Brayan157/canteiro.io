@@ -148,6 +148,36 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Webhook authentication failed.", request);
     }
 
+    // Client mistakes raised by Spring MVC itself must not be reported (and logged) as server failures.
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    ProblemDetail handleNoResource(org.springframework.web.servlet.resource.NoResourceFoundException exception, HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "The requested resource does not exist.", request);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    ResponseEntity<ProblemDetail> handleMethodNotSupported(
+            org.springframework.web.HttpRequestMethodNotSupportedException exception, HttpServletRequest request
+    ) {
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED);
+        if (exception.getSupportedHttpMethods() != null && !exception.getSupportedHttpMethods().isEmpty()) {
+            response.allow(exception.getSupportedHttpMethods().toArray(org.springframework.http.HttpMethod[]::new));
+        }
+        return response.body(problem(HttpStatus.METHOD_NOT_ALLOWED, ErrorCode.MALFORMED_REQUEST,
+                "The HTTP method is not supported for this resource.", request));
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    ProblemDetail handleMediaTypeNotSupported(org.springframework.web.HttpMediaTypeNotSupportedException exception, HttpServletRequest request) {
+        return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.MALFORMED_REQUEST,
+                "The request content type is not supported.", request);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotAcceptableException.class)
+    ProblemDetail handleMediaTypeNotAcceptable(org.springframework.web.HttpMediaTypeNotAcceptableException exception, HttpServletRequest request) {
+        return problem(HttpStatus.NOT_ACCEPTABLE, ErrorCode.MALFORMED_REQUEST,
+                "The requested response format is not available.", request);
+    }
+
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception exception, HttpServletRequest request) {
         // Do not place exception details in the response. The log has the full causal chain

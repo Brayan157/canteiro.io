@@ -24,6 +24,15 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.core.Authentication;
+import com.renovar.canteiro.io.platform.support.application.PlatformOperatorContextHolder;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import com.renovar.canteiro.io.tenancy.infrastructure.TenantContextAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -51,8 +60,10 @@ public class JwtSecurityConfiguration {
     private final SubscriptionAccessFilter subscriptionAccessFilter;
     private final PlatformOperatorAuthenticationFilter platformOperatorAuthenticationFilter;
     private final SupportTargetContextFilter supportTargetContextFilter;
+    private final PlatformOperatorContextHolder platformOperatorContextHolder;
     private final ApiCorsProperties apiCorsProperties;
     private final ProblemAuthenticationEntryPoint problemAuthenticationEntryPoint;
+    private final ProblemAccessDeniedHandler problemAccessDeniedHandler;
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity) throws Exception {
@@ -75,9 +86,22 @@ public class JwtSecurityConfiguration {
                                 "/api-docs/**",
                                 "/v3/api-docs/**"
                         ).permitAll()
+                        // Platform routes also check the operator role in each service; this keeps any
+                        // non-platform token out even if a future endpoint forgets that check.
+                        .requestMatchers("/api/v1/platform/**").access(platformUserOnly())
                         .anyRequest().authenticated()
                 )
-                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(problemAuthenticationEntryPoint))
+                .headers(headers -> headers
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                        .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31_536_000))
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                PathPatternRequestMatcher.withDefaults().matcher("/api/**"),
+                                new StaticHeadersWriter("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+                        ))
+                )
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(problemAuthenticationEntryPoint)
+                        .accessDeniedHandler(problemAccessDeniedHandler))
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults())
                         .authenticationEntryPoint(problemAuthenticationEntryPoint))
                 .addFilterAfter(tenantContextAuthenticationFilter, BearerTokenAuthenticationFilter.class)
@@ -85,6 +109,20 @@ public class JwtSecurityConfiguration {
                 .addFilterAfter(platformOperatorAuthenticationFilter, TenantContextAuthenticationFilter.class)
                 .addFilterAfter(supportTargetContextFilter, PlatformOperatorAuthenticationFilter.class)
                 .build();
+    }
+
+    /**
+     * The platform operator filter resolves the operator from the database before authorization runs,
+     * so the decision relies on persisted platform membership instead of a token claim.
+     */
+    private AuthorizationManager<RequestAuthorizationContext> platformUserOnly() {
+        return (authentication, context) -> {
+            Authentication current = authentication.get();
+            boolean platformOperator = current != null
+                    && current.isAuthenticated()
+                    && platformOperatorContextHolder.currentOperator().isPresent();
+            return new AuthorizationDecision(platformOperator);
+        };
     }
 
     @Bean

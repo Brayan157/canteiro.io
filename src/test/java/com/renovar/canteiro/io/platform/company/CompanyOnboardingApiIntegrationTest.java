@@ -48,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -196,6 +197,50 @@ class CompanyOnboardingApiIntegrationTest extends AbstractPostgresIntegrationTes
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
         assertTrue(userRepository.findByEmail(ownerEmail).isEmpty());
+    }
+
+    @Test
+    void keepsCompanyUsersOutOfPlatformRoutesWithAProblemResponse() throws Exception {
+        Plan plan = planRepository.save(Plan.create("ONBOARDING_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(), "Onboarding", null));
+        planPriceRepository.save(PlanPrice.create(plan.getId(), new BigDecimal("99.90"), LocalDate.now().minusDays(1), null));
+        String ownerEmail = "owner-" + UUID.randomUUID() + "@example.com";
+        String response = mockMvc.perform(post("/api/v1/onboarding/companies")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"corporateName":"Construtora Rotas","document":"%s","email":"company-%s@example.com","ownerEmail":"%s","planIds":["%s"]}
+                                """.formatted(document(), UUID.randomUUID(), ownerEmail, plan.getId())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID ownerUserId = UUID.fromString(response.replaceAll(".*\\\"ownerUserId\\\":\\\"([^\\\"]+)\\\".*", "$1"));
+        User owner = userRepository.findById(ownerUserId).orElseThrow();
+        owner.activate(passwordHasher.hash("CompanyOwner#2026"), Instant.now());
+        userRepository.save(owner);
+
+        mockMvc.perform(get("/api/v1/platform/companies")
+                        .with(jwt().jwt(token -> token.subject(ownerUserId.toString()))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
+    @Test
+    void reportsClientMistakesWithClientErrorStatuses() throws Exception {
+        mockMvc.perform(get("/api/v1/onboarding/companies/does-not-exist/anywhere"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        mockMvc.perform(post("/api/v1/catalog"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+        mockMvc.perform(post("/api/v1/onboarding/companies").contentType(MediaType.TEXT_PLAIN).content("x"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
+    void sendsBrowserHardeningHeadersOnApiResponses() throws Exception {
+        mockMvc.perform(get("/api/v1/catalog"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"));
     }
 
     private String document() {

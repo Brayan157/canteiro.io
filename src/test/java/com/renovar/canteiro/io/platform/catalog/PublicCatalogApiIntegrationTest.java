@@ -62,11 +62,10 @@ class PublicCatalogApiIntegrationTest extends AbstractPostgresIntegrationTest {
         mockMvc.perform(get("/api/v1/catalog"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.effectiveOn").value(today.toString()))
-                .andExpect(jsonPath("$.plans.length()").value(1))
-                .andExpect(jsonPath("$.plans[0].code").value("ESSENTIAL"))
-                .andExpect(jsonPath("$.plans[0].amount").value(99.90))
-                .andExpect(jsonPath("$.bundles.length()").value(1))
-                .andExpect(jsonPath("$.bundles[0].code").value("ESSENTIAL_PLUS"))
-                .andExpect(jsonPath("$.bundles[0].plans[0].id").value(plan.getId().toString()));
+                // The integration database is shared across test classes, so assert on this test's own codes.
+                .andExpect(jsonPath("$.plans[?(@.code == 'ESSENTIAL')].amount").value(org.hamcrest.Matchers.contains(99.90)))
+                .andExpect(jsonPath("$.plans[?(@.code == 'FUTURE')]").isEmpty())
+                .andExpect(jsonPath("$.bundles[?(@.code == 'ESSENTIAL_PLUS')].plans[0].id")
+                        .value(org.hamcrest.Matchers.contains(plan.getId().toString())));
     }
 }
