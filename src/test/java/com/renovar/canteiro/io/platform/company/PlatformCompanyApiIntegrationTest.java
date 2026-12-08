@@ -85,7 +85,10 @@ class PlatformCompanyApiIntegrationTest extends AbstractPostgresIntegrationTest 
         subscriptionItemRepository.save(SubscriptionItem.create(subscription.getId(), planId, "PRO", "Professional"));
 
         String item = "$.items[?(@.id == '" + company.getId() + "')]";
+        // Other classes add companies to the shared database; newest first keeps this one on the first page.
         mockMvc.perform(get("/api/v1/platform/companies")
+                        .param("sort", "createdAt,desc")
+                        .param("size", "100")
                         .with(jwt().jwt(token -> token.subject(ownerId.toString()))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(item + ".subscriptionId", contains(subscription.getId().toString())))
