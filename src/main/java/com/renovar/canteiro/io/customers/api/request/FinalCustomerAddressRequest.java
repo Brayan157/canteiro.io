@@ -12,7 +12,7 @@ public record FinalCustomerAddressRequest(
         @NotBlank String city,
         @NotBlank String state,
         String country,
-        boolean primaryAddress,
+        Boolean primaryAddress,
         String justification
 ) {
 }

@@ -61,8 +61,8 @@ public class FinalCustomerController {
     })
     public ResponseEntity<FinalCustomerChangeResponse> create(@Valid @RequestBody CreateFinalCustomerRequest request) {
         var result = service.create(new CreateFinalCustomerCommand(request.customerType(), request.name(), request.document(),
-                request.contacts() == null ? null : request.contacts().stream().map(c -> new CreateFinalCustomerCommand.Contact(c.name(), c.email(), c.phone(), c.primaryContact())).toList(),
-                request.addresses() == null ? null : request.addresses().stream().map(a -> new CreateFinalCustomerCommand.Address(a.label(), a.postalCode(), a.street(), a.number(), a.complement(), a.district(), a.city(), a.state(), a.country(), a.primaryAddress())).toList(), request.justification()));
+                request.contacts() == null ? null : request.contacts().stream().map(c -> new CreateFinalCustomerCommand.Contact(c.name(), c.email(), c.phone(), Boolean.TRUE.equals(c.primaryContact()))).toList(),
+                request.addresses() == null ? null : request.addresses().stream().map(a -> new CreateFinalCustomerCommand.Address(a.label(), a.postalCode(), a.street(), a.number(), a.complement(), a.district(), a.city(), a.state(), a.country(), Boolean.TRUE.equals(a.primaryAddress()))).toList(), request.justification()));
         FinalCustomerResponse customer = result.customer() == null ? null : response(result.customer());
         return ResponseEntity.status(result.customer() == null ? HttpStatus.ACCEPTED : HttpStatus.CREATED).body(new FinalCustomerChangeResponse(customer, result.changeRequest() == null ? null : result.changeRequest().getId(), result.mode()));
     }
@@ -274,11 +274,11 @@ public class FinalCustomerController {
     }
     private FinalCustomerResponse response(com.renovar.canteiro.io.customers.domain.FinalCustomer c) { return new FinalCustomerResponse(c.getId(), c.getCustomerType(), c.getName(), c.getDocument(), c.isActive()); }
     private FinalCustomerContactCommand contactCommand(FinalCustomerContactRequest request) {
-        return new FinalCustomerContactCommand(request.name(), request.email(), request.phone(), request.primaryContact(), request.justification());
+        return new FinalCustomerContactCommand(request.name(), request.email(), request.phone(), Boolean.TRUE.equals(request.primaryContact()), request.justification());
     }
     private FinalCustomerAddressCommand addressCommand(FinalCustomerAddressRequest request) {
         return new FinalCustomerAddressCommand(request.label(), request.postalCode(), request.street(), request.number(),
-                request.complement(), request.district(), request.city(), request.state(), request.country(), request.primaryAddress(),
+                request.complement(), request.district(), request.city(), request.state(), request.country(), Boolean.TRUE.equals(request.primaryAddress()),
                 request.justification());
     }
     private FinalCustomerContactResponse contactResponse(com.renovar.canteiro.io.customers.domain.FinalCustomerContact contact) {

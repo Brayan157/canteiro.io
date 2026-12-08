@@ -207,7 +207,7 @@ class InvoiceReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
         var allocation = allocation(f, false);
         mvc.perform(post(BASE).with(jwt().jwt(token -> token.subject(f.userId().toString())))
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("contractId", f.contractId(),
-                        "number", "PENDING-NF", "issuedOn", "2026-10-25", "items", List.of(Map.of("billingAllocationId", allocation.getId(), "allocatedAmount", "10.00"))))))
+                        "number", "PENDING-NF", "issuedOn", "2026-10-25", "items", List.of(Map.of("billingAllocationId", allocation.getId(), "allocatedAmount", "100.00"))))))
                 .andExpect(status().isAccepted()).andExpect(jsonPath("$.changeRequestId").isNotEmpty());
         assertEquals(0, call(f, get(BASE).param("number", "PENDING-NF"), 200).path("totalItems").asInt());
         assertEquals(1, call(f, get(BASE), 200).path("totalItems").asInt());
@@ -216,7 +216,7 @@ class InvoiceReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
         var proposedAllocation = allocation(target, false);
         mvc.perform(post(BASE).with(jwt().jwt(token -> token.subject(f.userId().toString())))
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("contractId", proposedContract.getId(),
-                        "number", "PENDING-ONLY-GROUP", "issuedOn", "2026-10-25", "items", List.of(Map.of("billingAllocationId", proposedAllocation.getId(), "allocatedAmount", "10.00"))))))
+                        "number", "PENDING-ONLY-GROUP", "issuedOn", "2026-10-25", "items", List.of(Map.of("billingAllocationId", proposedAllocation.getId(), "allocatedAmount", "100.00"))))))
                 .andExpect(status().isAccepted()).andExpect(jsonPath("$.changeRequestId").isNotEmpty());
         assertEquals(1, call(f, get(BASE + "/contracts"), 200).path("totalItems").asInt());
         call(f, get(BASE + "/contracts/" + proposedContract.getId()), 404);

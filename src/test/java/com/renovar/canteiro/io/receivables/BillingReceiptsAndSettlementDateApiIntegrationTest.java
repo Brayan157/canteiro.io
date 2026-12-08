@@ -267,7 +267,10 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
         var f = fixture(CurrencyCode.EUR, AccessAction.READ);
         var other = fixture(CurrencyCode.BRL, AccessAction.READ);
         grantBilling(f.userId(), f.companyId()); grantBilling(other.userId(), other.companyId());
-        save(f.companyId(), f.contractId(), f.titleId(), "9007199254740993.01", ReceivableSettlementStatus.CONFIRMED, "2026-10-25");
+        // A confirmed settlement can never exceed its title (domain invariant enforced on read), so the large
+        // canonical amount needs a title of at least the same size in the same contract.
+        var largeTitle = title(f.companyId(), f.contractId(), "LARGE-PARCEL", "9007199254740993.01");
+        save(f.companyId(), f.contractId(), largeTitle.getId(), "9007199254740993.01", ReceivableSettlementStatus.CONFIRMED, "2026-10-25");
         save(other.companyId(), other.contractId(), other.titleId(), "65.00", ReceivableSettlementStatus.CONFIRMED, "2026-10-25");
         assertMoney(f, "9007199254740993.01"); assertMoney(other, "65.00");
         call(f.userId(), get(BILLING + "/" + other.contractId()), null, 404);

@@ -9,7 +9,7 @@ import java.util.List;
 
 public record CreateFinalCustomerRequest(@NotNull FinalCustomerType customerType, @NotBlank String name, @NotBlank String document,
                                          List<@Valid ContactRequest> contacts, List<@Valid AddressRequest> addresses, String justification) {
-    public record ContactRequest(@NotBlank String name, String email, String phone, boolean primaryContact) { }
+    public record ContactRequest(@NotBlank String name, String email, String phone, Boolean primaryContact) { }
     public record AddressRequest(String label, String postalCode, @NotBlank String street, String number, String complement,
-                                 String district, @NotBlank String city, @NotBlank String state, String country, boolean primaryAddress) { }
+                                 String district, @NotBlank String city, @NotBlank String state, String country, Boolean primaryAddress) { }
 }
