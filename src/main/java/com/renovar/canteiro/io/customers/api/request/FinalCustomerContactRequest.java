@@ -6,7 +6,7 @@ public record FinalCustomerContactRequest(
         @NotBlank String name,
         String email,
         String phone,
-        boolean primaryContact,
+        Boolean primaryContact,
         String justification
 ) {
 }

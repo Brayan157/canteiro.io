@@ -668,16 +668,13 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
                 if(line.path("measurementContractCompositionId").asText().equals(ca.getId().toString()))allocation=line.path("id").asText();
             }
             assertNotNull(allocation);
-            List<String> invoices=new ArrayList<>();
-            for(String amount:List.of("40.00","60.00")) {
-                JsonNode invoice=call(f,post("/api/v1/company/invoices"),Map.of("contractId",f.contract.getId(),"number",UUID.randomUUID().toString(),
-                        "issuedOn","2026-10-13","items",List.of(Map.of("billingAllocationId",allocation,"allocatedAmount",amount))),201);
-                assertTrue(invoice.at("/invoice/totalAmount").isString());
-                assertEquals(allocation,invoice.at("/invoice/items/0/billingAllocationId").asText());
-                invoices.add(invoice.at("/invoice/id").asText());
+            // Invoice coverage (F05 service groups): an installment carrying a contract discount adjustment has no
+            // proven gross commercial basis, so neither a fragment nor the whole service group can be documented.
+            for(String amount:List.of("40.00","100.00")) {
+                JsonNode rejected=call(f,post("/api/v1/company/invoices"),Map.of("contractId",f.contract.getId(),"number",UUID.randomUUID().toString(),
+                        "issuedOn","2026-10-13","items",List.of(Map.of("billingAllocationId",allocation,"allocatedAmount",amount))),409);
+                assertEquals("INVOICE_SERVICE_GROUP_REVIEW_REQUIRED",rejected.path("reason").asText());
             }
-            call(f,post("/api/v1/company/invoices"),Map.of("contractId",f.contract.getId(),"number",UUID.randomUUID().toString(),
-                    "issuedOn","2026-10-13","items",List.of(Map.of("billingAllocationId",allocation,"allocatedAmount","0.01"))),409);
             assertEquals("240.00",officialBilling(f).path("activeAllocatedAmount").asText());
             assertEquals("0.00",officialBilling(f).path("availableAmount").asText());
             String receivable=billing.at("/receivable/id").asText();
@@ -696,7 +693,6 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
             call(f,post("/api/v1/company/receivables/"+receivable+"/settlements/"+payment.at("/settlement/id").asText()+"/reversal"),
                     Map.of("reason","Correção de recebimento"),201);
             for(UUID mid:List.of(a,b))assertEquals("0.00",accumulated(f,mid).at("/financialSummary/receivedAmount").asText());
-            for(String invoice:invoices)call(f,post("/api/v1/company/invoices/"+invoice+"/cancellation"),Map.of("reason","Correção da nota"),200);
             call(f,post("/api/v1/company/billing-installments/"+installment+"/cancellation"),Map.of("reason","Correção da parcela"),200);
             assertEquals("240.00",officialBilling(f).path("availableAmount").asText());
             assertOfficialService(f,existing.getId(),"100.00","100.00","200.00");
