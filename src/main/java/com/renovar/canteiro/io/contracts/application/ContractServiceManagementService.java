@@ -58,7 +58,8 @@ public class ContractServiceManagementService {
         UUID companyId = tenantContextHolder.requireCurrentTenant().companyId();
         var contract = lockLifecycleContract(companyId, contractId);
         ContractService proposed = newService(companyId, contractId, command);
-        ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(AccessModule.SERVICES, ChangeOperation.CREATE);
+        ChangeAuthorizationMode mode = contractChildAuthorization(AccessModule.SERVICES, ChangeOperation.CREATE);
+        requireCreatableService(companyId, contractId, proposed);
         lifecycle.requireServiceStatus(contract, null, proposed);
         guardServiceChange(companyId, contractId, proposed, null, proposed.getDiscountType() != null);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
@@ -96,9 +97,12 @@ public class ContractServiceManagementService {
         var contract = lockLifecycleContract(companyId, contractId);
         ContractService current = requireService(contractId, serviceId, companyId);
         boolean cancelling = command.status() == ContractServiceStatus.CANCELLED && current.getStatus() != ContractServiceStatus.CANCELLED;
-        ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(AccessModule.SERVICES, cancelling ? ChangeOperation.CANCEL : ChangeOperation.UPDATE);
+        ChangeAuthorizationMode mode = cancelling
+                ? accessAuthorizationService.requireChangeAuthorization(AccessModule.SERVICES, ChangeOperation.CANCEL)
+                : contractChildAuthorization(AccessModule.SERVICES, ChangeOperation.UPDATE);
         requireUnchangedSourceTemplate(current, command.sourceServiceTemplateId(), companyId);
         ContractService proposed = updateProfilePreservingDiscount(current, command);
+        requireUniqueServiceName(companyId, contractId, current, proposed);
         lifecycle.requireServiceStatus(contract, current, proposed);
         guardServiceChange(companyId, contractId, proposed, current.getId(), proposed.getStatus() != ContractServiceStatus.CANCELLED && proposed.getNetAmount().compareTo(current.getNetAmount()) < 0);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
@@ -118,7 +122,7 @@ public class ContractServiceManagementService {
     public ContractServiceChangeResult setServiceDiscount(UUID contractId, UUID serviceId, DiscountType type, BigDecimal value,
                                                           String justification) {
         UUID companyId = tenantContextHolder.requireCurrentTenant().companyId();
-        ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(AccessModule.DISCOUNTS, ChangeOperation.UPDATE);
+        ChangeAuthorizationMode mode = contractChildAuthorization(AccessModule.DISCOUNTS, ChangeOperation.UPDATE);
         lockLifecycleContract(companyId, contractId);
         ContractService current = requireService(contractId, serviceId, companyId);
         ContractService proposed = current.withDiscount(type, value);
@@ -141,7 +145,7 @@ public class ContractServiceManagementService {
     public ContractServiceChangeResult setContractDiscount(UUID contractId, DiscountType type, BigDecimal value, String justification) {
         UUID companyId = tenantContextHolder.requireCurrentTenant().companyId();
         requireContract(contractId, companyId);
-        ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(AccessModule.DISCOUNTS, ChangeOperation.UPDATE);
+        ChangeAuthorizationMode mode = contractChildAuthorization(AccessModule.DISCOUNTS, ChangeOperation.UPDATE);
         lockLifecycleContract(companyId, contractId);
         ContractDiscount current = contractDiscountRepository.findActiveByContractIdAndCompanyId(contractId, companyId).orElse(null);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
@@ -206,6 +210,7 @@ public class ContractServiceManagementService {
         UUID contractId = UUID.fromString((String) request.getSnapshot().proposedData().values().get("contractId"));
         ContractService proposed = newService(request.getCompanyId(), contractId, command);
         var contract = lockLifecycleContract(request.getCompanyId(), contractId);
+        requireCreatableService(request.getCompanyId(), contractId, proposed);
         lifecycle.requireServiceStatus(contract, null, proposed);
         guardServiceChange(request.getCompanyId(), contractId, proposed, null, proposed.getDiscountType() != null);
         ensureBillingLimit(request.getCompanyId(), contractId, proposed, null);
@@ -224,6 +229,7 @@ public class ContractServiceManagementService {
                 ? statusCommand(current, ContractServiceStatus.valueOf((String) values.get("status")), null) : commandFromProposal(values);
         requireUnchangedSourceTemplate(current, command.sourceServiceTemplateId(), request.getCompanyId());
         ContractService proposed = updateProfilePreservingDiscount(current, command);
+        requireUniqueServiceName(request.getCompanyId(), contractId, current, proposed);
         if (current.getStatus() != ContractServiceStatus.CANCELLED && proposed.getStatus() == ContractServiceStatus.CANCELLED
                 && request.getOperation() != ChangeRequestOperation.CANCEL) ContractLifecycleService.reject("CANCELLATION_REQUIRES_CANCEL_AUTHORIZATION");
         lifecycle.requireServiceStatus(contract, current, proposed);
@@ -341,6 +347,49 @@ public class ContractServiceManagementService {
         ChangeRequest request = changeRequestService.create(new CreateChangeRequestCommand(module, operation, entityType, entityId, 0,
                 new ChangeRequestSnapshot(before == null ? null : new AuditPayload(before), new AuditPayload(proposed)), justification));
         return new ContractServiceChangeResult(null, null, request, mode);
+    }
+
+    /**
+     * Decisão do usuário (08/12/2026): quem pode solicitar alteração do contrato (CONTRACTS.REQUEST_UPDATE)
+     * também pode solicitar serviço e desconto. Isso só cria solicitação (202); a aplicação continua exigindo
+     * um aprovador do módulo de serviços/descontos e nunca concede alçada direta.
+     */
+    private ChangeAuthorizationMode contractChildAuthorization(AccessModule module, ChangeOperation operation) {
+        return accessAuthorizationService.changeAuthorizationIfAllowed(module, operation)
+                .or(() -> accessAuthorizationService.hasPermission(AccessModule.CONTRACTS,
+                        com.renovar.canteiro.io.access.domain.AccessAction.REQUEST_UPDATE)
+                        ? java.util.Optional.of(ChangeAuthorizationMode.REQUEST_APPROVAL) : java.util.Optional.empty())
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException(
+                        "The authenticated user does not have the required permission"));
+    }
+
+    private void requireCreatableService(UUID companyId, UUID contractId, ContractService proposed) {
+        if (proposed.getStatus() == ContractServiceStatus.CANCELLED) {
+            serviceRule("SERVICE_CREATION_STATUS_NOT_ALLOWED", "status", "Um serviço novo não pode ser criado já cancelado.");
+        }
+        requireUniqueServiceName(companyId, contractId, null, proposed);
+    }
+
+    /** Nome do serviço é único entre os serviços não cancelados do contrato (sem diferenciar maiúsculas e espaços nas pontas). */
+    private void requireUniqueServiceName(UUID companyId, UUID contractId, ContractService current, ContractService proposed) {
+        if (proposed.getStatus() == ContractServiceStatus.CANCELLED) return;
+        String name = proposed.getName().trim();
+        boolean unchanged = current != null && current.getName().trim().equalsIgnoreCase(name)
+                && current.getStatus() != ContractServiceStatus.CANCELLED;
+        if (unchanged) return;
+        boolean duplicated = contractServiceRepository.findByContractIdAndCompanyId(contractId, companyId).stream()
+                .filter(other -> current == null || !other.getId().equals(current.getId()))
+                .filter(other -> other.getStatus() != ContractServiceStatus.CANCELLED)
+                .anyMatch(other -> other.getName().trim().equalsIgnoreCase(name));
+        if (duplicated) {
+            serviceRule("SERVICE_NAME_ALREADY_EXISTS", "name", "Já existe um serviço com esse nome neste contrato.");
+        }
+    }
+
+    private static void serviceRule(String reason, String field, String message) {
+        throw new com.renovar.canteiro.io.shared.api.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION, message,
+                List.of(new com.renovar.canteiro.io.shared.api.error.FieldViolation(field, message)), reason);
     }
 
     private ContractService newService(UUID companyId, UUID contractId, ContractServiceCommand command) {

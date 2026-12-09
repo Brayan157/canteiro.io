@@ -45,7 +45,9 @@ public class AuthenticationService {
     public AuthenticationTokens login(LoginCommand command, String remoteAddress) {
         loginAttempts.admitOrigin(remoteAddress);
         String email = command.email().trim().toLowerCase(Locale.ROOT);
-        String key = loginAttempts.key(email);
+        // Backoff por conta + IP: quem erra a senha de outro IP não bloqueia o dono legítimo.
+        // A origem continua limitada separadamente (admitOrigin), o que contém força bruta distribuída por IP.
+        String key = loginAttempts.key(email + "|" + remoteAddress);
         AuthenticationTokens tokens = transactions.execute(status -> authenticate(command, email, key));
         if (tokens == null) {
             throw new InvalidAuthenticationException("Invalid email or password");
@@ -68,12 +70,23 @@ public class AuthenticationService {
         return issueTokens(user, command.rememberAccess());
     }
 
-    @Transactional
+    /** Abas concorrentes podem trocar o mesmo token quase ao mesmo tempo; nesse intervalo o reuso só é recusado. */
+    static final java.time.Duration REUSE_GRACE = java.time.Duration.ofSeconds(10);
+
+    // A revogação da família precisa persistir mesmo com a resposta 401.
+    @Transactional(noRollbackFor = InvalidAuthenticationException.class)
     public AuthenticationTokens refresh(RefreshSessionCommand command) {
         Instant currentInstant = clock.instant();
-        RefreshToken currentRefreshToken = refreshTokenRepository.findByTokenHash(refreshTokenHasher.hash(command.refreshToken()))
-                .filter(refreshToken -> refreshToken.isUsableAt(currentInstant))
+        RefreshToken presented = refreshTokenRepository.findByTokenHash(refreshTokenHasher.hash(command.refreshToken()))
                 .orElseThrow(() -> new InvalidAuthenticationException("Refresh token is invalid or expired"));
+        if (!presented.isUsableAt(currentInstant)) {
+            if (presented.getReplacedByTokenId() != null && presented.getRevokedAt() != null
+                    && presented.getRevokedAt().plus(REUSE_GRACE).isBefore(currentInstant)) {
+                revokeFamily(presented, currentInstant);
+            }
+            throw new InvalidAuthenticationException("Refresh token is invalid or expired");
+        }
+        RefreshToken currentRefreshToken = presented;
         User user = userRepository.findById(currentRefreshToken.getUserId())
                 .filter(this::isActiveWithPassword)
                 .orElseThrow(() -> new InvalidAuthenticationException("Refresh token is invalid or expired"));
@@ -111,6 +124,26 @@ public class AuthenticationService {
                 authenticationProperties.refreshTokenTtl().toSeconds(),
                 rememberAccess
         );
+    }
+
+    /**
+     * Reuso de um refresh token já trocado indica roubo: revoga todos os tokens emitidos a partir dele
+     * (a família da sessão), derrubando também a sessão que o atacante ou o usuário obteve na troca.
+     */
+    private void revokeFamily(RefreshToken reused, Instant currentInstant) {
+        java.util.Map<UUID, RefreshToken> byId = new java.util.HashMap<>();
+        refreshTokenRepository.findByUserId(reused.getUserId()).forEach(token -> byId.put(token.getId(), token));
+        java.util.Set<UUID> visited = new java.util.HashSet<>();
+        UUID next = reused.getReplacedByTokenId();
+        while (next != null && visited.add(next)) {
+            RefreshToken descendant = byId.get(next);
+            if (descendant == null) break;
+            if (descendant.getRevokedAt() == null) {
+                descendant.revoke(currentInstant);
+                refreshTokenRepository.save(descendant);
+            }
+            next = descendant.getReplacedByTokenId();
+        }
     }
 
     private boolean isActiveWithPassword(User user) {

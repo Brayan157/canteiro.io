@@ -17,12 +17,12 @@ public record CreateContractRequest(
         ContractPricingMode pricingMode,
         @Schema(description = "Optional contract number, unique per work regardless of case and surrounding whitespace. Letters, numbers and punctuation are preserved.", example = "CTR/A-001.2026")
         @jakarta.validation.constraints.Size(max = 100) String reference,
-        @NotBlank String name,
+        @NotBlank @jakarta.validation.constraints.Size(max = 255) String name,
         @NotNull ContractStatus status,
         LocalDate startedOn,
         LocalDate expectedCompletionOn,
         LocalDate completedOn,
-        String justification,
+        @jakarta.validation.constraints.Size(max = 1000) String justification,
         @Schema(description = "Moeda ISO imutável. Padrão BRL; medição vinculada deriva a moeda do contrato quando omitida. Sem conversão.", example = "BRL") CurrencyCode currency
 ) {
 }

@@ -6,6 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 public record LoginRequest(
         @NotBlank @Email String email,
         @NotBlank String password,
-        boolean rememberAccess
+        @io.swagger.v3.oas.annotations.media.Schema(description = "Opcional; padrão false.") Boolean rememberAccess
 ) {
 }

@@ -29,13 +29,13 @@ interface ContractJpaRepository extends JpaRepository<ContractJpaEntity, UUID>, 
     @Query(value = """
             select exists (
                 select 1 from contract
-                where company_id = :companyId and work_id = :workId
+                where company_id = :companyId
                   and id is distinct from cast(:contractId as uuid)
                   and lower(cast(:previousReference as text)) is distinct from lower(:reference)
                   and lower(regexp_replace(reference, '^[[:space:]]+|[[:space:]]+$', '', 'g')) = lower(:reference)
             )
             """, nativeQuery = true)
-    boolean existsConflictingReference(@Param("companyId") UUID companyId, @Param("workId") UUID workId,
+    boolean existsConflictingReference(@Param("companyId") UUID companyId,
                                       @Param("contractId") UUID contractId, @Param("previousReference") String previousReference,
                                       @Param("reference") String reference);
 

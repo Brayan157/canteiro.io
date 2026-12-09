@@ -42,6 +42,7 @@ public class WorkManagementService {
     private final WorkRepository workRepository;
     private final ChangeRequestService changeRequestService;
     private final AuditEventRecorder auditEventRecorder;
+    private final java.time.Clock clock;
 
     @Transactional
     public WorkChangeResult create(CreateWorkCommand command) {
@@ -50,6 +51,7 @@ public class WorkManagementService {
         ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(
                 AccessModule.WORKS, ChangeOperation.CREATE
         );
+        validateCreation(companyId, command);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
             ChangeRequest changeRequest = changeRequestService.create(new CreateChangeRequestCommand(
                     AuditModule.WORKS,
@@ -91,6 +93,7 @@ public class WorkManagementService {
         ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(AccessModule.WORKS, ChangeOperation.UPDATE);
         Work proposed = current.updateProfile(command.name(), command.reference(), command.executionLocationType(),
                 command.executionAddress(), command.status(), command.startedOn(), command.expectedCompletionOn(), command.completedOn());
+        validateUpdate(current, proposed);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
             ChangeRequest request = changeRequestService.create(new CreateChangeRequestCommand(AuditModule.WORKS,
                     ChangeRequestOperation.UPDATE, "Work", current.getId(), 0,
@@ -108,6 +111,7 @@ public class WorkManagementService {
     public void applyApprovedCreation(ChangeRequest changeRequest) {
         CreateWorkCommand command = fromProposal(changeRequest.getSnapshot().proposedData().values());
         requireCurrentTenantCustomer(command.finalCustomerId(), changeRequest.getCompanyId());
+        validateCreation(changeRequest.getCompanyId(), command);
         Work work = persist(changeRequest.getCompanyId(), command);
         auditEventRecorder.recordDirectAction(
                 AuditModule.WORKS, AuditAction.CREATE, "Work", work.getId(), null, auditData(work),
@@ -120,10 +124,45 @@ public class WorkManagementService {
         Work current = workRepository.findByIdAndCompanyId(changeRequest.getEntityId(), changeRequest.getCompanyId())
                 .orElseThrow(() -> new TenantResourceNotFoundException("Work"));
         UpdateWorkCommand command = updateFromProposal(changeRequest.getSnapshot().proposedData().values());
-        Work saved = workRepository.save(current.updateProfile(command.name(), command.reference(), command.executionLocationType(),
-                command.executionAddress(), command.status(), command.startedOn(), command.expectedCompletionOn(), command.completedOn()));
+        Work proposed = current.updateProfile(command.name(), command.reference(), command.executionLocationType(),
+                command.executionAddress(), command.status(), command.startedOn(), command.expectedCompletionOn(), command.completedOn());
+        validateUpdate(current, proposed);
+        Work saved = workRepository.save(proposed);
         auditEventRecorder.recordDirectAction(AuditModule.WORKS, AuditAction.UPDATE, "Work", saved.getId(),
                 auditData(current), auditData(saved), Map.of("origin", "approved-change-request", "changeRequestId", changeRequest.getId().toString()));
+    }
+
+    private void validateCreation(UUID companyId, CreateWorkCommand command) {
+        WorkLifecycleRules.requireCoherent(command.status(), command.completedOn(), today());
+        if (command.status() == WorkStatus.CANCELLED) {
+            throw new com.renovar.canteiro.io.shared.api.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION,
+                    "Não é possível cadastrar uma obra já cancelada.", java.util.List.of(), "WORK_STATUS_TRANSITION_NOT_ALLOWED");
+        }
+        requireAvailableReference(companyId, null, null, command.reference());
+    }
+
+    private void validateUpdate(Work current, Work proposed) {
+        WorkLifecycleRules.requireTransition(current.getStatus(), proposed.getStatus());
+        WorkLifecycleRules.requireCoherent(proposed.getStatus(), proposed.getCompletedOn(), today());
+        requireAvailableReference(current.getCompanyId(), current.getId(), current.getReference(), proposed.getReference());
+    }
+
+    private void requireAvailableReference(UUID companyId, UUID workId, String previousReference, String reference) {
+        String normalized = reference == null || reference.isBlank() ? null : reference.trim();
+        // Mantém editáveis obras legadas que já compartilhavam a referência antes desta regra.
+        if (normalized == null || (previousReference != null && previousReference.trim().equalsIgnoreCase(normalized))) return;
+        if (workRepository.hasConflictingReferenceUnderCompanyLock(companyId, workId, normalized)) {
+            String message = "Já existe uma obra com essa referência nesta empresa.";
+            throw new com.renovar.canteiro.io.shared.api.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION, message,
+                    java.util.List.of(new com.renovar.canteiro.io.shared.api.error.FieldViolation("reference", message)),
+                    "WORK_REFERENCE_ALREADY_EXISTS");
+        }
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(WorkLifecycleRules.BUSINESS_ZONE));
     }
 
     private void requireCurrentTenantCustomer(UUID customerId, UUID companyId) {

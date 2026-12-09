@@ -13,6 +13,13 @@ import java.util.UUID;
 @Repository @RequiredArgsConstructor
 public class JpaWorkRepository implements WorkRepository {
     private final WorkJpaRepository repository;
+    private final jakarta.persistence.EntityManager entityManager;
+    @Override
+    public boolean hasConflictingReferenceUnderCompanyLock(UUID companyId, UUID workId, String reference) {
+        entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:lockKey AS text), 0))")
+                .setParameter("lockKey", "work-reference:" + companyId).getSingleResult();
+        return repository.existsReference(companyId, workId, reference);
+    }
     public Work save(Work work) {
         if (work.getId() == null) {
             WorkJpaEntity created = new WorkJpaEntity(work.getCompanyId(), work.getFinalCustomerId(), work.getName(), work.getReference(),
