@@ -31,7 +31,7 @@ public class CashPaymentsComparisonController {
 
     @GetMapping("/payments/comparison")
     @Operation(operationId = "compareCompanyCashPayments", summary = "Compares recorded company payments with the immediately preceding period",
-            description = "Requires PAYABLES.READ. Inclusive effective dates through today UTC. The preceding window has equal duration. Separates currencies and WORK/COMPANY. Totals cover only recorded payments and reversals.")
+            description = "Requires PAYABLES.READ. Inclusive effective dates through today in the company time zone (default America/Sao_Paulo). The preceding window has equal duration. Separates currencies and WORK/COMPANY. Totals cover only recorded payments and reversals.")
     public CashPaymentsComparisonResponse company(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
@@ -40,7 +40,7 @@ public class CashPaymentsComparisonController {
 
     @GetMapping("/works/{workId}/payments/comparison")
     @Operation(operationId = "compareWorkCashPayments", summary = "Compares recorded payments for one work with the immediately preceding period",
-            description = "Requires PAYABLES.READ and WORKS.READ. Inclusive effective dates through today UTC. Includes WORK titles for this work, including those without a contract.")
+            description = "Requires PAYABLES.READ and WORKS.READ. Inclusive effective dates through today in the company time zone (default America/Sao_Paulo). Includes WORK titles for this work, including those without a contract.")
     @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     public CashPaymentsComparisonResponse work(@PathVariable UUID workId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -50,7 +50,7 @@ public class CashPaymentsComparisonController {
 
     @GetMapping("/payments/comparison/by-category")
     @Operation(operationId = "compareCompanyCashPaymentsByCategory", summary = "Compares recorded company payments by category",
-            description = "Requires PAYABLES.READ and COSTS_EXPENSES.READ. Uses inclusive effective dates through today UTC and the preceding window of equal length. Includes inactive categories and an uncategorized group. Separates currencies and WORK/COMPANY.")
+            description = "Requires PAYABLES.READ and COSTS_EXPENSES.READ. Uses inclusive effective dates through today in the company time zone (default America/Sao_Paulo) and the preceding window of equal length. Includes inactive categories and an uncategorized group. Separates currencies and WORK/COMPANY.")
     public CashPaymentsByCategoryResponse companyByCategory(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {

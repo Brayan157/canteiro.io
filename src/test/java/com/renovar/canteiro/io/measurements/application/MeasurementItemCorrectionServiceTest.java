@@ -60,7 +60,7 @@ class MeasurementItemCorrectionServiceTest {
     @BeforeEach
     void setUp() {
         service = new MeasurementItemCorrectionService(tenantContextHolder, authorizationService, measurementRepository,
-                versionRepository, itemRepository, discountRepository, changeRequestService, auditEventRecorder);
+                versionRepository, itemRepository, discountRepository, changeRequestService, auditEventRecorder, com.renovar.canteiro.io.shared.domain.FixedBusinessCalendar.utc());
         companyId = UUID.randomUUID();
         measurementId = UUID.randomUUID();
         versionId = UUID.randomUUID();

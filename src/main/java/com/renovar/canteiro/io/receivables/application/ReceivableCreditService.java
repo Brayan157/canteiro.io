@@ -43,6 +43,7 @@ public class ReceivableCreditService {
     private final ChangeRequestService requests;
     private final AuditEventRecorder audit;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
     @Transactional
     public ReceivableCreditResponse create(UUID rid,BigDecimal amount,String reason,String justification){
         return change(rid,null,amount,reason,justification);
@@ -91,7 +92,7 @@ public class ReceivableCreditService {
         ReceivableCredit saved=origins.saveCredit(new ReceivableCredit(null,company,r.getId(),r.getContractId(),amount,reason,reversal,
             tenants.requireCurrentTenant().userId(),null));
         ReceivableBalance balance=balances.calculate(company,r.getId());
-        receivables.updateStatus(r.withStatus(balance.statusOn(r,LocalDate.now(clock))));
+        receivables.updateStatus(r.withStatus(balance.statusOn(r,calendar.today(company))));
         audit.recordDirectAction(AuditModule.RECEIVABLES,reversal==null?AuditAction.UPDATE:AuditAction.CANCEL,"ReceivableCredit",saved.id(),null,
             Map.of("receivableId",r.getId().toString(),"amount",amount.toPlainString(),"reversal",reversal!=null),
             request==null?Map.of("origin",origin):Map.of("origin",origin,"changeRequestId",request.toString()));

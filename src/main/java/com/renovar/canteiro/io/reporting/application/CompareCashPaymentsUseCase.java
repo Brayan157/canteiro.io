@@ -43,6 +43,7 @@ public class CompareCashPaymentsUseCase {
     private final WorkRepository works;
     private final RealizedCashRepository source;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Result compare(UUID workId, LocalDate from, LocalDate to) {
@@ -84,11 +85,11 @@ public class CompareCashPaymentsUseCase {
         }
 
         Instant calculatedAt = clock.instant();
-        LocalDate today = calculatedAt.atOffset(ZoneOffset.UTC).toLocalDate();
+        LocalDate today = calendar.dateOf(companyId, calculatedAt);
         long days = ChronoUnit.DAYS.between(from, to) + 1;
         if (days < 1 || to.isAfter(today) || from.toEpochDay() - days < LocalDate.of(1, 1, 1).toEpochDay()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER,
-                    "Use an ordered period through today UTC with a previous period starting in year 1 or later.");
+                    "Informe um período em ordem, até a data de hoje no fuso da empresa, com período anterior a partir do ano 1.");
         }
         var current = new Period(from, to);
         var previous = new Period(from.minusDays(days), from.minusDays(1));

@@ -25,7 +25,7 @@ public record ReceivableBalanceResponse(
         ReceivableStatus status,
         com.renovar.canteiro.io.shared.domain.CurrencyCode currency,
         @Schema(type = "string", format = "date", requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Maximum receivedOn at response time: current UTC calendar date from the official server Clock. Keep yyyy-MM-dd unchanged, without browser timezone conversion. POST and approval revalidate independently; this is not settlement eligibility or an amount reservation.")
+                description = "Maximum receivedOn at response time: current date in the company time zone from the official server Clock. Keep yyyy-MM-dd unchanged, without browser timezone conversion. POST and approval revalidate independently; this is not settlement eligibility or an amount reservation.")
         java.time.LocalDate maxReceivedOn,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "False for the legacy generic /settlements command, which remains blocked. The explicit manual invoice-item flow uses /invoice-settlement-options and /invoice-settlements instead; this flag must never enable the legacy form. Historical reads and reversals remain available; a positive balance alone does not authorize a receipt.")
         boolean settlementCreationAvailable,

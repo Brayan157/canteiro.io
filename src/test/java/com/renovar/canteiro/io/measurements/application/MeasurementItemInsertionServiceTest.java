@@ -63,7 +63,7 @@ class MeasurementItemInsertionServiceTest {
         service = new MeasurementItemInsertionService(tenantContextHolder, authorizationService, measurementRepository,
                 versionRepository, itemRepository, discountRepository, changeRequestService, auditEventRecorder,
                 mock(MeasurementContinuousServiceManagementService.class),
-                mock(com.renovar.canteiro.io.measurements.domain.MeasurementContinuityRepository.class));
+                mock(com.renovar.canteiro.io.measurements.domain.MeasurementContinuityRepository.class), com.renovar.canteiro.io.shared.domain.FixedBusinessCalendar.utc());
         companyId = UUID.randomUUID();
         measurementId = UUID.randomUUID();
         versionId = UUID.randomUUID();

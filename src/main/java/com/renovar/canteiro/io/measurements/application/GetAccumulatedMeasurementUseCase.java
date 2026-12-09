@@ -69,7 +69,7 @@ public class GetAccumulatedMeasurementUseCase {
         for(MeasurementItem item:pending) pendingWeights.merge(pendingServiceKey(company,item,pending),
             item.isActive()?item.getTotalAmount():zero(),BigDecimal::add);
         Map<UUID,BigDecimal> pendingDiscounts=com.renovar.canteiro.io.shared.domain.ProportionalMoneyAllocation
-            .allocate(pendingAmounts.discountAmount(),pendingWeights);
+            .allocateNearest(pendingAmounts.discountAmount(),pendingWeights);
         Map<UUID,MeasurementItemRecognition> acceptedByRoot=new HashMap<>();
         recognized.forEach(r->acceptedByRoot.put(r.rootItemId(),r));
         List<MeasurementAccumulatedServiceResponse> result=new ArrayList<>();

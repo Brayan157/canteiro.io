@@ -111,6 +111,8 @@ public class CreateNetBillingService {
         if (command.serviceIntent() != null && !ResolveServiceNetBilling.resolve(state, command.serviceIntent()).equals(command.allocations())) {
             throw new IllegalStateException("Service billing resolution no longer matches its official capacity");
         }
+        if (installments.existsActiveReference(company, command.contractId(), command.reference()))
+            throw new com.renovar.canteiro.io.receivables.domain.BillingReferenceAlreadyUsedException(command.reference());
         var keys = new HashSet<String>();
         for (var line : command.allocations()) {
             String key = NetBillingCapacityService.key(line.contractServiceId(), line.measurementContractCompositionId());

@@ -69,6 +69,7 @@ public class MeasurementSpreadsheetImportService {
     private final ChangeRequestService changeRequestService;
     private final AuditEventRecorder auditEventRecorder;
     private final com.renovar.canteiro.io.measurements.domain.MeasurementContinuityRepository continuity;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional(readOnly = true)
     public MeasurementSpreadsheetImportPreview preview(UUID measurementId, UUID versionId, String originalFilename,
@@ -289,6 +290,10 @@ public class MeasurementSpreadsheetImportService {
 
     private MeasurementItem createItem(UUID companyId, UUID versionId, int itemNumber,
                                        MeasurementSpreadsheetImportRow row) {
+        com.renovar.canteiro.io.measurements.domain.MeasurementItemQuantityFields.requireOnlyApplicable(row.chargeType(),
+                row.areaSquareMeters(), row.linearMeters(), row.kilogramsPerSquareMeter(), row.kilogramsPerLinearMeter());
+        com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId),
+                row.measuredOn(), "measuredOn", "A data do item de medição");
         MeasurementItem item = switch (row.chargeType()) {
             case SQUARE_METER -> MeasurementItem.createSquareMeter(companyId, versionId, itemNumber, row.serviceTitle(),
                     row.activity(), row.description(), row.measuredOn(), row.areaSquareMeters(), row.unitPrice());

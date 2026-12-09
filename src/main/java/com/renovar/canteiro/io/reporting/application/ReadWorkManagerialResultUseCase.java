@@ -39,6 +39,7 @@ public class ReadWorkManagerialResultUseCase {
     private final WorkforceRepository workforce;
     private final WorkManagerialResultRepository source;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Result read(UUID work, UUID contract, UUID service, CurrencyCode currency, LocalDate from, LocalDate to) {
@@ -55,9 +56,9 @@ public class ReadWorkManagerialResultUseCase {
         if (!projected && !cash) {
             throw new AccessDeniedException("Managerial result requires read access to the financial sources of a view.");
         }
-        if (from.isAfter(to) || to.isAfter(asOf.atOffset(ZoneOffset.UTC).toLocalDate()) || service != null && contract == null) {
+        if (from.isAfter(to) || to.isAfter(calendar.dateOf(tenant.companyId(), asOf)) || service != null && contract == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER,
-                    "Use an ordered period through today UTC and include the contract when selecting a service.");
+                    "Informe um período em ordem, até a data de hoje no fuso da empresa, e o contrato ao escolher um serviço.");
         }
         UUID company = tenant.companyId();
         if (contract != null && !source.containsTarget(company, work, contract, service)) {

@@ -45,7 +45,7 @@ public class ReceivableSettlementService {
     private final CalculateReceivableBalanceUseCase calculateReceivableBalanceUseCase;
     private final ChangeRequestService changeRequestService;
     private final AuditEventRecorder auditEventRecorder;
-    private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
     private final com.renovar.canteiro.io.receivables.domain.ReceivableOriginRepository origins;
     private final ReceivableSettlementAttributionService attribution;
     private final ReceivableSettlementCreationPolicy creationPolicy;
@@ -93,7 +93,7 @@ public class ReceivableSettlementService {
         Receivable receivable = receivableRepository.findByIdAndCompanyIdWithSettlementLock(command.receivableId(), companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
         validateReceivableStatus(receivable);
-        validateReceivedDate(command.receivedOn());
+        validateReceivedDate(companyId, command.receivedOn());
         creationPolicy.requireAvailable();
         ReceivableBalance currentBalance = calculateReceivableBalanceUseCase.calculate(companyId, command.receivableId());
         if (!currentBalance.canSettle(command.amount())) {
@@ -105,7 +105,7 @@ public class ReceivableSettlementService {
         ));
         attribution.attribute(receivableSettlement);
         ReceivableBalance updatedBalance = currentBalance.afterSettlement(command.amount());
-        ReceivableStatus updatedStatus = updatedBalance.statusOn(receivable, LocalDate.now(clock));
+        ReceivableStatus updatedStatus = updatedBalance.statusOn(receivable, calendar.today(companyId));
         Receivable updatedReceivable = receivableRepository.updateStatus(receivable.withStatus(updatedStatus));
         return new Settlement(receivableSettlement, updatedBalance, updatedReceivable, receivable.getStatus());
     }
@@ -117,7 +117,7 @@ public class ReceivableSettlementService {
         }
         Receivable receivable = receivableRepository.findByIdAndCompanyId(command.receivableId(), companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
-        validateReceivedDate(command.receivedOn());
+        validateReceivedDate(companyId, command.receivedOn());
         if (receivable.getIssuedOn() != null && command.receivedOn().isBefore(receivable.getIssuedOn())) {
             throw new IllegalArgumentException("Receivable settlement date must not precede its issue date");
         }
@@ -127,14 +127,14 @@ public class ReceivableSettlementService {
         validateReceivableStatus(receivable);
     }
 
-    private void validateReceivedDate(LocalDate receivedOn) {
-        if (receivedOn.isAfter(LocalDate.now(clock.withZone(ZoneOffset.UTC)))) {
+    private void validateReceivedDate(UUID companyId, LocalDate receivedOn) {
+        if (receivedOn.isAfter(calendar.today(companyId))) {
             throw new com.renovar.canteiro.io.shared.api.error.ApiException(
                     org.springframework.http.HttpStatus.BAD_REQUEST,
                     com.renovar.canteiro.io.shared.api.error.ErrorCode.VALIDATION_FAILED,
-                    "The received date must not be in the future (UTC).",
+                    "A data do recebimento não pode ser futura.",
                     List.of(new com.renovar.canteiro.io.shared.api.error.FieldViolation(
-                            "receivedOn", "Must not be later than the current UTC calendar date.")));
+                            "receivedOn", "Não pode ser posterior à data de hoje no fuso da empresa.")));
         }
     }
 

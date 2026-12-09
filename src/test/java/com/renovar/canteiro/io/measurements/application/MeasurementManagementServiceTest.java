@@ -53,7 +53,7 @@ class MeasurementManagementServiceTest {
                 mock(WorkRepository.class), mock(ContractRepository.class), measurementRepository, versionRepository,
                 itemRepository, discountRepository, mock(ChangeRequestService.class), mock(AuditEventRecorder.class),
                 mock(MeasurementContinuousServiceManagementService.class),
-                mock(com.renovar.canteiro.io.measurements.domain.MeasurementContinuityRepository.class));
+                mock(com.renovar.canteiro.io.measurements.domain.MeasurementContinuityRepository.class), com.renovar.canteiro.io.shared.domain.FixedBusinessCalendar.utc());
         companyId = UUID.randomUUID();
         measurementId = UUID.randomUUID();
         versionId = UUID.randomUUID();

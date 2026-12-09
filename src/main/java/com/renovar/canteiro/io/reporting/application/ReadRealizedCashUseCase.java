@@ -39,6 +39,7 @@ public class ReadRealizedCashUseCase {
     private final WorkRepository works;
     private final RealizedCashRepository source;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Result read(UUID workId, LocalDate from, LocalDate to) {
@@ -62,11 +63,11 @@ public class ReadRealizedCashUseCase {
             works.findByIdAndCompanyId(workId, companyId).orElseThrow(() -> new TenantResourceNotFoundException("Work"));
         }
         Instant calculatedAt = clock.instant();
-        LocalDate today = calculatedAt.atOffset(ZoneOffset.UTC).toLocalDate();
+        LocalDate today = calendar.dateOf(companyId, calculatedAt);
         LocalDate end = to == null ? today : to;
         if ((from != null && from.isAfter(end)) || end.isAfter(today)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER,
-                    "The period must be ordered and end no later than today UTC.");
+                    "O período deve estar em ordem e terminar até a data de hoje no fuso da empresa.");
         }
 
         var receipts = readReceipts ? source.receipts(companyId, workId, from, end) : List.<MovementTotal>of();

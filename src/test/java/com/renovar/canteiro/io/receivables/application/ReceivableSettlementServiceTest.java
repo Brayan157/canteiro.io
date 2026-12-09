@@ -101,7 +101,7 @@ class ReceivableSettlementServiceTest {
         when(receivableRepository.findByIdAndCompanyId(id, company)).thenReturn(Optional.of(title));
         var service = new ReceivableSettlementService(tenantContextHolder, accessAuthorizationService, receivableRepository,
                 receivableSettlementRepository, org.mockito.Mockito.mock(CalculateReceivableBalanceUseCase.class),
-                changeRequestService, auditEventRecorder, Clock.fixed(Instant.parse("2026-08-09T23:59:59Z"), ZoneOffset.UTC),
+                changeRequestService, auditEventRecorder, com.renovar.canteiro.io.shared.domain.FixedBusinessCalendar.utc(Clock.fixed(Instant.parse("2026-08-09T23:59:59Z"), ZoneOffset.UTC)),
                 org.mockito.Mockito.mock(com.renovar.canteiro.io.receivables.domain.ReceivableOriginRepository.class),
                 org.mockito.Mockito.mock(ReceivableSettlementAttributionService.class),
                 org.mockito.Mockito.mock(ReceivableSettlementCreationPolicy.class));
@@ -152,7 +152,7 @@ class ReceivableSettlementServiceTest {
         return new Fixture(receivableId, new ReceivableSettlementService(
                 tenantContextHolder, accessAuthorizationService, receivableRepository, receivableSettlementRepository,
                 new CalculateReceivableBalanceUseCase(receivableRepository, receivableSettlementRepository, taxObligationRepository,financialOrigins),
-                changeRequestService, auditEventRecorder, clock, financialOrigins, org.mockito.Mockito.mock(ReceivableSettlementAttributionService.class),
+                changeRequestService, auditEventRecorder, com.renovar.canteiro.io.shared.domain.FixedBusinessCalendar.utc(clock), financialOrigins, org.mockito.Mockito.mock(ReceivableSettlementAttributionService.class),
                 org.mockito.Mockito.mock(ReceivableSettlementCreationPolicy.class)
         ));
     }

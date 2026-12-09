@@ -62,6 +62,7 @@ public class MeasurementItemInsertionService {
     private final AuditEventRecorder auditEventRecorder;
     private final MeasurementContinuousServiceManagementService continuousServices;
     private final com.renovar.canteiro.io.measurements.domain.MeasurementContinuityRepository continuity;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional
     public MeasurementItemInsertionResult insert(InsertMeasurementItemCommand command) {
@@ -177,6 +178,10 @@ public class MeasurementItemInsertionService {
         if (command.chargeType() == null) {
             throw new IllegalArgumentException("Measurement item charge type is required");
         }
+        com.renovar.canteiro.io.measurements.domain.MeasurementItemQuantityFields.requireOnlyApplicable(command.chargeType(),
+                command.areaSquareMeters(), command.linearMeters(), command.kilogramsPerSquareMeter(), command.kilogramsPerLinearMeter());
+        com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId),
+                command.measuredOn(), "measuredOn", "A data do item de medição");
         MeasurementItem item = switch (command.chargeType()) {
             case SQUARE_METER -> MeasurementItem.createSquareMeter(companyId, versionId, itemNumber, command.serviceTitle(),
                     command.activity(), command.description(), command.measuredOn(), command.areaSquareMeters(), command.unitPrice());

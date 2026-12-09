@@ -8,21 +8,46 @@ final class BillingReportServicePositionSql {
     static final String QUERY = """
         with active as (
             select * from billing_allocation where company_id=:company and contract_id=:contract and status='ACTIVE'
+        ), discount as (
+            -- Rateio do desconto legado da cobrança, igual a ContractDiscountApportionment (HALF_UP; resíduo no maior).
+            select billing_installment_id inst,-sum(allocated_amount) amount
+            from active where allocation_type='CONTRACT_DISCOUNT' group by billing_installment_id
+        ), service_gross as (
+            select billing_installment_id inst,contract_service_id sid,sum(allocated_amount) gross
+            from active where allocation_type='SERVICE' group by billing_installment_id,contract_service_id
+        ), service_raw as (
+            select g.inst,g.sid,d.amount,round(g.gross*d.amount/sum(g.gross) over(partition by g.inst),2) raw,
+                row_number() over(partition by g.inst order by g.gross desc,g.sid::text collate "C") position
+            from service_gross g join discount d on d.inst=g.inst
+        ), service_share as (
+            select inst,sid,raw+case when position=1 then amount-sum(raw) over(partition by inst) else 0 end share from service_raw
+        ), line_raw as (
+            select a.id,a.billing_installment_id inst,a.contract_service_id sid,s.share,
+                round(a.allocated_amount*s.share/sum(a.allocated_amount) over(partition by a.billing_installment_id,a.contract_service_id),2) raw,
+                row_number() over(partition by a.billing_installment_id,a.contract_service_id
+                    order by a.allocated_amount desc,a.id::text collate "C") position
+            from active a join service_share s on s.inst=a.billing_installment_id and s.sid=a.contract_service_id
+            where a.allocation_type='SERVICE'
+        ), line_share as (
+            select id,raw+case when position=1 then share-sum(raw) over(partition by inst,sid) else 0 end share from line_raw
         ), used as (
-            select contract_service_id,measurement_contract_composition_id,
-                sum(coalesce(net_billing_gross_amount,allocated_amount)) gross,sum(allocated_amount) net
-            from active where allocation_type='SERVICE' group by contract_service_id,measurement_contract_composition_id
+            select a.contract_service_id,a.measurement_contract_composition_id,
+                sum(coalesce(a.net_billing_gross_amount,a.allocated_amount)) gross,sum(a.allocated_amount-coalesce(l.share,0)) net
+            from active a left join line_share l on l.id=a.id
+            where a.allocation_type='SERVICE' group by a.contract_service_id,a.measurement_contract_composition_id
         ), totals as (
             select coalesce(sum(allocated_amount),0) net,
                 coalesce(sum(case when allocation_type='SERVICE' then coalesce(net_billing_gross_amount,allocated_amount) else 0 end),0) gross,
-                coalesce(bool_or(allocation_type<>'SERVICE'),false) legacy from active
+                coalesce(bool_or(allocation_type not in ('SERVICE','CONTRACT_DISCOUNT')),false)
+                    or exists(select 1 from discount d where d.amount<=0 or d.amount>=coalesce(
+                        (select sum(g.gross) from service_gross g where g.inst=d.inst),0)) legacy from active
         ), positions as (
             select s.id service_id,('BASE/'||s.id::text) collate "C" key,s.net_amount-coalesce(u.gross,0) weight,
                 (ct.status<>'CANCELLED' and not exists(select 1 from measurement_item_contract_service_conversion x
                     where x.company_id=s.company_id and x.contract_id=s.contract_id and x.contract_service_id=s.id)) eligible
             from contract_service s join contract ct on ct.id=s.contract_id and ct.company_id=s.company_id
             left join used u on u.contract_service_id=s.id and u.measurement_contract_composition_id is null
-            where s.company_id=:company and s.contract_id=:contract and s.status<>'CANCELLED'
+            where s.company_id=:company and s.contract_id=:contract and s.status in ('ACTIVE','COMPLETED')
             union all
             select s.id,('COMPOSITION/'||s.id::text||'/'||c.id::text) collate "C",c.net_amount-coalesce(u.gross,0),
                 (ct.status<>'CANCELLED' and v.status='ACCEPTED' and m.status<>'CANCELLED' and not (
@@ -33,7 +58,7 @@ final class BillingReportServicePositionSql {
             join measurement_version v on v.id=c.measurement_version_id and v.company_id=c.company_id
             join measurement m on m.id=c.measurement_id and m.company_id=c.company_id
             left join used u on u.contract_service_id=s.id and u.measurement_contract_composition_id=c.id
-            where c.company_id=:company and c.contract_id=:contract and s.status<>'CANCELLED'
+            where c.company_id=:company and c.contract_id=:contract and s.status in ('ACTIVE','COMPLETED')
                 and not exists(select 1 from measurement_composition_adjustment a where a.company_id=c.company_id and a.composition_id=c.id)
         ), weights as (
             select coalesce(sum(weight),0) total,coalesce(min(weight),0) minimum from positions

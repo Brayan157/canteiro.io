@@ -61,6 +61,7 @@ public class PayableSettlementService {
     private final AuditEventRecorder audit;
     private final ObjectMapper json;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<PayableSettlement> history(UUID payableId, Pageable page) {
@@ -197,7 +198,7 @@ public class PayableSettlementService {
 
     private PayablePosition position(Payable title) {
         var paid = ledger.netPaid(title.getCompanyId(), List.of(title.getId())).getOrDefault(title.getId(), BigDecimal.ZERO);
-        return PayablePosition.calculate(title, paid, LocalDate.now(clock.withZone(ZoneOffset.UTC)));
+        return PayablePosition.calculate(title, paid, calendar.today(title.getCompanyId()));
     }
 
     private String fingerprint(PayableSettlementCommand command) {

@@ -143,11 +143,22 @@ public class BillingInstallmentManagementService {
         if (contractRepository.findByIdAndCompanyId(command.contractId(), companyId).isEmpty()) {
             throw new TenantResourceNotFoundException("Contract");
         }
+        if (billingInstallmentRepository.existsActiveReference(companyId, command.contractId(), command.reference())) {
+            throw new com.renovar.canteiro.io.receivables.domain.BillingReferenceAlreadyUsedException(command.reference());
+        }
         Map<UUID, BigDecimal> requestedByMeasurementComposition = new LinkedHashMap<>();
         Map<UUID, BigDecimal> requestedWithoutOrigin = new LinkedHashMap<>();
+        java.util.Set<String> serviceOrigins = new java.util.HashSet<>();
         for (BillingAllocationCommand allocation : command.allocations()) {
             if (allocation == null || allocation.type() == null || allocation.allocatedAmount() == null) {
                 throw new IllegalArgumentException("Billing allocation type and amount are required");
+            }
+            if (allocation.allocatedAmount().stripTrailingZeros().scale() > 2) {
+                throw new IllegalArgumentException("O valor da cobrança deve ter no máximo duas casas decimais.");
+            }
+            if (allocation.type() == BillingAllocationType.SERVICE && allocation.contractServiceId() != null
+                    && !serviceOrigins.add(allocation.contractServiceId() + "/" + allocation.measurementContractCompositionId())) {
+                throw new IllegalArgumentException("O mesmo serviço (e a mesma origem de medição) não pode aparecer duas vezes na mesma cobrança.");
             }
             if (allocation.type() == BillingAllocationType.SERVICE) {
                 if (allocation.contractServiceId() == null || contractServiceRepository

@@ -61,6 +61,7 @@ public class FinancialCancellationService {
     private final ChangeRequestService changeRequestService;
     private final AuditEventRecorder auditEventRecorder;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
     private final ReceivableSettlementAttributionService attribution;
     private final InvoiceCancellationSafetyGuard invoiceCancellationSafetyGuard;
     private final InvoiceSettlementService invoiceSettlements;
@@ -219,7 +220,7 @@ public class FinancialCancellationService {
                     Receivable receivable = receivableRepository.findByIdAndCompanyIdWithSettlementLock(receivableId, companyId)
                             .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
                     ReceivableBalance balance = calculateReceivableBalanceUseCase.calculate(companyId, receivableId);
-                    receivableRepository.updateStatus(receivable.withStatus(balance.statusOn(receivable, LocalDate.now(clock))));
+                    receivableRepository.updateStatus(receivable.withStatus(balance.statusOn(receivable, calendar.today(companyId))));
                 });
     }
 
@@ -240,11 +241,11 @@ public class FinancialCancellationService {
             throw new IllegalStateException("Receivable settlement is already reversed");
         }
         ReceivableSettlement reversal = settlementRepository.save(ReceivableSettlement.reverse(
-                original, LocalDate.now(clock), reason));
+                original, calendar.today(companyId), reason));
         attribution.attribute(reversal);
         invoiceSettlements.recordReversal(companyId, original, reversal);
         ReceivableBalance balance = calculateReceivableBalanceUseCase.calculate(companyId, receivableId);
-        Receivable updated = receivableRepository.updateStatus(receivable.withStatus(balance.statusOn(receivable, LocalDate.now(clock))));
+        Receivable updated = receivableRepository.updateStatus(receivable.withStatus(balance.statusOn(receivable, calendar.today(companyId))));
         auditEventRecorder.recordDirectAction(AuditModule.RECEIVABLES, AuditAction.CANCEL, "ReceivableSettlement",
                 original.getId(), Map.of("status", original.getStatus().name(), "amount", original.getAmount()),
                 Map.of("reversalId", reversal.getId().toString(), "reversalAmount", reversal.getAmount()),

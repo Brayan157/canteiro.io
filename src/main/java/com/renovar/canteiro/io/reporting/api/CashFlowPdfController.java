@@ -48,7 +48,7 @@ public class CashFlowPdfController {
     @Operation(operationId = "exportCompanyCashFlowPdf", summary = "Downloads the company cash flow report",
             description = "Requires REPORTING.EXPORT and READ plus EXPORT for at least one of RECEIVABLES and PAYABLES. "
                     + "Shows realized cash, current residuals by due date, and payment comparison when authorized. "
-                    + "Dates are inclusive through today UTC; horizonDays accepts 1 to 365. One currency per file.")
+                    + "Dates are inclusive through today in the company time zone (default America/Sao_Paulo); horizonDays accepts 1 to 365. One currency per file.")
     public ResponseEntity<StreamingResponseBody> company(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -61,7 +61,7 @@ public class CashFlowPdfController {
     @GetMapping(value = "/works/{workId}/report/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     @Operation(operationId = "exportWorkCashFlowPdf", summary = "Downloads the cash flow report for one work",
             description = "Requires WORKS.READ, REPORTING.EXPORT and READ plus EXPORT for at least one financial source. "
-                    + "Only authorized receipts and WORK payments of this work. Dates are inclusive through today UTC; "
+                    + "Only authorized receipts and WORK payments of this work. Dates are inclusive through today in the company time zone (default America/Sao_Paulo); "
                     + "horizonDays accepts 1 to 365. One currency per file.")
     @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     public ResponseEntity<StreamingResponseBody> work(@PathVariable UUID workId,

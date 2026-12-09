@@ -51,6 +51,8 @@ public class MeasurementWorkflowService {
     private final MeasurementOriginRecognitionService origins;
     private final MeasurementCompositionCoordinator coordinator;
     private final com.renovar.canteiro.io.contracts.domain.ContractRepository contractRepository;
+    private final com.renovar.canteiro.io.measurements.domain.MeasurementContractCompositionRepository compositions;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional
     public MeasurementWorkflowChangeResult advance(AdvanceMeasurementWorkflowCommand command) {
@@ -65,12 +67,11 @@ public class MeasurementWorkflowService {
         if (version.getStatus() == com.renovar.canteiro.io.measurements.domain.MeasurementVersionStatus.ACCEPTED
                 && command.action() == MeasurementWorkflowAction.RECORD_EXTERNAL_ACCEPTANCE
                 && Boolean.TRUE.equals(command.externallyAccepted())) {
-            if (!java.util.Objects.equals(version.getExternalAcceptanceOn(), command.externalAcceptanceOn())
-                    || !java.util.Objects.equals(version.getExternalAcceptanceNotes(), command.externalAcceptanceNotes())) {
-                throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "The acceptance was already recorded with different data");
+            if (sameAcceptance(version, command)) {
+                coordinator.coordinate(command.measurementId());
+                return new MeasurementWorkflowChangeResult(requireMeasurement(command.measurementId(), companyId), version, null, mode);
             }
-            coordinator.coordinate(command.measurementId());
-            return new MeasurementWorkflowChangeResult(requireMeasurement(command.measurementId(), companyId), version, null, mode);
+            requireAcceptanceCorrectable(companyId, version);
         }
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
             ChangeRequest changeRequest = changeRequestService.createIdempotent(new CreateChangeRequestCommand(
@@ -105,11 +106,19 @@ public class MeasurementWorkflowService {
         validateCommand(companyId, version, command);
         if(version.getStatus()==com.renovar.canteiro.io.measurements.domain.MeasurementVersionStatus.ACCEPTED
             &&command.action()==MeasurementWorkflowAction.RECORD_EXTERNAL_ACCEPTANCE&&Boolean.TRUE.equals(command.externallyAccepted())) {
-            if(!java.util.Objects.equals(version.getExternalAcceptanceOn(),command.externalAcceptanceOn())
-                ||!java.util.Objects.equals(version.getExternalAcceptanceNotes(),command.externalAcceptanceNotes()))
-                throw new ApiException(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,"Acceptance already recorded with different data");
-            coordinator.coordinate(measurement.getId());
-            return new MeasurementWorkflowChangeResult(measurement,version,null,authorizationMode);
+            if(sameAcceptance(version,command)) {
+                coordinator.coordinate(measurement.getId());
+                return new MeasurementWorkflowChangeResult(measurement,version,null,authorizationMode);
+            }
+            requireAcceptanceCorrectable(companyId,version);
+            Map<String, Object> before = auditData(measurement, version);
+            version.correctExternalAcceptance(command.externalAcceptanceOn(), command.externalAcceptanceNotes());
+            MeasurementVersion corrected = measurementVersionRepository.save(version);
+            Map<String, Object> correctionMetadata = new java.util.LinkedHashMap<>(metadata(origin, changeRequestId));
+            correctionMetadata.put("correction", "external-acceptance");
+            auditEventRecorder.recordDirectAction(AuditModule.MEASUREMENTS, AuditAction.UPDATE, "MeasurementWorkflow",
+                    measurement.getId(), before, auditData(measurement, corrected), correctionMetadata);
+            return new MeasurementWorkflowChangeResult(measurement,corrected,null,authorizationMode);
         }
         Map<String, Object> beforeData = auditData(measurement, version);
         if (command.action() == MeasurementWorkflowAction.RECORD_EXTERNAL_ACCEPTANCE && Boolean.TRUE.equals(command.externallyAccepted())) {
@@ -160,6 +169,24 @@ public class MeasurementWorkflowService {
         }
     }
 
+    private boolean sameAcceptance(MeasurementVersion version, AdvanceMeasurementWorkflowCommand command) {
+        String notes = command.externalAcceptanceNotes() == null || command.externalAcceptanceNotes().isBlank()
+                ? null : command.externalAcceptanceNotes().trim();
+        return java.util.Objects.equals(version.getExternalAcceptanceOn(), command.externalAcceptanceOn())
+                && java.util.Objects.equals(version.getExternalAcceptanceNotes(), notes);
+    }
+
+    /** O aceite pode ser corrigido enquanto nenhuma composição desta versão entrou no contrato (logo, nada faturado). */
+    private void requireAcceptanceCorrectable(UUID companyId, MeasurementVersion version) {
+        boolean composed = compositions.findByMeasurementIdAndCompanyId(version.getMeasurementId(), companyId).stream()
+                .anyMatch(composition -> version.getId().equals(composition.getMeasurementVersionId()));
+        if (composed) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
+                    "O aceite desta versão já foi composto no contrato; a data e a observação não podem mais ser corrigidas.",
+                    java.util.List.of(), "MEASUREMENT_ACCEPTANCE_ALREADY_COMPOSED");
+        }
+    }
+
     private void validateCommand(UUID companyId, MeasurementVersion version, AdvanceMeasurementWorkflowCommand command) {
         if (command == null || command.action() == null) {
             throw new IllegalArgumentException("Measurement workflow action is required");
@@ -168,6 +195,8 @@ public class MeasurementWorkflowService {
             if (command.externallyAccepted() == null || command.externalAcceptanceOn() == null) {
                 throw new IllegalArgumentException("External acceptance result and date are required");
             }
+            com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId),
+                    command.externalAcceptanceOn(), "externalAcceptanceOn", "A data do aceite externo");
             if (Boolean.FALSE.equals(command.externallyAccepted())
                     && (command.externalAcceptanceNotes() == null || command.externalAcceptanceNotes().isBlank())) {
                 throw new IllegalArgumentException("External acceptance notes are required when requesting corrections");
