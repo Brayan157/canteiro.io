@@ -75,8 +75,10 @@ public class WorkDiaryService {
         authorization.requirePermission(AccessModule.WORKFORCE, AccessAction.MANAGE_USERS);
         var tenant = tenantContext.requireCurrentTenant();
         lockWork(tenant.companyId(), workId);
-        // Mesmo escopo de equipe exigido para consultar e editar o Diário desta obra.
-        requireScope(tenant, workId, WorkOperation.UPDATE);
+        // Mesmo escopo de equipe exigido para lançar ou corrigir o Diário desta obra (QA P1).
+        if (!workforce.hasGrant(tenant.companyId(), workId, tenant.userId(), WorkOperation.CREATE, clock.instant())) {
+            requireScope(tenant, workId, WorkOperation.UPDATE);
+        }
         if (!ZoneId.getAvailableZoneIds().contains(zoneId)) {
             throw invalid("A valid IANA time zone is required");
         }

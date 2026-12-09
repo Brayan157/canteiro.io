@@ -361,7 +361,7 @@ class WorkAndContractApiIntegrationTest extends AbstractPostgresIntegrationTest 
     }
 
     @Test
-    void enforcesReferenceWithinWorkAndPreservesLegacyDuplicates() throws Exception {
+    void enforcesReferenceWithinCompanyAndPreservesLegacyDuplicates() throws Exception {
         Company company = createCompany("unique-contract-reference");
         Company otherCompany = createCompany("unique-contract-reference-other");
         User manager = createUser(company, "reference-manager@example.com");
@@ -378,8 +378,8 @@ class WorkAndContractApiIntegrationTest extends AbstractPostgresIntegrationTest 
         expectReferenceConflict(mockMvc.perform(createContract(manager, work, "abc/01-a.")));
         mockMvc.perform(createContract(manager, work, "abc/01-a"))
                 .andExpect(status().isCreated());
-        mockMvc.perform(createContract(manager, otherWork, "abc/01-a."))
-                .andExpect(status().isCreated());
+        // Número único por empresa (QA P1): outra obra da mesma empresa também conflita.
+        expectReferenceConflict(mockMvc.perform(createContract(manager, otherWork, "abc/01-a.")));
         mockMvc.perform(createContract(outsider, externalWork, "abc/01-a."))
                 .andExpect(status().isCreated());
         mockMvc.perform(createContract(manager, externalWork, "abc/01-a."))

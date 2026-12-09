@@ -97,6 +97,56 @@ class PasswordResetIntegrationTest extends AbstractPostgresIntegrationTest {
         assertNotNull(consumedToken.getConsumedAt());
     }
 
+    @Autowired
+    private org.springframework.security.oauth2.jwt.JwtDecoder jwtDecoder;
+
+    @Autowired
+    private org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+    @Test
+    void rejectsCurrentPasswordWithoutConsumingTokenAndInvalidatesPreviousAccessTokens() {
+        createActiveUser("reset-same@example.com");
+        AuthenticationTokens session = authenticationService.login(new LoginCommand("reset-same@example.com", OLD_PASSWORD, false));
+        assertNotNull(jwtDecoder.decode(session.accessToken()));
+        passwordResetService.requestReset(new RequestPasswordResetCommand("reset-same@example.com"));
+        String token = passwordResetEmailSender.rawPasswordResetToken();
+
+        var sameAsCurrent = org.junit.jupiter.api.Assertions.assertThrows(
+                com.renovar.canteiro.io.identity.domain.PasswordPolicyViolationException.class,
+                () -> passwordResetService.resetPassword(new ResetPasswordCommand(token, OLD_PASSWORD)));
+        org.junit.jupiter.api.Assertions.assertEquals("A nova senha deve ser diferente da senha atual.", sameAsCurrent.getMessage());
+        assertNull(passwordResetTokenRepository.findByTokenHash(passwordResetTokenHasher.hash(token)).orElseThrow().getConsumedAt());
+        assertNotNull(jwtDecoder.decode(session.accessToken()));
+
+        passwordResetService.resetPassword(new ResetPasswordCommand(token, NEW_PASSWORD));
+        // O access token emitido antes da redefinição deixa de valer na hora, sem esperar os 15 minutos.
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.security.oauth2.jwt.JwtException.class,
+                () -> jwtDecoder.decode(session.accessToken()));
+        AuthenticationTokens fresh = authenticationService.login(new LoginCommand("reset-same@example.com", NEW_PASSWORD, false));
+        assertNotNull(jwtDecoder.decode(fresh.accessToken()));
+    }
+
+    @Test
+    void reusingRotatedRefreshTokenRevokesTheWholeSessionFamilyAfterGraceWindow() {
+        createActiveUser("refresh-family@example.com");
+        AuthenticationTokens first = authenticationService.login(new LoginCommand("refresh-family@example.com", OLD_PASSWORD, true));
+        AuthenticationTokens second = authenticationService.refresh(
+                new com.renovar.canteiro.io.identity.application.RefreshSessionCommand(first.refreshToken()));
+
+        // Dentro da janela de abas concorrentes o reuso só é recusado.
+        org.junit.jupiter.api.Assertions.assertThrows(com.renovar.canteiro.io.identity.application.InvalidAuthenticationException.class,
+                () -> authenticationService.refresh(new com.renovar.canteiro.io.identity.application.RefreshSessionCommand(first.refreshToken())));
+        assertNull(refreshTokenRepository.findByTokenHash(refreshTokenHasher.hash(second.refreshToken())).orElseThrow().getRevokedAt());
+
+        jdbc.sql("UPDATE refresh_token SET revoked_at = revoked_at - INTERVAL '1 minute' WHERE token_hash = :hash")
+                .param("hash", refreshTokenHasher.hash(first.refreshToken())).update();
+        org.junit.jupiter.api.Assertions.assertThrows(com.renovar.canteiro.io.identity.application.InvalidAuthenticationException.class,
+                () -> authenticationService.refresh(new com.renovar.canteiro.io.identity.application.RefreshSessionCommand(first.refreshToken())));
+        assertNotNull(refreshTokenRepository.findByTokenHash(refreshTokenHasher.hash(second.refreshToken())).orElseThrow().getRevokedAt());
+        org.junit.jupiter.api.Assertions.assertThrows(com.renovar.canteiro.io.identity.application.InvalidAuthenticationException.class,
+                () -> authenticationService.refresh(new com.renovar.canteiro.io.identity.application.RefreshSessionCommand(second.refreshToken())));
+    }
+
     @Test
     void doesNotSendEmailForUnknownAccount() {
         passwordResetEmailSender.clear();

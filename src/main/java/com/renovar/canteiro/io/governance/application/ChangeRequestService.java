@@ -45,6 +45,27 @@ public class ChangeRequestService {
     @Transactional
     public ChangeRequest create(CreateChangeRequestCommand command) {
         requireRequestAuthorization(command);
+        return persist(command);
+    }
+
+    /**
+     * Decisão do usuário (08/12/2026): quem possui CONTRACTS.REQUEST_UPDATE pode solicitar criação/alteração
+     * de serviço e desconto do contrato. Só cria a solicitação; aprovação continua com auditor de SERVICES/DISCOUNTS.
+     * Cancelamento não é delegado.
+     */
+    @Transactional
+    public ChangeRequest createDelegatedByContractUpdateRequest(CreateChangeRequestCommand command) {
+        boolean delegable = (command.module() == AuditModule.SERVICES || command.module() == AuditModule.DISCOUNTS)
+                && command.operation() != ChangeRequestOperation.CANCEL;
+        if (!delegable || !accessAuthorizationService.hasPermission(AccessModule.CONTRACTS,
+                com.renovar.canteiro.io.access.domain.AccessAction.REQUEST_UPDATE)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "The authenticated user does not have the required permission");
+        }
+        return persist(command);
+    }
+
+    private ChangeRequest persist(CreateChangeRequestCommand command) {
         var tenant = tenantContextHolder.requireCurrentTenant();
         ChangeRequest changeRequest = changeRequestRepository.save(ChangeRequest.create(
                 tenant.companyId(),

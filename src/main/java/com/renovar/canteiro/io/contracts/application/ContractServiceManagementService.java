@@ -344,8 +344,18 @@ public class ContractServiceManagementService {
     private ContractServiceChangeResult requested(AuditModule module, ChangeRequestOperation operation, String entityType, UUID entityId,
                                                    Map<String, Object> before, Map<String, Object> proposed, String justification,
                                                    ChangeAuthorizationMode mode) {
-        ChangeRequest request = changeRequestService.create(new CreateChangeRequestCommand(module, operation, entityType, entityId, 0,
-                new ChangeRequestSnapshot(before == null ? null : new AuditPayload(before), new AuditPayload(proposed)), justification));
+        CreateChangeRequestCommand command = new CreateChangeRequestCommand(module, operation, entityType, entityId, 0,
+                new ChangeRequestSnapshot(before == null ? null : new AuditPayload(before), new AuditPayload(proposed)), justification);
+        ChangeOperation accessOperation = switch (operation) {
+            case CREATE -> ChangeOperation.CREATE;
+            case UPDATE -> ChangeOperation.UPDATE;
+            case CANCEL -> ChangeOperation.CANCEL;
+        };
+        boolean ownModuleAuthority = accessAuthorizationService
+                .changeAuthorizationIfAllowed(AccessModule.valueOf(module.name()), accessOperation).isPresent();
+        ChangeRequest request = ownModuleAuthority
+                ? changeRequestService.create(command)
+                : changeRequestService.createDelegatedByContractUpdateRequest(command);
         return new ContractServiceChangeResult(null, null, request, mode);
     }
 
