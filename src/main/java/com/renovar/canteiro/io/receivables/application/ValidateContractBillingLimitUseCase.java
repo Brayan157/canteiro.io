@@ -73,6 +73,10 @@ public class ValidateContractBillingLimitUseCase {
             if (service.getStatus() == ContractServiceStatus.CANCELLED) {
                 throw new IllegalStateException("Cancelled contract services cannot receive billing allocations");
             }
+            if (service.getStatus() == ContractServiceStatus.DRAFT) {
+                throw new IllegalStateException("O serviço \"" + service.getName()
+                        + "\" está em rascunho e ainda não pode ser cobrado. Ative o serviço antes de cobrá-lo.");
+            }
             BigDecimal resultingAmount = activeByService.getOrDefault(proposed.getKey(), BigDecimal.ZERO)
                     .add(proposed.getValue()).setScale(2, RoundingMode.HALF_UP);
             if (resultingAmount.compareTo(service.getEffectiveNetAmount()) > 0) {

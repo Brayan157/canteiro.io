@@ -23,7 +23,7 @@ public class JdbcWorkBillingReportRepository implements WorkBillingReportReposit
             ), services AS (
                 SELECT s.contract_id, sum(s.net_amount + s.measurement_composition_amount) subtotal
                 FROM contract_service s JOIN scoped c ON c.id = s.contract_id AND c.company_id = s.company_id
-                WHERE s.status <> 'CANCELLED' GROUP BY s.contract_id
+                WHERE s.status IN ('ACTIVE', 'COMPLETED') GROUP BY s.contract_id
             ), invoices AS (
                 SELECT i.contract_id, sum(i.total_amount) invoiced
                 FROM invoice i JOIN scoped c ON c.id = i.contract_id AND c.company_id = i.company_id

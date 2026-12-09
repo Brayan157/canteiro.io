@@ -13,4 +13,7 @@ public interface BillingInstallmentRepository {
     Optional<BillingInstallment> findByIdAndCompanyId(UUID id, UUID companyId);
 
     BillingInstallment updateStatus(BillingInstallment billingInstallment);
+
+    /** Referência já usada por outra cobrança não cancelada do mesmo contrato (sem diferenciar maiúsculas/espaços). */
+    boolean existsActiveReference(UUID companyId, UUID contractId, String reference);
 }

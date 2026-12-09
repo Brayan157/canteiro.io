@@ -123,4 +123,10 @@ public class JpaBillingInstallmentRepository implements BillingInstallmentReposi
                 entity.getIssuedOn(), entity.getDueOn(), entity.getStatus(), entity.getCreatedAt(), entity.getUpdatedAt()
         );
     }
+
+    @Override
+    public boolean existsActiveReference(UUID companyId, UUID contractId, String reference) {
+        return reference != null && !reference.isBlank()
+                && billingInstallmentJpaRepository.existsActiveReference(companyId, contractId, reference);
+    }
 }

@@ -402,7 +402,7 @@ class PayableApiIntegrationTest extends PayableCatalogApiIntegrationTest {
         String path = base + work.getId() + "/realized/accumulated";
         var result = call(full, get(path), null, 200);
         assertEquals("2024-12-28", result.path("from").asText());
-        assertEquals(LocalDate.now(java.time.ZoneOffset.UTC).toString(), result.path("to").asText());
+        assertEquals(LocalDate.now(com.renovar.canteiro.io.shared.domain.BusinessCalendar.DEFAULT_ZONE).toString(), result.path("to").asText());
         var brl = result.at("/totalsByCurrency/0");
         assertEquals("300.00", brl.at("/receipts/amount").asText());
         assertEquals("150.00", brl.at("/payments/amount").asText());
@@ -449,7 +449,7 @@ class PayableApiIntegrationTest extends PayableCatalogApiIntegrationTest {
         var foreignWork = work(foreign);
         var reader = actor(owner.company(), Map.of(AccessModule.RECEIVABLES, List.of(AccessAction.READ),
                 AccessModule.PAYABLES, List.of(AccessAction.READ), AccessModule.WORKS, List.of(AccessAction.READ)));
-        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(com.renovar.canteiro.io.shared.domain.BusinessCalendar.DEFAULT_ZONE);
         var contract = contract(owner, work, CurrencyCode.BRL);
         receipt(owner, contract, "150.00", "100.00", "2025-01-01", null);
         var workTitle = body("WORK");

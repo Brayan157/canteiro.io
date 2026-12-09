@@ -182,8 +182,14 @@ public class JpaReceivableRepository implements ReceivableRepository {
 
     private ReceivableReadProjection readRow(Object[] r) {
         ReceivableStatus status = ReceivableStatus.valueOf((String) r[19]);
-        ReceivableBalance balance = new ReceivableBalance((UUID) r[0], (BigDecimal) r[21], (BigDecimal) r[24],
-                (BigDecimal) r[25], (BigDecimal) r[26]);
+        ReceivableBalance balance;
+        try {
+            balance = new ReceivableBalance((UUID) r[0], (BigDecimal) r[21], (BigDecimal) r[24],
+                    (BigDecimal) r[25], (BigDecimal) r[26]);
+        } catch (IllegalArgumentException inconsistent) {
+            // Sem isso, a tradução de exceções do @Repository transformaria o erro em 500.
+            throw new com.renovar.canteiro.io.receivables.domain.ReceivableBalanceInconsistentException((String) r[1]);
+        }
         return new ReceivableReadProjection((UUID) r[0], (String) r[1], (String) r[2], (UUID) r[3], (String) r[4],
                 (String) r[5], (String) r[6], (UUID) r[7], (String) r[8], (String) r[9], (UUID) r[10], (String) r[11],
                 (UUID) r[12], (String) r[13], (UUID) r[14], (UUID) r[15], (String) r[16], date(r[17]), date(r[18]),

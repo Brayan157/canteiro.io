@@ -400,7 +400,10 @@ public class ContractServiceManagementService {
         if (proposed.getStatus() == ContractServiceStatus.CANCELLED && proposed.getMeasurementCompositionAmount().signum() != 0) {
             throw new IllegalStateException("Reverse accepted measurement compositions before cancelling their contract service");
         }
-        BigDecimal available = proposed.getStatus() == ContractServiceStatus.CANCELLED ? BigDecimal.ZERO : proposed.getEffectiveNetAmount();
+        if (proposed.getStatus() == ContractServiceStatus.DRAFT && proposed.getMeasurementCompositionAmount().signum() != 0) {
+            throw new IllegalStateException("Serviço com medição aceita composta não pode voltar para rascunho.");
+        }
+        BigDecimal available = proposed.getStatus().countsCommercially() ? proposed.getEffectiveNetAmount() : BigDecimal.ZERO;
         BigDecimal committed = replacingId == null ? BigDecimal.ZERO : approvedContractBillingAmountProvider.approvedServiceAmounts(companyId, contractId)
                 .getOrDefault(proposed.getId(), BigDecimal.ZERO);
         if (available.compareTo(committed) < 0) {

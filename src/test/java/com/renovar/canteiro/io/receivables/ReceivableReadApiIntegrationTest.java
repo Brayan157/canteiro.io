@@ -247,6 +247,18 @@ class ReceivableReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals(before, snapshot(f));
     }
 
+    @Test void inconsistentStoredTitleAnswersHandledConflictInsteadOfServerError() throws Exception {
+        var f = fixture(CurrencyCode.BRL, AccessAction.READ);
+        grant(f, AccessModule.BILLING, AccessAction.READ);
+        // Dado impossível pela API (recebimento maior que o título), gravado direto no repositório.
+        settlements.save(ReceivableSettlement.confirm(f.companyId(), f.titleId(), f.contractId(), LocalDate.of(2026, 11, 25),
+                new BigDecimal("150.00"), ReceivableSettlementPaymentMethod.PIX, null));
+        var control = call(f, get("/api/v1/company/billing-control/contracts/" + f.contractId()), null, 409);
+        assertEquals("RECEIVABLE_BALANCE_INCONSISTENT", control.path("reason").asText());
+        assertTrue(control.path("detail").asText().contains("REC-01"), control.toString());
+        assertEquals("RECEIVABLE_BALANCE_INCONSISTENT", call(f, get(BASE), null, 409).path("reason").asText());
+    }
+
     @Test void filtersOfficialPositionBeforeCountAndPaginationAndNetsReversals() throws Exception {
         var f = fixture(CurrencyCode.BRL, AccessAction.READ);
         var partial = title(f, "Parcial", LocalDate.of(2026, 12, 1));

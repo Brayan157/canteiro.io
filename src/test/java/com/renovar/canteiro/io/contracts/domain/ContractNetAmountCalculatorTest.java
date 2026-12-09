@@ -18,6 +18,21 @@ class ContractNetAmountCalculatorTest {
     }
 
     @Test
+    void draftAndCancelledServicesDoNotFormTheContractValue() {
+        UUID companyId = UUID.randomUUID();
+        UUID contractId = UUID.randomUUID();
+        var active = ContractService.create(companyId, contractId, "Estrutura", null, ContractServiceStatus.ACTIVE, BigDecimal.ONE, new BigDecimal("500.00"));
+        var completed = ContractService.create(companyId, contractId, "Fundação", null, ContractServiceStatus.COMPLETED, BigDecimal.ONE, new BigDecimal("200.00"));
+        var draft = ContractService.create(companyId, contractId, "Acabamento", null, ContractServiceStatus.DRAFT, BigDecimal.ONE, new BigDecimal("450.00"));
+        var cancelled = ContractService.create(companyId, contractId, "Pintura", null, ContractServiceStatus.CANCELLED, BigDecimal.ONE, new BigDecimal("90.00"));
+
+        ContractNetAmount amount = ContractNetAmountCalculator.calculate(List.of(active, completed, draft, cancelled), null);
+
+        assertEquals(new BigDecimal("700.00"), amount.serviceSubtotal());
+        assertEquals(new BigDecimal("700.00"), amount.netAmount());
+    }
+
+    @Test
     void calculatesTheNetAmountWithoutDistributingContractDiscountToServices() {
         UUID companyId = UUID.randomUUID();
         UUID contractId = UUID.randomUUID();

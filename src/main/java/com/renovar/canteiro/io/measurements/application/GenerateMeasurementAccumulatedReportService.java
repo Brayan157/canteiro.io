@@ -122,7 +122,7 @@ public class GenerateMeasurementAccumulatedReportService {
         Map<UUID,BigDecimal> weights=new LinkedHashMap<>();
         byService.values().forEach(s->weights.put(s.key,s.gross));
         unbound.values().forEach(s->weights.put(s.key,s.gross));
-        Map<UUID,BigDecimal> shares=ProportionalMoneyAllocation.allocate(amounts.discountAmount(),weights);
+        Map<UUID,BigDecimal> shares=ProportionalMoneyAllocation.allocateNearest(amounts.discountAmount(),weights);
         List<MeasurementAccumulatedServiceSubtotal> subtotals=new ArrayList<>();
         for(MeasurementContinuousService service:services) {
             MeasurementRecognitionTotals accepted=totals.stream().filter(t->service.id().equals(t.continuousServiceId())).findFirst().orElse(null);

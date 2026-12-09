@@ -47,7 +47,7 @@ final class BillingReportServicePositionSql {
                     where x.company_id=s.company_id and x.contract_id=s.contract_id and x.contract_service_id=s.id)) eligible
             from contract_service s join contract ct on ct.id=s.contract_id and ct.company_id=s.company_id
             left join used u on u.contract_service_id=s.id and u.measurement_contract_composition_id is null
-            where s.company_id=:company and s.contract_id=:contract and s.status<>'CANCELLED'
+            where s.company_id=:company and s.contract_id=:contract and s.status in ('ACTIVE','COMPLETED')
             union all
             select s.id,('COMPOSITION/'||s.id::text||'/'||c.id::text) collate "C",c.net_amount-coalesce(u.gross,0),
                 (ct.status<>'CANCELLED' and v.status='ACCEPTED' and m.status<>'CANCELLED' and not (
@@ -58,7 +58,7 @@ final class BillingReportServicePositionSql {
             join measurement_version v on v.id=c.measurement_version_id and v.company_id=c.company_id
             join measurement m on m.id=c.measurement_id and m.company_id=c.company_id
             left join used u on u.contract_service_id=s.id and u.measurement_contract_composition_id=c.id
-            where c.company_id=:company and c.contract_id=:contract and s.status<>'CANCELLED'
+            where c.company_id=:company and c.contract_id=:contract and s.status in ('ACTIVE','COMPLETED')
                 and not exists(select 1 from measurement_composition_adjustment a where a.company_id=c.company_id and a.composition_id=c.id)
         ), weights as (
             select coalesce(sum(weight),0) total,coalesce(min(weight),0) minimum from positions

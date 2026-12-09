@@ -260,11 +260,16 @@ class ManualInvoiceSettlementApiIntegrationTest extends AbstractPostgresIntegrat
     @Test void lifecycleStatusOnlyApprovalPreservesProfileChangedAfterRequest() throws Exception {
         var f=fixture(false);lifecycleGrant(f);var requester=actor(f);grant(requester,AccessModule.SERVICES,AccessAction.REQUEST_UPDATE);
         var approver=actor(f);grant(approver,AccessModule.SERVICES,AccessAction.APPROVE);
-        var pending=call(requester,put(serviceStatus(f,0)),Map.of("status","DRAFT"),202);
-        call(f,put(serviceStatus(f,0).replace("/status","")),Map.of("name","Nome posterior","status","ACTIVE","quantity","2.0000","unitPrice","40.00"),200);
+        // Serviço sem cobrança: voltar a rascunho tira o serviço do valor do contrato, o que é recusado se já houver cobrança.
+        var unbilled=services.save(ContractService.create(f.companyId(),f.contractId(),"Sem cobrança",null,ContractServiceStatus.ACTIVE,BigDecimal.ONE,new BigDecimal("30.00")));
+        String unbilledStatus=contractPath(f)+"/services/"+unbilled.getId()+"/status";
+        var pending=call(requester,put(unbilledStatus),Map.of("status","DRAFT"),202);
+        call(f,put(unbilledStatus.replace("/status","")),Map.of("name","Nome posterior","status","ACTIVE","quantity","2.0000","unitPrice","40.00"),200);
         call(approver,post("/api/v1/company/change-requests/"+pending.path("changeRequestId").asText()+"/approve"),Map.of(),200);
-        var saved=services.findByIdAndCompanyId(f.items().getFirst().getContractServiceId(),f.companyId()).orElseThrow();
+        var saved=services.findByIdAndCompanyId(unbilled.getId(),f.companyId()).orElseThrow();
         assertEquals("Nome posterior",saved.getName());assertEquals(new BigDecimal("40.00"),saved.getUnitPrice());assertEquals(new BigDecimal("2.0000"),saved.getQuantity());assertEquals(ContractServiceStatus.DRAFT,saved.getStatus());
+        assertEquals(409,mvc.perform(put(serviceStatus(f,0)).with(jwt().jwt(t->t.subject(f.userId().toString())))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DRAFT\"}")).andReturn().getResponse().getStatus());
     }
 
     @Test void lifecycleCancellationRequiresCancelAuthorizationAndApprovalHandler() throws Exception {
@@ -1143,7 +1148,7 @@ class ManualInvoiceSettlementApiIntegrationTest extends AbstractPostgresIntegrat
         result.put("billingAllocationId", item.getBillingAllocationId()); result.put("measurementContractCompositionId", allocations.findByIdAndCompanyId(item.getBillingAllocationId(), f.companyId()).orElseThrow().getMeasurementContractCompositionId()); result.put("amount", amount); return result;
     }
     private String base(F f) { return "/api/v1/company/receivables/" + f.receivableId(); }
-    private LocalDate today() { return LocalDate.now(clock.withZone(ZoneOffset.UTC)); }
+    private LocalDate today() { return LocalDate.now(clock.withZone(com.renovar.canteiro.io.shared.domain.BusinessCalendar.DEFAULT_ZONE)); }
     private int count(String table, F f) { return jdbc.queryForObject("select count(*) from " + table + " where company_id=?", Integer.class, f.companyId()); }
     private List<Map<String, Object>> snapshot(F f, boolean officialOnly) {
         var tables = new ArrayList<>(List.of("contract", "billing_installment", "billing_allocation", "invoice", "invoice_item", "receivable", "receivable_settlement", "receivable_settlement_allocation", "invoice_settlement_line", "tax_obligation"));

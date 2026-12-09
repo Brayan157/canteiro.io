@@ -130,7 +130,7 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
     @TestConfiguration
     static class UtcBoundaryConfiguration {
         @Bean @Primary Clock receiptTestClock() {
-            // It is still October 25 in Sao Paulo; the official receipt date is October 26 UTC.
+            // Ainda é 25 de outubro em São Paulo (fuso padrão da empresa); em UTC já é 26.
             return Clock.fixed(Instant.parse("2026-10-26T00:15:00Z"), ZoneId.of("America/Sao_Paulo"));
         }
     }
@@ -139,17 +139,17 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
         for (AccessAction mode : List.of(AccessAction.CREATE_DIRECT, AccessAction.REQUEST_CREATE)) {
             var f = fixture(CurrencyCode.BRL, mode, AccessAction.READ);
             var before = snapshot(f);
-            var error = call(f.userId(), post(receiptPath(f)), payment("2026-10-27", "10.00"), 400);
+            var error = call(f.userId(), post(receiptPath(f)), payment("2026-10-26", "10.00"), 400);
             assertEquals("VALIDATION_FAILED", error.path("code").asText());
             assertEquals("receivedOn", error.at("/violations/0/field").asText());
             assertEquals(before, snapshot(f));
         }
     }
 
-    @Test void publishesUtcDateLimitAndTemporarilyBlocksTodayAndPastReceiptsWithOrWithoutAnInvoice() throws Exception {
+    @Test void publishesCompanyDateLimitAndTemporarilyBlocksTodayAndPastReceiptsWithOrWithoutAnInvoice() throws Exception {
         var f = fixture(CurrencyCode.BRL, AccessAction.READ, AccessAction.CREATE_DIRECT);
         var before = snapshot(f);
-        assertBlocked(call(f.userId(), post(receiptPath(f)), payment("2026-10-26", "10.00"), 409));
+        assertBlocked(call(f.userId(), post(receiptPath(f)), payment("2026-10-25", "10.00"), 409));
         assertEquals(before, snapshot(f));
         Invoice invoice = invoices.save(Invoice.register(f.companyId(), f.contractId(), "NF-present", null, null,
                 LocalDate.of(2026, 10, 25), new BigDecimal("100.00")));
@@ -160,7 +160,7 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
         assertBlocked(call(f.userId(), post(receiptPath(f)), payment("2026-10-25", "5.00"), 409));
         assertEquals(withInvoice, snapshot(f));
         var balance = call(f.userId(), get(TITLES + f.titleId() + "/balance"), null, 200);
-        assertEquals("2026-10-26", balance.path("maxReceivedOn").asText());
+        assertEquals("2026-10-25", balance.path("maxReceivedOn").asText());
         assertEquals("0.00", balance.path("confirmedSettlementAmount").asText());
         assertFalse(balance.path("settlementCreationAvailable").asBoolean());
         assertEquals("SETTLEMENT_INVOICE_LINK_REQUIRED", balance.path("settlementCreationBlockReason").asText());
@@ -171,7 +171,7 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
         var proposal = requests.save(ChangeRequest.create(f.companyId(), f.userId(), AuditModule.RECEIVABLES,
                 ChangeRequestOperation.CREATE, "ReceivableSettlement", f.titleId(), 0,
                 new ChangeRequestSnapshot(null, new AuditPayload(Map.of("receivableId", f.titleId().toString(),
-                        "receivedOn", "2026-10-27", "amount", "10.00", "paymentMethod", "PIX"))), null));
+                        "receivedOn", "2026-10-26", "amount", "10.00", "paymentMethod", "PIX"))), null));
         UUID approver = actor(f.companyId(), AccessAction.APPROVE);
         var before = snapshot(f);
         var error = call(approver, post("/api/v1/company/change-requests/" + proposal.getId() + "/approve"), Map.of(), 400);
@@ -184,13 +184,13 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
         var f = fixture(CurrencyCode.BRL, AccessAction.READ, AccessAction.REQUEST_CREATE);
         var before = call(f.userId(), get(TITLES + f.titleId() + "/balance"), null, 200);
         var original = snapshot(f);
-        assertBlocked(call(f.userId(), post(receiptPath(f)), payment("2026-10-26", "10.00"), 409));
+        assertBlocked(call(f.userId(), post(receiptPath(f)), payment("2026-10-25", "10.00"), 409));
         assertEquals(original, snapshot(f));
         assertEquals(before, call(f.userId(), get(TITLES + f.titleId() + "/balance"), null, 200));
         var pending = requests.save(ChangeRequest.create(f.companyId(), f.userId(), AuditModule.RECEIVABLES,
                 ChangeRequestOperation.CREATE, "ReceivableSettlement", f.titleId(), 0,
                 new ChangeRequestSnapshot(null, new AuditPayload(Map.of("receivableId", f.titleId().toString(),
-                        "receivedOn", "2026-10-26", "amount", "10.00", "paymentMethod", "PIX"))), null));
+                        "receivedOn", "2026-10-25", "amount", "10.00", "paymentMethod", "PIX"))), null));
         grantBilling(f.userId(), f.companyId());
         assertMoney(f, "0.00");
         UUID approver = actor(f.companyId(), AccessAction.APPROVE);
@@ -292,9 +292,9 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
         var f = fixture(CurrencyCode.BRL, AccessAction.READ);
         var other = fixture(CurrencyCode.BRL, AccessAction.CREATE_DIRECT);
         var before = snapshot(f);
-        call(f.userId(), post(receiptPath(f)), payment("2026-10-26", "10.00"), 403);
-        call(other.userId(), post(receiptPath(f)), payment("2026-10-26", "10.00"), 404);
-        mvc.perform(post(receiptPath(f)).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payment("2026-10-26", "10.00"))))
+        call(f.userId(), post(receiptPath(f)), payment("2026-10-25", "10.00"), 403);
+        call(other.userId(), post(receiptPath(f)), payment("2026-10-25", "10.00"), 404);
+        mvc.perform(post(receiptPath(f)).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payment("2026-10-25", "10.00"))))
                 .andExpect(status().isUnauthorized());
         assertEquals(before, snapshot(f));
     }
@@ -319,7 +319,7 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
         assertFalse(blockReason.has("enum"), "A string/null reason must not be restricted by a non-null-only enum");
         assertEquals("string", root.at("/components/schemas/ProblemDetail/properties/reason/type").asText());
         assertEquals("array", root.at("/components/schemas/ProblemDetail/properties/violations/type").asText());
-        assertTrue(root.at("/components/schemas/CreateReceivableSettlementRequest/properties/receivedOn/description").asText().contains("UTC"));
+        assertTrue(root.at("/components/schemas/CreateReceivableSettlementRequest/properties/receivedOn/description").asText().contains("company time zone"));
         assertFalse(root.path("paths").has(TITLES + "{receivableId}/settlement-eligibility"));
         String export = System.getenv("RECEIPT_CONTROL_OPENAPI_EXPORT_PATH");
         if (export != null && !export.isBlank()) {

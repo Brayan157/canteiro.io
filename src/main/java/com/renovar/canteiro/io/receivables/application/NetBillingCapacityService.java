@@ -65,7 +65,7 @@ public class NetBillingCapacityService {
         }
         List<Position> grossPositions = new ArrayList<>();
         for (var service : projected) {
-            if (service.getStatus() == ContractServiceStatus.CANCELLED) continue;
+            if (!service.getStatus().countsCommercially()) continue;
             boolean contractAllowed = contract.getStatus() != ContractStatus.CANCELLED;
             grossPositions.add(position(service.getId(), service.getName(), null,
                     service.getNetAmount().subtract(baseUsed.getOrDefault(service.getId(), zero())),

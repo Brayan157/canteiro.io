@@ -60,7 +60,7 @@ public class MeasurementOriginRecognitionService {
             if(i.getSourceItemId()!=null) roots.computeIfAbsent(sid,k->new HashSet<>()).add(root(company,i.getSourceItemId()));
         }
         BigDecimal discount=MeasurementVersionAmountCalculator.calculate(current,discounts.findByMeasurementVersionIdAndCompanyId(version.getId(),company).orElse(null)).discountAmount();
-        Map<UUID,BigDecimal> shares=com.renovar.canteiro.io.shared.domain.ProportionalMoneyAllocation.allocate(discount,weights);
+        Map<UUID,BigDecimal> shares=com.renovar.canteiro.io.shared.domain.ProportionalMoneyAllocation.allocateNearest(discount,weights);
         List<MeasurementItemRecognition> effective=continuity.effectiveRecognitions(company,version.getMeasurementId());
         for(var entry:roots.entrySet()) {
             BigDecimal prior=effective.stream().filter(r->r.active()&&entry.getValue().contains(r.rootItemId()))
@@ -88,13 +88,13 @@ public class MeasurementOriginRecognitionService {
         Map<UUID,BigDecimal> groupWeights=new LinkedHashMap<>();
         for(UUID sid:serviceIds) groupWeights.put(sid,byService.get(sid).stream().filter(MeasurementItem::isActive)
             .map(MeasurementItem::getTotalAmount).reduce(BigDecimal.ZERO,BigDecimal::add).setScale(2));
-        Map<UUID,BigDecimal> groupDiscounts=com.renovar.canteiro.io.shared.domain.ProportionalMoneyAllocation.allocate(totalDiscount,groupWeights);
+        Map<UUID,BigDecimal> groupDiscounts=com.renovar.canteiro.io.shared.domain.ProportionalMoneyAllocation.allocateNearest(totalDiscount,groupWeights);
         Set<UUID> uniqueRoots=new HashSet<>();
         for(UUID sid:serviceIds){
             List<MeasurementItem> serviceItems=byService.get(sid);
             Map<UUID,BigDecimal> itemWeights=new LinkedHashMap<>();
             for(MeasurementItem i:serviceItems) if(i.isActive()) itemWeights.put(i.getId(),i.getTotalAmount());
-            Map<UUID,BigDecimal> shares=com.renovar.canteiro.io.shared.domain.ProportionalMoneyAllocation.allocate(groupDiscounts.get(sid),itemWeights);
+            Map<UUID,BigDecimal> shares=com.renovar.canteiro.io.shared.domain.ProportionalMoneyAllocation.allocateNearest(groupDiscounts.get(sid),itemWeights);
             for(MeasurementItem item:serviceItems) {
                 BigDecimal share=shares.getOrDefault(item.getId(),zero());
                 UUID root=root(company,item.getId());

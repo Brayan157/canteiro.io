@@ -26,7 +26,7 @@ public class JdbcContractBillingReportRepository implements ContractBillingRepor
         """;
     private Map<String,Object> params(UUID company, UUID contract) { return new HashMap<>(Map.of("company",company,"contract",contract)); }
     @Override public BigDecimal serviceSubtotal(UUID company, UUID contract) {
-        return jdbc.queryForObject("select coalesce(sum(net_amount+measurement_composition_amount),0) from contract_service where company_id=:company and contract_id=:contract and status<>'CANCELLED'",params(company,contract),BigDecimal.class);
+        return jdbc.queryForObject("select coalesce(sum(net_amount+measurement_composition_amount),0) from contract_service where company_id=:company and contract_id=:contract and status in ('ACTIVE','COMPLETED')",params(company,contract),BigDecimal.class);
     }
     @Override public BigDecimal invoicedAmount(UUID company, UUID contract) {
         return jdbc.queryForObject("select coalesce(sum(total_amount),0) from invoice where company_id=:company and contract_id=:contract and status='REGISTERED'",params(company,contract),BigDecimal.class);

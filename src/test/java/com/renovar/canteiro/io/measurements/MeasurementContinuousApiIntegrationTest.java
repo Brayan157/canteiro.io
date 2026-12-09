@@ -181,14 +181,19 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
         item(f,mid,vid,sid,1,"Execução","1.0000","1.00");accept(f,mid,vid);
         var c=compositions.findByMeasurementIdAndCompanyId(mid,f.company.getId()).getFirst();
         var bill=call(f,post("/api/v1/company/billing-installments"),Map.of("contractId",f.contract.getId(),"dueOn","2026-11-01","allocations",List.of(
-            Map.of("contractServiceId",c.getContractServiceId(),"measurementContractCompositionId",c.getId(),"type","SERVICE","allocatedAmount","0.50"),
-            Map.of("contractServiceId",c.getContractServiceId(),"measurementContractCompositionId",c.getId(),"type","SERVICE","allocatedAmount","0.50"))),201);
+            Map.of("contractServiceId",c.getContractServiceId(),"measurementContractCompositionId",c.getId(),"type","SERVICE","allocatedAmount","1.00"))),201);
         UUID rid=UUID.fromString(bill.at("/receivable/id").asText()),settlement=UUID.randomUUID();
+        // A API não aceita mais a mesma origem duas vezes na cobrança; o legado é reproduzido direto no banco.
+        UUID firstAllocation=UUID.fromString(bill.at("/billingInstallment/allocations/0/id").asText()),secondAllocation=UUID.randomUUID();
+        jdbc.update("insert into billing_allocation select (jsonb_populate_record(null::billing_allocation,to_jsonb(a)||jsonb_build_object('id',?::text,'allocated_amount',0.50))).* from billing_allocation a where a.id=?",
+            secondAllocation.toString(),firstAllocation);
+        jdbc.update("update billing_allocation set allocated_amount=0.50 where id=?",firstAllocation);
+        List<UUID> splitAllocations=List.of(firstAllocation,secondAllocation);
         jdbc.update("insert into receivable_settlement(id,company_id,receivable_id,contract_id,received_on,amount,payment_method,status,entry_type) values (?,?,?,?,?,?,'PIX','CONFIRMED','SETTLEMENT')",
             settlement,f.company.getId(),rid,f.contract.getId(),LocalDate.of(2026,10,13),new BigDecimal("0.99"));
         // Reproduces a historical immutable rounding residual concentrated in one origin.
         for(int index=0;index<2;index++) jdbc.update("insert into receivable_settlement_allocation(company_id,settlement_id,billing_allocation_id,amount) values (?,?,?,?)",
-            f.company.getId(),settlement,UUID.fromString(bill.at("/billingInstallment/allocations/"+index+"/id").asText()),new BigDecimal(index==0?"0.00":"0.99"));
+            f.company.getId(),settlement,splitAllocations.get(index),new BigDecimal(index==0?"0.00":"0.99"));
         var financial=accumulated(f,mid).path("financialSummary");
         assertEquals("1.00",financial.path("acceptedAmount").asText());assertTrue(financial.path("receivedAmount").isNull());
         assertEquals("LEGACY_ORIGIN_REQUIRES_RECONCILIATION",financial.path("financialAvailability").asText());
@@ -357,7 +362,7 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
             "installments",List.of(Map.of("dueOn","2027-01-01","amount","100.00"),Map.of("dueOn","2027-02-01","amount","150.00"))),200);
         assertEquals("700.00",accumulated(f,mid).at("/financialSummary/billedAmount").asText());
         String child=reneg.at("/titles/0/id").asText();
-        var partial=call(f,post("/api/v1/company/receivables/"+child+"/settlements"),Map.of("receivedOn",LocalDate.now(clock).toString(),"amount","40.00","paymentMethod","PIX"),201);
+        var partial=call(f,post("/api/v1/company/receivables/"+child+"/settlements"),Map.of("receivedOn",LocalDate.now(clock.withZone(com.renovar.canteiro.io.shared.domain.BusinessCalendar.DEFAULT_ZONE)).toString(),"amount","40.00","paymentMethod","PIX"),201);
         assertEquals("440.00",accumulated(f,mid).at("/financialSummary/receivedAmount").asText());
         assertEquals("510.00",accumulated(f,mid).at("/financialSummary/remainingToReceive").asText());
         call(f,post("/api/v1/company/receivables/"+rid+"/renegotiations/reversal"),Map.of("reason","Reabrir título"),409);
