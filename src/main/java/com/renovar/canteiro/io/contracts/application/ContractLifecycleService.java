@@ -77,6 +77,6 @@ public class ContractLifecycleService {
     }
     public static void reject(String reason) {
         throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                "The requested change is not currently eligible.", List.of(), reason);
+                "A alteração solicitada não pode ser feita no momento.", List.of(), reason);
     }
 }

@@ -135,7 +135,7 @@ public class ChangeRequestDecisionService {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "A reason is required when rejecting a change request"
+                    "Informe o motivo para rejeitar a solicitação"
             );
         }
     }

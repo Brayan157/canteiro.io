@@ -22,8 +22,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InitialCompanyOwnerAccessProvisioner {
 
-    public static final String ROLE_NAME = "Company Administrator";
-    private static final String ROLE_DESCRIPTION = "Initial company owner with all currently active permissions";
+    public static final String ROLE_NAME = "Administrador da empresa";
+    private static final String ROLE_DESCRIPTION = "Responsável inicial da empresa, com todas as permissões ativas";
 
     private final PermissionRepository permissionRepository;
     private final RoleRepository roleRepository;

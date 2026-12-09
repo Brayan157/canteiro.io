@@ -63,7 +63,7 @@ public class CompanyOnboardingService {
         String document = command.document().trim();
         String companyEmail = command.email().trim();
         if (userRepository.findByEmail(ownerEmail).isPresent()) {
-            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Email is already in use");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Este e-mail já está em uso");
         }
         if (companyRepository.findByDocument(document).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Company document is already in use");

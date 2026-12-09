@@ -14,7 +14,7 @@ public record WorkDay(LocalDate date, ZoneId zone, Instant startsAt, Instant end
         Objects.requireNonNull(date);
         Objects.requireNonNull(zone);
         if (!Objects.requireNonNull(startsAt).isBefore(Objects.requireNonNull(endsAt))) {
-            throw new IllegalArgumentException("The local work date must have a nonempty time window");
+            throw new IllegalArgumentException("A data de trabalho precisa ter um período de tempo válido");
         }
     }
 
@@ -29,7 +29,7 @@ public record WorkDay(LocalDate date, ZoneId zone, Instant startsAt, Instant end
 
     public WorkMinutes duration(int minutes) {
         if (minutes <= 0 || minutes > capacityMinutes()) {
-            throw new IllegalArgumentException("Reported minutes must be positive and fit the work date");
+            throw new IllegalArgumentException("Os minutos informados devem ser positivos e caber na data de trabalho");
         }
         return new WorkMinutes(minutes, null, null);
     }
@@ -39,11 +39,11 @@ public record WorkDay(LocalDate date, ZoneId zone, Instant startsAt, Instant end
         Instant endInstant = checkedInstant(end);
         if (startInstant.isBefore(startsAt) || endInstant.isAfter(endsAt)
                 || !startInstant.isBefore(endInstant) || endInstant.isAfter(now)) {
-            throw new IllegalArgumentException("Reported interval must be elapsed, positive, and within the work date");
+            throw new IllegalArgumentException("O intervalo informado deve já ter terminado, ter duração positiva e estar dentro da data de trabalho");
         }
         Duration elapsed = Duration.between(startInstant, endInstant);
         if (elapsed.toSecondsPart() != 0) {
-            throw new IllegalArgumentException("Elapsed time must be a whole number of minutes");
+            throw new IllegalArgumentException("O tempo informado deve ser um número inteiro de minutos");
         }
         return new WorkMinutes(Math.toIntExact(elapsed.toMinutes()),
                 startInstant, endInstant);
@@ -51,11 +51,11 @@ public record WorkDay(LocalDate date, ZoneId zone, Instant startsAt, Instant end
 
     public Instant observedStart(OffsetDateTime start, Instant now) {
         if (start == null) {
-            throw new IllegalArgumentException("An observation start is required");
+            throw new IllegalArgumentException("Informe o início da observação");
         }
         Instant instant = checkedInstant(start);
         if (instant.isBefore(startsAt) || !instant.isBefore(endsAt) || instant.isAfter(now)) {
-            throw new IllegalArgumentException("Observation start must be elapsed and within the work date");
+            throw new IllegalArgumentException("O início da observação deve já ter ocorrido e estar dentro da data de trabalho");
         }
         return instant;
     }
@@ -63,7 +63,7 @@ public record WorkDay(LocalDate date, ZoneId zone, Instant startsAt, Instant end
     private Instant checkedInstant(OffsetDateTime dateTime) {
         if (!dateTime.equals(dateTime.truncatedTo(ChronoUnit.MINUTES))
                 || !zone.getRules().isValidOffset(dateTime.toLocalDateTime(), dateTime.getOffset())) {
-            throw new IllegalArgumentException("Reported time must have minute precision and a valid work zone offset");
+            throw new IllegalArgumentException("O horário informado deve ter precisão de minutos e fuso horário válido da obra");
         }
         return dateTime.toInstant();
     }
@@ -72,7 +72,7 @@ public record WorkDay(LocalDate date, ZoneId zone, Instant startsAt, Instant end
         public WorkMinutes {
             if (minutes <= 0 || (startsAt == null) != (endsAt == null)
                     || startsAt != null && !Duration.between(startsAt, endsAt).equals(Duration.ofMinutes(minutes))) {
-                throw new IllegalArgumentException("Invalid minutes or interval");
+                throw new IllegalArgumentException("Minutos ou intervalo inválidos");
             }
         }
 

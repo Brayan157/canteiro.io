@@ -13,6 +13,7 @@ import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import com.renovar.canteiro.io.shared.domain.CurrencyCode;
 import org.springframework.stereotype.Component;
 
 import java.awt.Color;
@@ -21,7 +22,10 @@ import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.List;
 import java.util.Objects;
 
@@ -39,9 +43,12 @@ public class PdfBoxCashFlowPdfGenerator implements CashFlowPdfGenerator {
     private static final PDFont REGULAR = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
     private static final PDFont BOLD = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+    /** Report currency for the document being written; each report has a single official currency. */
+    private static final ThreadLocal<CurrencyCode> CURRENCY = new ThreadLocal<>();
 
     @Override
     public void write(Data data, OutputStream output) throws IOException {
+        CURRENCY.set(data.currency());
         try (var pdf = new PDDocument(IOUtils.createTempFileOnlyStreamCache())) {
             boolean hasComparison = data.comparison() != null;
             try (var page = newPage(pdf)) {
@@ -59,6 +66,8 @@ public class PdfBoxCashFlowPdfGenerator implements CashFlowPdfGenerator {
                 }
             }
             pdf.save(output);
+        } finally {
+            CURRENCY.remove();
         }
     }
 
@@ -182,7 +191,7 @@ public class PdfBoxCashFlowPdfGenerator implements CashFlowPdfGenerator {
         tableValue(page, 250, y, amount(value.current().amount()), 100);
         tableValue(page, 355, y, amount(value.previous().amount()), 100);
         tableValue(page, 460, y, amount(value.differenceAmount()), 100);
-        tableValue(page, 545, y, value.percentageChange() == null ? "Indisponível" : amount(value.percentageChange()) + "%", 80);
+        tableValue(page, 545, y, value.percentageChange() == null ? "Indisponível" : number(value.percentageChange(), 2) + "%", 80);
         right(page, 250, y - 14, 8, REGULAR, MUTED, value.current().entryCount() + " movimentos");
         right(page, 355, y - 14, 8, REGULAR, MUTED, value.previous().entryCount() + " movimentos");
         String reason = switch (value.status()) {
@@ -261,7 +270,7 @@ public class PdfBoxCashFlowPdfGenerator implements CashFlowPdfGenerator {
         fill(page, 212, y - 2, 9, 9, color);
         text(page, 229, y, 9, REGULAR, INK, title);
         right(page, 450, y, 10, BOLD, INK, amount(value));
-        String percent = value.movePointRight(2).divide(total, 1, RoundingMode.HALF_UP).toPlainString() + "%";
+        String percent = number(value.movePointRight(2).divide(total, 1, RoundingMode.HALF_UP), 1) + "%";
         right(page, RIGHT, y, 10, BOLD, INK, percent);
     }
 
@@ -288,7 +297,20 @@ public class PdfBoxCashFlowPdfGenerator implements CashFlowPdfGenerator {
     }
 
     private String amount(BigDecimal value) {
-        return value == null ? "Indisponível" : value.setScale(2).toPlainString();
+        return formatAmount(value, CURRENCY.get());
+    }
+
+    static String formatAmount(BigDecimal value, CurrencyCode currency) {
+        if (value == null) return "Indisponível";
+        String formatted = number(value.abs(), 2);
+        return (value.signum() < 0 ? "-" : "") + (currency == null ? "" : currency.getSymbol() + " ") + formatted;
+    }
+
+    private static String number(BigDecimal value, int scale) {
+        var symbols = DecimalFormatSymbols.getInstance(Locale.forLanguageTag("pt-BR"));
+        var format = new DecimalFormat(scale == 1 ? "#,##0.0" : "#,##0.00", symbols);
+        format.setRoundingMode(RoundingMode.HALF_UP);
+        return format.format(value.setScale(scale, RoundingMode.HALF_UP));
     }
 
     private float fontSize(PDFont font, float nominal, String value, float available) throws IOException {

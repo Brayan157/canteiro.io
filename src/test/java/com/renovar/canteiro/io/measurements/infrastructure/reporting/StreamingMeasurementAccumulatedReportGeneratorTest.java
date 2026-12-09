@@ -32,6 +32,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StreamingMeasurementAccumulatedReportGeneratorTest {
+    @Test void keepsDashesEncodableInsteadOfPrintingQuestionMarks() {
+        org.junit.jupiter.api.Assertions.assertEquals("Medição 01 – Dezembro", StreamingMeasurementAccumulatedReportGenerator.pdfSafe("Medição 01 – Dezembro"));
+        org.junit.jupiter.api.Assertions.assertEquals("A — B “c”", StreamingMeasurementAccumulatedReportGenerator.pdfSafe("A — B “c”"));
+        org.junit.jupiter.api.Assertions.assertEquals("x?", StreamingMeasurementAccumulatedReportGenerator.pdfSafe("x中"));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA)
+                .encode(StreamingMeasurementAccumulatedReportGenerator.pdfSafe("– — ‘ ’ “ ” • … −")));
+    }
+
     @Test void rendersMixedTypesWithOperationalUnitsAndOfficialSeparatedTotalsInBrlUsdEur()throws Exception {
         for(var currency:com.renovar.canteiro.io.shared.domain.CurrencyCode.values()) {
             UUID company=UUID.randomUUID(),mid=UUID.randomUUID(),vid=UUID.randomUUID(),a=UUID.randomUUID(),b=UUID.randomUUID();

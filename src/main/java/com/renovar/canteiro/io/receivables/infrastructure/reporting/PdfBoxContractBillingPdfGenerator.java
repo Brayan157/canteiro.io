@@ -27,6 +27,8 @@ import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.ArrayList;
@@ -78,7 +80,7 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
                             boolean registered=invoice.status().equals("REGISTERED");
                             if(registered){running=running.add(invoice.amount());sequence++;}
                             layout.drawRow(List.of((registered?sequence+"ª parcela":"Cancelada")+"\n"+optional(note.installmentReference()),invoice.number()+
-                                (invoice.series()==null?"":" / "+invoice.series())+(registered?"":" (Cancelada)"),invoice.issuedOn().toString(),layout.money(invoice.amount()),
+                                (invoice.series()==null?"":" / "+invoice.series())+(registered?"":" (Cancelada)"),date(invoice.issuedOn()),layout.money(invoice.amount()),
                                 registered?layout.money(data.commercial().netAmount().subtract(running)):"Não aplicável"),false);
                             invoices++;previousInvoice=invoice.id();
                         } else layout.drawRow(List.of("Referência adicional: "+optional(note.installmentReference()),invoice.number(),"","",""),false);
@@ -144,6 +146,13 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
     }
 
     private static String optional(String text){return text==null||text.isBlank()?"Não informado":text;}
+    private static String cnpj(String document){
+        String cnpj=document!=null?document.replaceAll("[^0-9A-Za-z]",""):"";
+        return cnpj.matches("[0-9A-Za-z]{12}[0-9]{2}")?cnpj.substring(0,2)+"."+cnpj.substring(2,5)+"."+cnpj.substring(5,8)+"/"+cnpj.substring(8,12)+"-"+cnpj.substring(12):"Não informado";
+    }
+    private static final DateTimeFormatter BRAZILIAN_DATE=DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter GENERATED_AT=DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneOffset.UTC);
+    private static String date(java.time.LocalDate value){return value==null?"Não informado":BRAZILIAN_DATE.format(value);}
     private static final class Layout implements AutoCloseable {
         private static final PDFont REGULAR=new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         private static final PDFont BOLD=new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
@@ -186,6 +195,15 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
             stream=new PDPageContentStream(pdf,page);y=page.getMediaBox().getHeight()-28;
             text("Página "+pdf.getNumberOfPages(),page.getMediaBox().getWidth()-90,18,8,false);
             if (workHeader != null) {
+                for (String line : wrap(optional(workHeader.issuer()), 680, 10, true)) {
+                    text(line, 28, y, 10, true);
+                    y -= 12;
+                }
+                text("CNPJ: " + cnpj(workHeader.issuerDocument()), 28, y, 9, false);
+                y -= 22;
+                String workTitle = "CONTROLE DE FATURAMENTO DA OBRA";
+                text(workTitle, (page.getMediaBox().getWidth() - width(workTitle, 14, true)) / 2, y, 14, true);
+                y -= 22;
                 for (String line : wrap(workHeader.workName(), 780, 14, true)) {
                     text(line, 28, y, 14, true);
                     y -= 17;
@@ -203,17 +221,13 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
             }
             float nameX=logo==null?28:116;
             var issuer=wrap(data.issuer(),680,10,true);for(String line:issuer){text(line,nameX,y,10,true);y-=12;}
-            String document=data.issuerDocument();
-            String cnpj=document!=null?document.replaceAll("[^0-9A-Za-z]",""):"";
-            if(cnpj.matches("[0-9A-Za-z]{12}[0-9]{2}")) cnpj=cnpj.substring(0,2)+"."+cnpj.substring(2,5)+"."+cnpj.substring(5,8)+"/"+cnpj.substring(8,12)+"-"+cnpj.substring(12);
-            else cnpj="Não informado";
-            text("CNPJ: "+cnpj,nameX,y,9,false);y-=22;
+            text("CNPJ: "+cnpj(data.issuerDocument()),nameX,y,9,false);y-=22;
             y=Math.min(y,page.getMediaBox().getHeight()-88);
             String title="CONTROLE DE FATURAMENTO";
             text(title,(page.getMediaBox().getWidth()-width(title,14,true))/2,y,14,true);y-=20;
             header("Cliente: "+optional(data.customer()));header("Obra / unidade: "+optional(data.work()));
             header("Contrato: "+optional(data.contract())+" | Situação: "+contractStatus(data.contractStatus()));
-            header("Moeda: "+data.currency()+" | Gerado em UTC: "+data.generatedAt());
+            header("Moeda: "+data.currency()+" | Gerado em: "+GENERATED_AT.format(data.generatedAt())+" (UTC)");
             y-=5;text(section,28,y,10,true);y-=20;
             if(matrixColumns!=null) headings();else if(tableHeadings!=null) drawRow(tableHeadings,true);
         }
@@ -281,7 +295,7 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
         }
         void charge(ContractBillingReportRepository.OpenCharge charge)throws IOException {
             String state=switch(charge.status()) {case "PARTIALLY_RECEIVED"->"Parcialmente recebida";case "OPEN"->"Em aberto";default->charge.status();};
-            paragraph("Cobrança "+optional(charge.reference())+" | Vencimento: "+charge.dueOn()+" | "+state,true);
+            paragraph("Cobrança "+optional(charge.reference())+" | Vencimento: "+date(charge.dueOn())+" | "+state,true);
             paragraph("Cobrado: "+money(charge.charged())+" | Recebido em dinheiro: "+money(charge.received())+" | Saldo pendente: "+money(charge.outstanding())+
                 " | "+(charge.invoiceCount()==null?"Vínculo de NF não atribuível ao título renegociado":charge.invoiceCount()==0?"Sem NF":charge.invoiceCount()+" NF(s) registrada(s) vinculada(s)"),false);
         }

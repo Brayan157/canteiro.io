@@ -12,22 +12,22 @@ public final class PasswordPolicy {
 
     public static void validate(String rawPassword) {
         if (rawPassword == null || rawPassword.length() < MINIMUM_LENGTH) {
-            throw new PasswordPolicyViolationException("Password must contain at least 12 characters");
+            throw new PasswordPolicyViolationException("A senha deve ter pelo menos 12 caracteres");
         }
         if (rawPassword.getBytes(StandardCharsets.UTF_8).length > MAXIMUM_BCRYPT_BYTES) {
-            throw new PasswordPolicyViolationException("Password must contain at most 72 UTF-8 bytes");
+            throw new PasswordPolicyViolationException("A senha deve ter no máximo 72 bytes em UTF-8");
         }
         if (rawPassword.chars().noneMatch(Character::isUpperCase)) {
-            throw new PasswordPolicyViolationException("Password must contain an uppercase letter");
+            throw new PasswordPolicyViolationException("A senha deve conter uma letra maiúscula");
         }
         if (rawPassword.chars().noneMatch(Character::isLowerCase)) {
-            throw new PasswordPolicyViolationException("Password must contain a lowercase letter");
+            throw new PasswordPolicyViolationException("A senha deve conter uma letra minúscula");
         }
         if (rawPassword.chars().noneMatch(Character::isDigit)) {
-            throw new PasswordPolicyViolationException("Password must contain a digit");
+            throw new PasswordPolicyViolationException("A senha deve conter um número");
         }
         if (rawPassword.chars().allMatch(character -> Character.isLetterOrDigit(character))) {
-            throw new PasswordPolicyViolationException("Password must contain a symbol");
+            throw new PasswordPolicyViolationException("A senha deve conter um símbolo");
         }
     }
 }

@@ -76,14 +76,14 @@ public class WorkDiaryService {
         var tenant = tenantContext.requireCurrentTenant();
         lockWork(tenant.companyId(), workId);
         if (!ZoneId.getAvailableZoneIds().contains(zoneId)) {
-            throw invalid("A valid IANA time zone is required");
+            throw invalid("Informe um fuso horário válido");
         }
         var before = diaries.findZone(tenant.companyId(), workId).map(ZoneId::getId);
         if (before.filter(zoneId::equals).isPresent()) {
             return zoneId;
         }
         if (!diaries.setZoneBeforeFirstDiary(tenant.companyId(), workId, ZoneId.of(zoneId))) {
-            throw conflict("Time zone is fixed after the first diary");
+            throw conflict("O fuso horário não pode ser alterado depois do primeiro diário");
         }
         audit.recordDirectAction(AuditModule.WORKS, AuditAction.UPDATE, "WorkDiaryZone", workId,
                 before.map(value -> Map.<String, Object>of("zoneId", value)).orElse(null),
@@ -116,7 +116,7 @@ public class WorkDiaryService {
     public List<WorkDiaryRepository.TimeSummary> summary(UUID workId, LocalDate from, LocalDate through, int offset, int limit) {
         TenantContext tenant = requireRead(workId);
         if (through.isBefore(from)) {
-            throw invalid("End date must not precede the start date");
+            throw invalid("A data final não pode ser anterior à data inicial");
         }
         return diaries.summarize(tenant.companyId(), workId, from, through, offset, limit);
     }
@@ -160,7 +160,7 @@ public class WorkDiaryService {
         if (previous.isPresent()) {
             var receipt = previous.orElseThrow();
             if (!receipt.actorId().equals(tenant.userId()) || !receipt.payloadHash().equals(hash)) {
-                throw conflict("Operation ID already used");
+                throw conflict("Esta operação já foi enviada");
             }
             ChangeRequestStatus status = receipt.changeRequestId() == null ? null
                     : changeRequestRepository.findByIdAndCompanyId(receipt.changeRequestId(), companyId)
@@ -203,14 +203,14 @@ public class WorkDiaryService {
         }
         var receipt = diaries.findOperation(companyId, command.workId(), command.change().operationId())
                 .filter(value -> request.getId().equals(value.changeRequestId()) && fingerprint(command).equals(value.payloadHash()))
-                .orElseThrow(() -> conflict("Diary proposal no longer matches its operation"));
+                .orElseThrow(() -> conflict("A proposta do diário não corresponde mais à operação"));
         var before = diaries.findCurrent(companyId, command.workId(), command.date()).orElse(null);
         if (before != null && !before.id().equals(receipt.diaryId())) {
-            throw conflict("The current diary differs from the proposal");
+            throw conflict("O diário atual é diferente da proposta");
         }
         var proposed = prepare(command, requester, approver.userId(), receipt.diaryId(), before);
         if (!proposed.day().zone().getId().equals(data.get("zoneId"))) {
-            throw conflict("The work time zone changed after submission");
+            throw conflict("O fuso horário da obra mudou depois do envio");
         }
         apply(companyId, proposed, before);
         diaries.markApplied(companyId, command.workId(), receipt.operationId(), proposed.revision());
@@ -221,32 +221,32 @@ public class WorkDiaryService {
         DiaryChange change = command.change();
         boolean create = command.operation() == WorkOperation.CREATE;
         if (create && (before != null || change.expectedRevision() != null)) {
-            throw conflict("A diary already exists or an unexpected revision was supplied");
+            throw conflict("Já existe um diário para esta data ou a revisão informada não é a esperada");
         }
         if (!create && (before == null || !Objects.equals(change.expectedRevision(), before.revision()))) {
-            throw conflict("Current diary revision is required");
+            throw conflict("Informe a revisão atual do diário");
         }
         WorkDay day = before == null ? newDay(requester.companyId(), command) : before.day();
         long revision = before == null ? 0 : before.revision() + 1;
         String reason = present(change.reason());
         if (!create && reason == null) {
-            throw invalid("A reason is required");
+            throw invalid("Informe o motivo");
         }
         return switch (command.operation()) {
             case CREATE, UPDATE -> content(command, requester, actorId, diaryId, before, day, revision, reason);
             case CLOSE, REOPEN -> transition(command, requester, actorId, Objects.requireNonNull(before), revision, reason);
-            default -> throw invalid("Invalid diary operation");
+            default -> throw invalid("Operação de diário inválida");
         };
     }
 
     private WorkDiary content(DiaryChange.Command command, TenantContext requester, UUID actorId, UUID diaryId,
                               WorkDiary before, WorkDay day, long revision, String reason) {
         if (before != null && before.closed()) {
-            throw conflict("Reopen the diary before editing its content");
+            throw conflict("Reabra o diário antes de editar o conteúdo");
         }
         var change = command.change();
         if (change.activities() == null || change.occurrences() == null || present(change.noExecutionReason()) != null) {
-            throw invalid("Activities and occurrences are required for content changes");
+            throw invalid("Informe atividades e ocorrências para alterar o conteúdo");
         }
         var priorEntries = before == null ? Map.<UUID, WorkDiary.Entry>of() : before.activities().stream()
                 .flatMap(activity -> activity.entries().stream()).collect(Collectors.toMap(WorkDiary.Entry::id, entry -> entry));
@@ -268,14 +268,14 @@ public class WorkDiaryService {
         var activities = new ArrayList<WorkDiary.Activity>();
         for (var activity : change.activities()) {
             if (!activityIds.add(activity.id())) {
-                throw invalid("Activity IDs must be unique");
+                throw invalid("As atividades não podem se repetir");
             }
             UUID contractId = activity.serviceId() == null ? null : diaries.findContractOfService(
-                    requester.companyId(), command.workId(), activity.serviceId()).orElseThrow(WorkDiaryService::notFound);
+                    requester.companyId(), command.workId(), activity.serviceId()).orElseThrow(WorkDiaryService::serviceNotInWork);
             var entries = new ArrayList<WorkDiary.Entry>();
             for (var entry : activity.entries()) {
                 if (!entryIds.add(entry.id())) {
-                    throw invalid("Time entry IDs must be unique");
+                    throw invalid("Os apontamentos de horas não podem se repetir");
                 }
                 var fact = resolveEntry(command, requester, day, entry, priorEntries.get(entry.id()));
                 var intervals = byEmployee.computeIfAbsent(entry.employeeId(), ignored -> new ArrayList<>());
@@ -297,7 +297,7 @@ public class WorkDiaryService {
         var occurrences = new ArrayList<WorkDiary.Occurrence>();
         for (var occurrence : change.occurrences()) {
             if (!occurrenceIds.add(occurrence.id()) || occurrence.activityId() != null && !activityIds.contains(occurrence.activityId())) {
-                throw invalid("Occurrence IDs must be unique and belong to this diary");
+                throw invalid("As ocorrências não podem se repetir e devem pertencer a este diário");
             }
             var prior = priorOccurrences.get(occurrence.id());
             var stoppage = occurrenceStoppage(day, occurrence, prior);
@@ -310,7 +310,7 @@ public class WorkDiaryService {
         var weather = change.weatherConditions() == null ? before == null ? List.<WorkDiary.WeatherCondition>of()
                 : before.weatherConditions() : change.weatherConditions();
         if (new HashSet<>(weather).size() != weather.size()) {
-            throw invalid("Weather conditions must be unique");
+            throw invalid("As condições do tempo não podem se repetir");
         }
         return new WorkDiary(diaryId, command.workId(), day, revision, false, null, reason,
                 actorId, clock.instant(), activities, occurrences, weather);
@@ -319,7 +319,7 @@ public class WorkDiaryService {
     private WorkDiary.Stoppage occurrenceStoppage(WorkDay day, DiaryChange.Occurrence requested, WorkDiary.Occurrence prior) {
         if (Boolean.TRUE.equals(requested.clearStoppage())) {
             if (requested.stoppage() != null) {
-                throw invalid("Cannot clear and replace a stoppage together");
+                throw invalid("Não é possível remover e substituir uma paralisação ao mesmo tempo");
             }
             return null;
         }
@@ -338,7 +338,7 @@ public class WorkDiaryService {
         for (var participant : requested) {
             UUID employeeId = participant.employeeId();
             if (!employees.add(employeeId)) {
-                throw invalid("Activity participants must be unique");
+                throw invalid("Os participantes da atividade não podem se repetir");
             }
             String reason = present(participant.occasionalReason());
             var entry = entries.stream().filter(value -> value.position().employeeId().equals(employeeId)).findFirst();
@@ -355,7 +355,7 @@ public class WorkDiaryService {
 
     private WorkDiary.Stoppage resolveStoppage(WorkDay day, DiaryChange.Stoppage stoppage) {
         if (stoppage.resumedAt() != null && stoppage.crewDepartedAt() != null) {
-            throw invalid("Use either a resumption or a departure without resumption");
+            throw invalid("Informe a retomada ou a saída sem retomada, não as duas");
         }
         return new WorkDiary.Stoppage(observedStart(day, stoppage.start()),
                 observedEnd(day, stoppage.start(), stoppage.resumedAt()),
@@ -383,7 +383,7 @@ public class WorkDiaryService {
         var time = resolveTime(day, entry);
         String reason = present(entry.occasionalReason());
         if (prior != null && !entry.employeeId().equals(prior.position().employeeId())) {
-            throw conflict("The employee of a recorded entry cannot be replaced under the same ID");
+            throw conflict("O funcionário de um apontamento já registrado não pode ser trocado");
         }
         if (prior != null && time.equals(prior.time()) && Objects.equals(reason, prior.occasionalReason())) {
             return prior;
@@ -398,10 +398,10 @@ public class WorkDiaryService {
         if (position.isOccasional()) {
             requireScope(requester, command.workId(), WorkOperation.REGISTER_OCCASIONAL);
             if (reason == null) {
-                throw invalid("Occasional participation requires a reason");
+                throw invalid("Informe o motivo da participação eventual");
             }
         } else if (reason != null) {
-            throw invalid("An assigned employee does not need an occasional participation reason");
+            throw invalid("Funcionário lotado na obra não precisa de motivo de participação eventual");
         }
         return position;
     }
@@ -417,16 +417,16 @@ public class WorkDiaryService {
         } catch (IllegalArgumentException exception) {
             throw invalid(exception.getMessage());
         }
-        throw invalid("Use either minutes or both interval endpoints");
+        throw invalid("Informe os minutos ou o início e o fim do intervalo");
     }
 
     private void validateTime(UUID companyId, UUID diaryId, UUID employeeId, WorkDay day,
                               WorkDay.WorkMinutes next, List<WorkDay.WorkMinutes> previous) {
         if (previous.stream().mapToLong(WorkDay.WorkMinutes::minutes).sum() + next.minutes() > day.capacityMinutes()) {
-            throw conflict("Reported minutes exceed the work day");
+            throw conflict("Os minutos informados ultrapassam o dia de trabalho");
         }
         if (previous.stream().anyMatch(next::overlaps) || diaries.hasCurrentOverlap(companyId, diaryId, employeeId, next)) {
-            throw conflict("The employee already has time in the reported interval");
+            throw conflict("O funcionário já tem horas apontadas nesse intervalo");
         }
     }
 
@@ -434,19 +434,19 @@ public class WorkDiaryService {
                                  WorkDiary before, long revision, String reason) {
         boolean close = command.operation() == WorkOperation.CLOSE;
         if (before.closed() == close) {
-            throw conflict("The diary is already in that state");
+            throw conflict("O diário já está nessa situação");
         }
         String noExecution = present(command.change().noExecutionReason());
         if (command.change().activities() != null || command.change().occurrences() != null
                 || command.change().weatherConditions() != null
                 || noExecution != null && (!close || !before.activities().isEmpty())) {
-            throw invalid("Transition cannot replace diary content");
+            throw invalid("A mudança de situação não pode alterar o conteúdo do diário");
         }
         if (close && before.activities().isEmpty() && noExecution == null) {
-            throw invalid("A day without execution requires an explicit reason");
+            throw invalid("Informe o motivo do dia sem execução");
         }
         if (close && diaries.hasPendingContentChange(requester.companyId(), command.workId(), before.id())) {
-            throw conflict("The diary has pending content changes");
+            throw conflict("O diário tem alterações de conteúdo pendentes");
         }
         return new WorkDiary(before.id(), before.workId(), before.day(), revision, close, noExecution, reason,
                 actorId, clock.instant(), before.activities(), before.occurrences(), before.weatherConditions());
@@ -455,7 +455,7 @@ public class WorkDiaryService {
     private void apply(UUID companyId, WorkDiary proposed, WorkDiary before) {
         boolean saved = before == null ? diaries.create(companyId, proposed) : diaries.append(companyId, proposed, before.revision());
         if (!saved) {
-            throw conflict("The diary changed concurrently");
+            throw conflict("O diário foi alterado por outra pessoa. Atualize e tente novamente");
         }
         audit.recordDirectAction(AuditModule.WORK_DIARY, before == null ? AuditAction.CREATE : AuditAction.UPDATE,
                 ENTITY_TYPE, proposed.id(), before == null ? null : auditData(before), auditData(proposed),
@@ -468,14 +468,14 @@ public class WorkDiaryService {
     }
 
     private WorkDay newDay(UUID companyId, DiaryChange.Command command) {
-        ZoneId zone = diaries.findZone(companyId, command.workId()).orElseThrow(() -> conflict("Configure the work time zone first"));
+        ZoneId zone = diaries.findZone(companyId, command.workId()).orElseThrow(() -> conflict("Configure primeiro o fuso horário da obra"));
         if (command.date().isAfter(LocalDate.now(clock.withZone(zone)))) {
-            throw invalid("The diary date cannot be in the future");
+            throw invalid("A data do diário não pode ser futura");
         }
         try {
             return WorkDay.of(command.date(), zone);
         } catch (DateTimeException | IllegalArgumentException exception) {
-            throw invalid("Invalid work date");
+            throw invalid("Data de trabalho inválida");
         }
     }
 
@@ -518,8 +518,13 @@ public class WorkDiaryService {
         return value == null || value.isBlank() ? null : value.strip();
     }
 
+    private static ApiException serviceNotInWork() {
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND,
+                "O serviço informado não pertence a um contrato desta obra");
+    }
+
     private static ApiException notFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Diary or work reference not found");
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Diário ou obra não encontrado");
     }
 
     private static ApiException invalid(String reason) {

@@ -268,7 +268,7 @@ class InvoiceTaxReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 assertEquals("INVOICE_CANCELLATION_HAS_ACTIVE_RECEIPTS", problem.path("reason").asText(), problem.toString());
             } else {
                 // A stale entity loaded before the lock may be rejected by Hibernate's version check first.
-                assertEquals("The contract billing balance changed concurrently. Retry the operation.", problem.path("detail").asText(), problem.toString());
+                assertEquals("O saldo de faturamento do contrato mudou durante a operação. Tente novamente.", problem.path("detail").asText(), problem.toString());
             }
         }
         assertEquals(beforeInvoice.getStatus(), invoices.findByIdAndCompanyId(f.invoiceId(), f.companyId()).orElseThrow().getStatus());

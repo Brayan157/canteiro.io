@@ -47,6 +47,20 @@ import static com.renovar.canteiro.io.measurements.infrastructure.reporting.Meas
 
 @Component
 public class StreamingMeasurementAccumulatedReportGenerator implements MeasurementAccumulatedReportGenerator {
+
+    /** Keeps text encodable by the standard Helvetica (WinAnsi) font, mapping common typographic marks instead of printing "?". */
+    static String pdfSafe(String text){
+        if(text==null)return "-";StringBuilder b=new StringBuilder();
+        text.codePoints().forEach(c->{
+            if(c=='\n'||c=='\r')b.append('\n');
+            else if(c>=32&&c<127||c>=160&&c<=255||c==0x20AC)b.append((char)c);
+            else if(c==0x2013||c==0x2014||c==0x2012||c==0x2212)b.append(c==0x2014?'\u2014':'\u2013');
+            else if(c==0x2018||c==0x2019||c==0x201C||c==0x201D||c==0x2022||c==0x2026)b.append((char)c);
+            else if(c=='\t')b.append(' ');
+            else b.append('?');
+        });
+        return b.toString();
+    }
     /** Historical export uses the same grid, with only the selected version's items and totals. */
     public com.renovar.canteiro.io.measurements.application.MeasurementExportResult writeVersionPdf(
             com.renovar.canteiro.io.measurements.application.MeasurementExportData data,
@@ -118,7 +132,7 @@ public class StreamingMeasurementAccumulatedReportGenerator implements Measureme
             String[] headers={"Item","Situação","Atividade / descrição","Data","Und","m ou m²","kg/m ou kg/m²","Peso (kg)",
                 "Preço ("+symbol+")","Valor ("+symbol+")","Serviço","Tipo","Avanço","Item ID","Serviço ID","Moeda"};
             Row header=sheet.createRow(6);for(int c=0;c<headers.length;c++){Cell cell=header.createCell(c);cell.setCellValue(headers[c]);cell.setCellStyle(title);}header.setHeightInPoints(36);
-            int[] row={7};long[] count={0};Object[] previous={null,null,null};
+            int[] row={7};long[] count={0};Object[] previous={null,null,null};java.util.Map<Integer,Integer> sequence=new java.util.HashMap<>();
             rows.consume(line->{
                 Object key=line.continuousServiceId()==null?"legacy:"+line.serviceTitle():line.continuousServiceId();
                 if(!Objects.equals(previous[0],key)) {
@@ -128,7 +142,7 @@ public class StreamingMeasurementAccumulatedReportGenerator implements Measureme
                 }
                 if(line.item()==null)return;
                 MeasurementItem i=line.item();Row r=sheet.createRow(row[0]++);
-                String[] values={line.versionNumber()+"."+i.getItemNumber(),status(line.status()),i.getActivity()+
+                String[] values={line.versionNumber()+"."+sequence.merge(line.versionNumber(),1,Integer::sum),status(line.status()),i.getActivity()+
                     (i.getDescription()==null?"":"\n"+i.getDescription()),date(i.getMeasuredOn()),quantity(i.getUnitQuantity()),measure(i),factor(i),quantity(i.getTotalWeightKg()),
                     money(i.getUnitPrice(),data.measurement().getCurrency()),money(i.isActive()?i.getTotalAmount():BigDecimal.ZERO,data.measurement().getCurrency()),
                     line.serviceTitle(),i.getChargeType().name(),Integer.toString(line.versionNumber()),i.getId()==null?"":i.getId().toString(),
@@ -200,6 +214,8 @@ public class StreamingMeasurementAccumulatedReportGenerator implements Measureme
         private final PDDocument doc;private final MeasurementAccumulatedReportData data;
         private final com.renovar.canteiro.io.measurements.application.MeasurementExportData versionData;
         private BigDecimal versionGroupGross=BigDecimal.ZERO;
+        /** Displayed item numbers are sequential per version, so cancelled or never-approved numbers leave no gaps. */
+        private final java.util.Map<Integer,Integer> itemSequence=new java.util.HashMap<>();
         private PDPageContentStream stream;private float y;private int page;private Object groupKey;private String groupTitle;private UUID groupServiceId;
         PdfTable(PDDocument doc,MeasurementAccumulatedReportData data){this(doc,data,null);}
         PdfTable(PDDocument doc,MeasurementAccumulatedReportData data,com.renovar.canteiro.io.measurements.application.MeasurementExportData versionData){this.doc=doc;this.data=data;this.versionData=versionData;}
@@ -263,7 +279,7 @@ public class StreamingMeasurementAccumulatedReportGenerator implements Measureme
             if(line.item()==null)return;
             MeasurementItem i=line.item();
             if(versionData!=null)versionGroupGross=versionGroupGross.add(i.getTotalAmount());
-            String[] values={line.versionNumber()+"."+i.getItemNumber(),status(line.status()),i.getActivity()+(i.getDescription()==null?"":"\n"+i.getDescription()),
+            String[] values={line.versionNumber()+"."+itemSequence.merge(line.versionNumber(),1,Integer::sum),status(line.status()),i.getActivity()+(i.getDescription()==null?"":"\n"+i.getDescription()),
                 date(i.getMeasuredOn()),quantity(i.getUnitQuantity()),measure(i),factor(i),quantity(i.getTotalWeightKg()),
                 money(i.getUnitPrice(),data.measurement().getCurrency()),money(i.isActive()?i.getTotalAmount():BigDecimal.ZERO,data.measurement().getCurrency())};
             List<List<String>> cells=new ArrayList<>();int max=1;
@@ -330,7 +346,7 @@ public class StreamingMeasurementAccumulatedReportGenerator implements Measureme
                 text(line,LEFT+4,y-10,8,false);y-=12;
             }y-=8;
         }
-        void closePage()throws IOException{text("Canteiro.io | Medição acumulada | Página "+page,LEFT,20,7,false);stream.close();}
+        void closePage()throws IOException{text("Canteiro.io | "+(versionData==null?"Medição acumulada":"Medição por versão")+" | Página "+page,LEFT,20,7,false);stream.close();}
         void fill(float x,float y,float w,float h,Color color)throws IOException{stream.setNonStrokingColor(color);stream.addRect(x,y,w,h);stream.fill();stream.setNonStrokingColor(Color.BLACK);}
         void text(String text,float x,float y,float size,boolean bold)throws IOException{stream.beginText();stream.setFont(bold?BOLD:NORMAL,size);stream.newLineAtOffset(x,y);stream.showText(clean(text));stream.endText();}
         List<String> wrap(String value,float max,float size)throws IOException{
@@ -351,7 +367,7 @@ public class StreamingMeasurementAccumulatedReportGenerator implements Measureme
                 }result.add(current.toString());
             }return result.isEmpty()?List.of("-"):result;
         }
-        String clean(String text){if(text==null)return "-";StringBuilder b=new StringBuilder();text.codePoints().forEach(c->{if(c=='\n'||c=='\r')b.append('\n');else if(c>=32&&c<=255||c==0x20AC)b.append((char)c);else b.append('?');});return b.toString();}
+        String clean(String text){return pdfSafe(text);}
         float totalWidth(){float result=0;for(float width:WIDTHS)result+=width;return result;}
     }
 }

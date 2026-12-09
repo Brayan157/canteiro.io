@@ -55,7 +55,7 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = problem(
                 HttpStatus.BAD_REQUEST,
                 ErrorCode.VALIDATION_FAILED,
-                "One or more fields are invalid.",
+                "Um ou mais campos são inválidos.",
                 request
         );
         problem.setProperty("violations", violations);
@@ -65,7 +65,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     ProblemDetail handleInvalidParameterType(MethodArgumentTypeMismatchException exception, HttpServletRequest request) {
         return problem(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
-                "One or more request parameters have invalid types.", request);
+                "Um ou mais parâmetros da requisição têm tipo inválido.", request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -76,7 +76,7 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = problem(
                 HttpStatus.BAD_REQUEST,
                 ErrorCode.VALIDATION_FAILED,
-                "One or more parameters are invalid.",
+                "Um ou mais parâmetros são inválidos.",
                 request
         );
         problem.setProperty("violations", violations);
@@ -85,17 +85,17 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail handleUnreadableMessage(HttpMessageNotReadableException exception, HttpServletRequest request) {
-        return problem(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "Request body is invalid.", request);
+        return problem(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "O conteúdo da requisição é inválido.", request);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     ProblemDetail handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
-        return problem(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "Access is denied.", request);
+        return problem(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "Acesso negado.", request);
     }
 
     @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
     ProblemDetail handleMissingParameter(org.springframework.web.bind.MissingServletRequestParameterException exception, HttpServletRequest request) {
-        return problem(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "A required request parameter is missing.", request);
+        return problem(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "Falta um parâmetro obrigatório na requisição.", request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -127,31 +127,31 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     ProblemDetail handleUploadLimit(org.springframework.web.multipart.MaxUploadSizeExceededException exception,HttpServletRequest request){
-        return problem(HttpStatus.valueOf(413),ErrorCode.VALIDATION_FAILED,"Upload exceeds the configured request size limit.",request);
+        return problem(HttpStatus.valueOf(413),ErrorCode.VALIDATION_FAILED,"O arquivo enviado excede o tamanho máximo permitido.",request);
     }
 
     @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
     ProblemDetail handleMissingUpload(org.springframework.web.multipart.support.MissingServletRequestPartException exception,HttpServletRequest request){
-        return problem(HttpStatus.BAD_REQUEST,ErrorCode.MALFORMED_REQUEST,"A required multipart field is missing.",request);
+        return problem(HttpStatus.BAD_REQUEST,ErrorCode.MALFORMED_REQUEST,"Falta um campo obrigatório no envio do arquivo.",request);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ProblemDetail handleOptimisticLockingFailure(OptimisticLockingFailureException exception, HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                "The contract billing balance changed concurrently. Retry the operation.", request);
+                "O saldo de faturamento do contrato mudou durante a operação. Tente novamente.", request);
     }
 
     @ExceptionHandler(PaymentGatewayWebhookAuthenticationException.class)
     ProblemDetail handleWebhookAuthentication(
             PaymentGatewayWebhookAuthenticationException exception, HttpServletRequest request
     ) {
-        return problem(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Webhook authentication failed.", request);
+        return problem(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Falha na autenticação do webhook.", request);
     }
 
     // Client mistakes raised by Spring MVC itself must not be reported (and logged) as server failures.
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
     ProblemDetail handleNoResource(org.springframework.web.servlet.resource.NoResourceFoundException exception, HttpServletRequest request) {
-        return problem(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "The requested resource does not exist.", request);
+        return problem(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "O recurso solicitado não existe.", request);
     }
 
     @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
@@ -163,19 +163,19 @@ public class GlobalExceptionHandler {
             response.allow(exception.getSupportedHttpMethods().toArray(org.springframework.http.HttpMethod[]::new));
         }
         return response.body(problem(HttpStatus.METHOD_NOT_ALLOWED, ErrorCode.MALFORMED_REQUEST,
-                "The HTTP method is not supported for this resource.", request));
+                "O método HTTP não é aceito para este recurso.", request));
     }
 
     @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
     ProblemDetail handleMediaTypeNotSupported(org.springframework.web.HttpMediaTypeNotSupportedException exception, HttpServletRequest request) {
         return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.MALFORMED_REQUEST,
-                "The request content type is not supported.", request);
+                "O tipo de conteúdo da requisição não é aceito.", request);
     }
 
     @ExceptionHandler(org.springframework.web.HttpMediaTypeNotAcceptableException.class)
     ProblemDetail handleMediaTypeNotAcceptable(org.springframework.web.HttpMediaTypeNotAcceptableException exception, HttpServletRequest request) {
         return problem(HttpStatus.NOT_ACCEPTABLE, ErrorCode.MALFORMED_REQUEST,
-                "The requested response format is not available.", request);
+                "O formato de resposta solicitado não está disponível.", request);
     }
 
     @ExceptionHandler(Exception.class)
@@ -187,7 +187,7 @@ public class GlobalExceptionHandler {
         return problem(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 ErrorCode.INTERNAL_ERROR,
-                "An unexpected error occurred.",
+                "Ocorreu um erro inesperado.",
                 request
         );
     }
