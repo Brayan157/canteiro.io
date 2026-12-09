@@ -330,8 +330,60 @@ public class FinalCustomerManagementService {
         persist(request.getCompanyId(), fromProposal(request.getSnapshot().proposedData().values()));
     }
 
+    /**
+     * Desativa (active=false) ou reativa o cliente sem apagar histórico. Desativar usa a alçada CANCEL de clientes;
+     * reativar usa UPDATE. Sem alçada direta, cria solicitação (202) que não altera o cadastro até a aprovação.
+     */
+    @Transactional
+    public FinalCustomerChangeResult changeActive(UUID customerId, boolean active, String justification) {
+        var tenant = tenantContextHolder.requireCurrentTenant();
+        FinalCustomer current = customerRepository.findByIdAndCompanyId(customerId, tenant.companyId())
+                .orElseThrow(() -> new TenantResourceNotFoundException("Final customer"));
+        ChangeOperation operation = active ? ChangeOperation.UPDATE : ChangeOperation.CANCEL;
+        ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(AccessModule.CUSTOMERS, operation);
+        requireActiveChange(current, active);
+        if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
+            ChangeRequest request = changeRequestService.create(new CreateChangeRequestCommand(AuditModule.CUSTOMERS,
+                    active ? ChangeRequestOperation.UPDATE : ChangeRequestOperation.CANCEL, "FinalCustomer", current.getId(), 0,
+                    new ChangeRequestSnapshot(new AuditPayload(auditData(current)),
+                            new AuditPayload(Map.of("statusOnly", true, "active", active))), justification));
+            return new FinalCustomerChangeResult(null, request, mode);
+        }
+        FinalCustomer saved = customerRepository.save(current.withActive(active));
+        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, active ? AuditAction.UPDATE : AuditAction.DEACTIVATE,
+                "FinalCustomer", saved.getId(), auditData(current), auditData(saved),
+                Map.of("origin", "direct", "operation", active ? "REACTIVATE" : "DEACTIVATE"));
+        return new FinalCustomerChangeResult(saved, null, mode);
+    }
+
+    @Transactional
+    public void applyApprovedActiveChange(ChangeRequest request) {
+        FinalCustomer current = customerRepository.findByIdAndCompanyId(request.getEntityId(), request.getCompanyId())
+                .orElseThrow(() -> new TenantResourceNotFoundException("Final customer"));
+        boolean active = Boolean.TRUE.equals(request.getSnapshot().proposedData().values().get("active"));
+        requireActiveChange(current, active);
+        FinalCustomer saved = customerRepository.save(current.withActive(active));
+        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, active ? AuditAction.UPDATE : AuditAction.DEACTIVATE,
+                "FinalCustomer", saved.getId(), auditData(current), auditData(saved),
+                Map.of("origin", "approved-change-request", "changeRequestId", request.getId().toString(),
+                        "operation", active ? "REACTIVATE" : "DEACTIVATE"));
+    }
+
+    private static void requireActiveChange(FinalCustomer current, boolean active) {
+        if (current.isActive() == active) {
+            String message = active ? "O cliente já está ativo." : "O cliente já está inativo.";
+            throw new com.renovar.canteiro.io.shared.api.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION, message, List.of(),
+                    active ? "CUSTOMER_ALREADY_ACTIVE" : "CUSTOMER_ALREADY_INACTIVE");
+        }
+    }
+
     @Transactional
     public void applyApprovedUpdate(ChangeRequest request) {
+        if (Boolean.TRUE.equals(request.getSnapshot().proposedData().values().get("statusOnly"))) {
+            applyApprovedActiveChange(request);
+            return;
+        }
         FinalCustomer current = customerRepository.findByIdAndCompanyId(request.getEntityId(), request.getCompanyId())
                 .orElseThrow(() -> new TenantResourceNotFoundException("Final customer"));
         UpdateFinalCustomerCommand command = updateFromProposal(request.getSnapshot().proposedData().values());

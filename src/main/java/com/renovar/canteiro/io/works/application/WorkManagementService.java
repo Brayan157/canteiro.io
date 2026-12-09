@@ -166,8 +166,13 @@ public class WorkManagementService {
     }
 
     private void requireCurrentTenantCustomer(UUID customerId, UUID companyId) {
-        if (customerId == null || finalCustomerRepository.findByIdAndCompanyId(customerId, companyId).isEmpty()) {
-            throw new TenantResourceNotFoundException("Final customer");
+        var customer = customerId == null ? null : finalCustomerRepository.findByIdAndCompanyId(customerId, companyId).orElse(null);
+        if (customer == null) throw new TenantResourceNotFoundException("Final customer");
+        if (!customer.isActive()) {
+            throw new com.renovar.canteiro.io.shared.api.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION,
+                    "O cliente está inativo. Reative o cliente antes de cadastrar uma obra para ele.", java.util.List.of(),
+                    "CUSTOMER_INACTIVE");
         }
     }
 

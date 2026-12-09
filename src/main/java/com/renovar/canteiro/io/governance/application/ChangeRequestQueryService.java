@@ -70,6 +70,22 @@ public class ChangeRequestQueryService {
         return restrictPage(filtered, pageable);
     }
 
+    /**
+     * Solicitações feitas pelo próprio usuário, em qualquer situação. Não exige AUDIT.READ: o solicitante
+     * acompanha apenas o andamento do que ele mesmo pediu, sem ver a caixa de aprovação da empresa.
+     */
+    @Transactional(readOnly = true)
+    public Page<ChangeRequest> findMine(ChangeRequestStatus status, Pageable pageable) {
+        var tenant = tenantContextHolder.requireCurrentTenant();
+        Pageable ordered = pageable.getSort().isSorted() ? pageable
+                : org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
+        Page<ChangeRequest> mine = changeRequestRepository.findByCompanyIdAndRequesterUserId(tenant.companyId(), tenant.userId(),
+                status == null ? ordered : Pageable.unpaged(ordered.getSort()));
+        if (status == null) return mine;
+        return restrictPage(mine.getContent().stream().filter(request -> request.getStatus() == status).toList(), ordered);
+    }
+
     private boolean visibleInWork(ChangeRequest request) {
         if (request.getModule() == AuditModule.VACATIONS || request.getModule() == AuditModule.NOTICE_PERIODS) {
             return accessAuthorizationService.hasPermission(AccessModule.valueOf(request.getModule().name()),

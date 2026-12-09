@@ -15,7 +15,7 @@ public record CreateContractRequest(
         @NotNull UUID workId,
         @jakarta.validation.constraints.Size(max = 100) String contractIdentifier,
         ContractPricingMode pricingMode,
-        @Schema(description = "Optional contract number, unique per work regardless of case and surrounding whitespace. Letters, numbers and punctuation are preserved.", example = "CTR/A-001.2026")
+        @Schema(description = "Optional contract number, unique per company regardless of case and surrounding whitespace. contractIdentifier is a deprecated alias of the same number; send only reference. Letters, numbers and punctuation are preserved.", example = "CTR/A-001.2026")
         @jakarta.validation.constraints.Size(max = 100) String reference,
         @NotBlank @jakarta.validation.constraints.Size(max = 255) String name,
         @NotNull ContractStatus status,

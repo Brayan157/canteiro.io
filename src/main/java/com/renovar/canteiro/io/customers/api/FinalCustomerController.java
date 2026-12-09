@@ -95,6 +95,31 @@ public class FinalCustomerController {
                         result.changeRequest() == null ? null : result.changeRequest().getId(), result.mode()));
     }
 
+    @org.springframework.web.bind.annotation.PatchMapping("/{customerId}/deactivate")
+    @Operation(summary = "Deactivates a final customer (active=false) without deleting history",
+            description = "Requires CUSTOMERS cancel authority; without direct authority returns 202 with a pending change request. 409 CUSTOMER_ALREADY_INACTIVE when already inactive.")
+    public ResponseEntity<FinalCustomerChangeResponse> deactivate(@PathVariable UUID customerId,
+            @Valid @RequestBody(required = false) com.renovar.canteiro.io.customers.api.request.FinalCustomerStatusUpdateRequest request) {
+        return activeChange(customerId, false, request);
+    }
+
+    @org.springframework.web.bind.annotation.PatchMapping("/{customerId}/reactivate")
+    @Operation(summary = "Reactivates a deactivated final customer",
+            description = "Requires CUSTOMERS update authority; without direct authority returns 202 with a pending change request. 409 CUSTOMER_ALREADY_ACTIVE when already active.")
+    public ResponseEntity<FinalCustomerChangeResponse> reactivate(@PathVariable UUID customerId,
+            @Valid @RequestBody(required = false) com.renovar.canteiro.io.customers.api.request.FinalCustomerStatusUpdateRequest request) {
+        return activeChange(customerId, true, request);
+    }
+
+    private ResponseEntity<FinalCustomerChangeResponse> activeChange(UUID customerId, boolean active,
+            com.renovar.canteiro.io.customers.api.request.FinalCustomerStatusUpdateRequest request) {
+        var result = service.changeActive(customerId, active, request == null ? null : request.justification());
+        FinalCustomerResponse customer = result.customer() == null ? null : response(result.customer());
+        return ResponseEntity.status(customer == null ? HttpStatus.ACCEPTED : HttpStatus.OK)
+                .body(new FinalCustomerChangeResponse(customer,
+                        result.changeRequest() == null ? null : result.changeRequest().getId(), result.mode()));
+    }
+
     @GetMapping(value = "/{customerId}/contacts", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Lists active final customer contacts in the authenticated company")
     @ApiResponses({

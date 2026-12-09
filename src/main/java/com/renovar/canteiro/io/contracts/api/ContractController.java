@@ -101,7 +101,7 @@ public class ContractController {
 
     @PostMapping
     @Operation(summary = "Creates a contract without requiring services",
-            description = "A duplicate reference within the work returns 409 with reason CONTRACT_REFERENCE_ALREADY_EXISTS and a reference field violation. Approval revalidates the reference.")
+            description = "A duplicate reference within the company (any work, case-insensitive) returns 409 with reason CONTRACT_REFERENCE_ALREADY_EXISTS and a reference field violation. Approval revalidates the reference.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Contract created", content = @Content(schema = @Schema(implementation = ContractChangeResponse.class))),
             @ApiResponse(responseCode = "202", description = "Contract creation submitted for approval", content = @Content(schema = @Schema(implementation = ContractChangeResponse.class))),
@@ -137,7 +137,7 @@ public class ContractController {
     }
 
     @PutMapping("/{contractId}")
-    @Operation(summary = "Updates a contract while preserving its work relationship", description = "Lifecycle guards also apply here: completion requires all services terminal and eligible; cancellation requires CANCEL authorization and all services cancelled without live commitments. Prefer the dedicated status route to avoid profile snapshots. 202 is only a proposal; approval revalidates. A changed reference already used in the work returns 409 with reason CONTRACT_REFERENCE_ALREADY_EXISTS and a reference field violation.")
+    @Operation(summary = "Updates a contract while preserving its work relationship", description = "Lifecycle guards also apply here: completion requires all services terminal and eligible; cancellation requires CANCEL authorization and all services cancelled without live commitments. Prefer the dedicated status route to avoid profile snapshots. 202 is only a proposal; approval revalidates. A changed reference already used in the company returns 409 with reason CONTRACT_REFERENCE_ALREADY_EXISTS and a reference field violation.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Contract updated", content = @Content(schema = @Schema(implementation = ContractChangeResponse.class))),
             @ApiResponse(responseCode = "409", ref = "#/components/responses/ProblemDetail"),

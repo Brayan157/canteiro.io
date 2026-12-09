@@ -10,6 +10,8 @@ public interface RoleRepository {
 
     Role save(Role role);
 
+    boolean existsNameInCompany(UUID companyId, String name, UUID excludingRoleId);
+
     Optional<Role> findByIdAndCompanyId(UUID roleId, UUID companyId);
 
     Page<Role> findByCompanyId(UUID companyId, Pageable pageable);

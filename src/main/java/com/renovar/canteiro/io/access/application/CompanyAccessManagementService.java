@@ -64,6 +64,7 @@ public class CompanyAccessManagementService {
     private final Clock clock;
     private final OwnerCatalogPermissions ownerCatalogPermissions;
     private final EmployeeRepository employeeRepository;
+    private final com.renovar.canteiro.io.identity.domain.RefreshTokenRepository refreshTokenRepository;
 
     @Transactional
     public CompanyEmployee createEmployee(CreateCompanyEmployeeCommand command) {
@@ -134,9 +135,32 @@ public class CompanyAccessManagementService {
     }
 
     @Transactional
+    public void reactivateEmployee(UUID userId) {
+        requireUsersManagement();
+        CompanyUser companyUser = findCompanyUserMembership(userId);
+        User employee = findUser(companyUser);
+        if (employee.getStatus() != com.renovar.canteiro.io.identity.domain.UserStatus.INACTIVE) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
+                    "Somente usuários desativados podem ser reativados.", java.util.List.of(), "USER_NOT_INACTIVE");
+        }
+        Map<String, Object> beforeData = employeeAuditData(employee);
+        employee.reactivate();
+        // Sessões anteriores à desativação não voltam a valer: o usuário entra de novo com a senha.
+        refreshTokenRepository.findByUserId(employee.getId()).forEach(token -> {
+            token.revoke(clock.instant());
+            refreshTokenRepository.save(token);
+        });
+        userRepository.save(employee);
+        auditEventRecorder.recordDirectAction(AuditModule.USERS, AuditAction.UPDATE, "User", employee.getId(),
+                beforeData, employeeAuditData(employee), Map.of("operation", "REACTIVATE"));
+    }
+
+    @Transactional
     public Role createRole(CreateRoleCommand command) {
         requireRolesManagement();
-        Role role = roleRepository.save(Role.create(currentCompanyId(), command.name(), command.description()));
+        Role candidate = Role.create(currentCompanyId(), command.name(), command.description());
+        requireAvailableRoleName(candidate.getCompanyId(), candidate.getName(), null);
+        Role role = roleRepository.save(candidate);
         auditEventRecorder.recordDirectAction(
                 AuditModule.ROLES,
                 AuditAction.CREATE,
@@ -168,6 +192,7 @@ public class CompanyAccessManagementService {
         requireMutableSystemRole(role);
         Map<String, Object> beforeData = roleAuditData(role);
         role.update(command.name(), command.description());
+        requireAvailableRoleName(role.getCompanyId(), role.getName(), role.getId());
         Role updatedRole = roleRepository.save(role);
         auditEventRecorder.recordDirectAction(
                 AuditModule.ROLES,
@@ -383,6 +408,12 @@ public class CompanyAccessManagementService {
             throw protectedAccessManagementResource(
                     "The initial company owner role cannot be changed or deactivated through company administration"
             );
+        }
+    }
+
+    private void requireAvailableRoleName(UUID companyId, String name, UUID roleId) {
+        if (roleRepository.existsNameInCompany(companyId, name, roleId)) {
+            throw new com.renovar.canteiro.io.access.domain.RoleNameAlreadyExistsException();
         }
     }
 

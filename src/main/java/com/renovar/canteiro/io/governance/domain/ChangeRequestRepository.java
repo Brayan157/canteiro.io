@@ -17,6 +17,8 @@ public interface ChangeRequestRepository {
 
     Page<ChangeRequest> findByCompanyId(UUID companyId, Pageable pageable);
 
+    Page<ChangeRequest> findByCompanyIdAndRequesterUserId(UUID companyId, UUID requesterUserId, Pageable pageable);
+
     Page<ChangeRequest> findByCompanyIdAndStatus(
             UUID companyId,
             ChangeRequestStatus status,

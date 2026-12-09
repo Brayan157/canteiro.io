@@ -189,7 +189,10 @@ public class DiaryPlanService {
                 throw invalid("Only one plan row per service or general work is supported");
             }
             if (row.serviceId() != null && diaries.findContractOfService(company, work, row.serviceId()).isEmpty()) {
-                throw notFound();
+                throw WorkDiaryService.serviceOutsideWork();
+            }
+            if (row.serviceId() != null && diaries.isServiceCancelled(company, row.serviceId())) {
+                throw WorkDiaryService.rule("DIARY_SERVICE_CANCELLED", "O serviço está cancelado e não pode receber planejamento.");
             }
             if ((row.plannedStart() == null) != (row.plannedEnd() == null)) {
                 throw invalid("Both planned interval endpoints are required");

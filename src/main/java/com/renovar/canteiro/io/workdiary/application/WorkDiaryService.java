@@ -75,6 +75,8 @@ public class WorkDiaryService {
         authorization.requirePermission(AccessModule.WORKFORCE, AccessAction.MANAGE_USERS);
         var tenant = tenantContext.requireCurrentTenant();
         lockWork(tenant.companyId(), workId);
+        // Mesmo escopo de equipe exigido para consultar e editar o Diário desta obra.
+        requireScope(tenant, workId, WorkOperation.UPDATE);
         if (!ZoneId.getAvailableZoneIds().contains(zoneId)) {
             throw invalid("A valid IANA time zone is required");
         }
@@ -245,8 +247,15 @@ public class WorkDiaryService {
             throw conflict("Reopen the diary before editing its content");
         }
         var change = command.change();
-        if (change.activities() == null || change.occurrences() == null || present(change.noExecutionReason()) != null) {
+        if (change.activities() == null || change.occurrences() == null) {
             throw invalid("Activities and occurrences are required for content changes");
+        }
+        String noExecution = present(change.noExecutionReason());
+        if (!change.activities().isEmpty() && noExecution != null) {
+            throw rule("DIARY_NO_EXECUTION_WITH_ACTIVITIES", "O motivo de dia sem execução só pode ser informado em dia sem atividades.");
+        }
+        if (change.activities().isEmpty() && change.occurrences().isEmpty() && noExecution == null) {
+            throw rule("DIARY_EMPTY_DAY", "Registre ao menos uma atividade ou ocorrência, ou informe o motivo do dia sem execução.");
         }
         var priorEntries = before == null ? Map.<UUID, WorkDiary.Entry>of() : before.activities().stream()
                 .flatMap(activity -> activity.entries().stream()).collect(Collectors.toMap(WorkDiary.Entry::id, entry -> entry));
@@ -271,7 +280,14 @@ public class WorkDiaryService {
                 throw invalid("Activity IDs must be unique");
             }
             UUID contractId = activity.serviceId() == null ? null : diaries.findContractOfService(
-                    requester.companyId(), command.workId(), activity.serviceId()).orElseThrow(WorkDiaryService::notFound);
+                    requester.companyId(), command.workId(), activity.serviceId()).orElseThrow(WorkDiaryService::serviceOutsideWork);
+            var priorActivity = priorActivities.get(activity.id());
+            boolean newServiceReference = activity.serviceId() != null
+                    && (priorActivity == null || !activity.serviceId().equals(priorActivity.serviceId()));
+            // Lançamentos já registrados num serviço depois cancelado continuam corrigíveis; novos não.
+            if (newServiceReference && diaries.isServiceCancelled(requester.companyId(), activity.serviceId())) {
+                throw rule("DIARY_SERVICE_CANCELLED", "O serviço está cancelado e não pode receber lançamentos no Diário.");
+            }
             var entries = new ArrayList<WorkDiary.Entry>();
             for (var entry : activity.entries()) {
                 if (!entryIds.add(entry.id())) {
@@ -312,7 +328,7 @@ public class WorkDiaryService {
         if (new HashSet<>(weather).size() != weather.size()) {
             throw invalid("Weather conditions must be unique");
         }
-        return new WorkDiary(diaryId, command.workId(), day, revision, false, null, reason,
+        return new WorkDiary(diaryId, command.workId(), day, revision, false, activities.isEmpty() ? noExecution : null, reason,
                 actorId, clock.instant(), activities, occurrences, weather);
     }
 
@@ -436,12 +452,14 @@ public class WorkDiaryService {
         if (before.closed() == close) {
             throw conflict("The diary is already in that state");
         }
-        String noExecution = present(command.change().noExecutionReason());
+        String requestedNoExecution = present(command.change().noExecutionReason());
         if (command.change().activities() != null || command.change().occurrences() != null
                 || command.change().weatherConditions() != null
-                || noExecution != null && (!close || !before.activities().isEmpty())) {
+                || requestedNoExecution != null && (!close || !before.activities().isEmpty())) {
             throw invalid("Transition cannot replace diary content");
         }
+        // Dia sem execução pode já trazer o motivo desde o registro; o fechamento não exige repeti-lo.
+        String noExecution = requestedNoExecution != null ? requestedNoExecution : before.noExecutionReason();
         if (close && before.activities().isEmpty() && noExecution == null) {
             throw invalid("A day without execution requires an explicit reason");
         }
@@ -472,6 +490,10 @@ public class WorkDiaryService {
         if (command.date().isAfter(LocalDate.now(clock.withZone(zone)))) {
             throw invalid("The diary date cannot be in the future");
         }
+        diaries.findWorkStart(companyId, command.workId()).filter(command.date()::isBefore).ifPresent(start -> {
+            throw rule("DIARY_DATE_BEFORE_WORK_START", "A data do Diário não pode ser anterior ao início da obra ("
+                    + start.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ").");
+        });
         try {
             return WorkDay.of(command.date(), zone);
         } catch (DateTimeException | IllegalArgumentException exception) {
@@ -520,6 +542,15 @@ public class WorkDiaryService {
 
     private static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Diary or work reference not found");
+    }
+
+    static ApiException serviceOutsideWork() {
+        return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION,
+                "O serviço informado não pertence a um contrato desta obra.", List.of(), "DIARY_SERVICE_NOT_IN_WORK");
+    }
+
+    static ApiException rule(String reason, String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, message, List.of(), reason);
     }
 
     private static ApiException invalid(String reason) {
