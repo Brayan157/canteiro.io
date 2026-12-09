@@ -27,6 +27,7 @@ import java.util.UUID;
 public class JpaContractRepository implements ContractRepository {
 
     private final ContractJpaRepository contractJpaRepository;
+    private final jakarta.persistence.EntityManager entityManager;
 
     @Override
     public Contract save(Contract contract) {
@@ -66,7 +67,10 @@ public class JpaContractRepository implements ContractRepository {
         // Separate statements let the duplicate check see commits made by the previous lock holder.
         contractJpaRepository.lockWorkForReference(companyId, workId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Work"));
-        return contractJpaRepository.existsConflictingReference(companyId, workId, contractId, previousReference, reference);
+        // O número é único por empresa: serializa contratos de obras diferentes da mesma empresa.
+        entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:lockKey AS text), 0))")
+                .setParameter("lockKey", "contract-reference:" + companyId).getSingleResult();
+        return contractJpaRepository.existsConflictingReference(companyId, contractId, previousReference, reference);
     }
 
     @Override

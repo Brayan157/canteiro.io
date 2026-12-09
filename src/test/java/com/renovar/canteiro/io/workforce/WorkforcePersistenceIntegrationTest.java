@@ -1038,7 +1038,7 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
     }
 
     @Test
-    void givesAnExistingOwnerTheActiveCatalogAndStillRequiresEachWorksGrant() throws Exception {
+    void givesAnExistingOwnerTheActiveCatalogAndDiaryAccessWithoutWorksGrant() throws Exception {
         var owner = fixture();
         var foreign = fixture();
         UUID teammate = createUser(owner.companyId());
@@ -1072,7 +1072,8 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
         mvc.perform(get(workforcePath + "/employments").param("employeeId", owner.employeeId().toString())
                         .with(teammateAuth))
                 .andExpect(status().isForbidden());
-        mvc.perform(get(operations).with(auth)).andExpect(status().isNotFound());
+        // Decisão do usuário (08/12/2026): o proprietário usa o Diário sem estar na equipe da obra.
+        mvc.perform(get(operations).with(auth)).andExpect(status().isOk());
         mvc.perform(post(workforcePath + "/employments").with(auth).contentType("application/json")
                         .content(json.writeValueAsString(Map.of("employeeId", owner.employeeId(), "startedOn", FIRST_DAY))))
                 .andExpect(status().isCreated());
@@ -1083,12 +1084,12 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
                         .content(json.writeValueAsString(grant)))
                 .andExpect(status().isCreated());
         mvc.perform(get(operations).with(auth)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.operations.length()").value(1))
-                .andExpect(jsonPath("$.operations[0].operation").value("READ"));
+                .andExpect(jsonPath("$.operations.length()").value(WorkOperation.values().length))
+                .andExpect(jsonPath("$.operations[*].operation").value(org.hamcrest.Matchers.hasItem("READ")));
         grantDiaryOperations(owner.companyId(), owner.workId(), owner.userId(), WorkOperation.CREATE, WorkOperation.UPDATE);
         mvc.perform(get(operations).with(auth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.operations[?(@.mode == 'DIRECT')].operation")
-                        .value(org.hamcrest.Matchers.containsInAnyOrder("CREATE", "UPDATE")));
+                        .value(org.hamcrest.Matchers.hasItems("CREATE", "UPDATE")));
         var foreignGrant = Map.of("workId", foreign.workId(), "userId", owner.userId(),
                 "operation", "READ", "startsAt", RECORDED_AT);
         mvc.perform(post(workforcePath + "/grants").with(auth).contentType("application/json")
@@ -1285,9 +1286,9 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
         grantRolePermissions(requester, "WORKFORCE", "MANAGE_USERS");
         grantRolePermissions(requester, "WORK_DIARY", "READ", "REQUEST_CREATE");
         grantRolePermissions(reviewer, "WORK_DIARY", "APPROVE", "READ");
-        configureZone(requester);
         registerWorkTime(requester, requester.employeeId(), true);
         grantDiaryOperations(requester.companyId(), requester.workId(), requester.userId(), WorkOperation.READ, WorkOperation.CREATE);
+        configureZone(requester);
         var entry = Map.of("id", UUID.randomUUID(), "employeeId", requester.employeeId(),
                 "start", "2026-10-01T09:00:00-03:00", "end", "2026-10-01T10:00:00-03:00");
         var activity = Map.of("id", UUID.randomUUID(), "description", "Revisar", "entries", List.of(entry),
@@ -1323,7 +1324,7 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
 
         String nextPath = "/api/v1/company/works/" + requester.workId() + "/diary/" + FIRST_DAY.plusDays(1);
         String nextBody = json.writeValueAsString(Map.of("operationId", UUID.randomUUID(), "activities", List.of(),
-                "occurrences", List.of()));
+                "occurrences", List.of(), "noExecutionReason", "Chuva forte"));
         String nextPending = mvc.perform(post(nextPath).with(jwt().jwt(token -> token.subject(requester.userId().toString())))
                 .contentType("application/json").content(nextBody))
                 .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
@@ -1598,7 +1599,7 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
 
     private int createAtBarrier(Fixture actor, CyclicBarrier barrier) throws Exception {
         String body = json.writeValueAsString(Map.of("operationId", UUID.randomUUID(), "activities", List.of(),
-                "occurrences", List.of()));
+                "occurrences", List.of(), "noExecutionReason", "Chuva forte"));
         barrier.await(10, TimeUnit.SECONDS);
         return mvc.perform(post(diaryPath(actor.workId())).with(jwt().jwt(token -> token.subject(actor.userId().toString())))
                 .contentType("application/json").content(body)).andReturn().getResponse().getStatus();

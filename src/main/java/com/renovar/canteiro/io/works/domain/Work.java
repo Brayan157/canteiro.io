@@ -68,7 +68,8 @@ public final class Work {
         if (type == WorkExecutionLocationType.OTHER_ADDRESS && normalized == null) {
             throw new IllegalArgumentException("An address is required for an other execution location");
         }
-        return normalized;
+        // O endereço do local do cliente final vem do cadastro do cliente; não guardar uma cópia divergente.
+        return type == WorkExecutionLocationType.FINAL_CUSTOMER_LOCATION ? null : normalized;
     }
     private static <T> T require(T value, String message) { if (value == null) throw new IllegalArgumentException(message); return value; }
 }

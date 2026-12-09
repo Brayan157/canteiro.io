@@ -31,10 +31,12 @@ public final class Contract {
         this.id = id;
         this.companyId = require(companyId, "Contract company is required");
         this.workId = require(workId, "Contract work is required");
-        this.contractIdentifier = normalize(contractIdentifier);
+        // contractIdentifier e reference são o mesmo número do contrato; um preenche o outro quando ausente.
+        String number = normalizeReference(reference) != null ? normalizeReference(reference) : normalizeReference(contractIdentifier);
+        this.contractIdentifier = normalize(contractIdentifier) != null ? normalize(contractIdentifier) : number;
         this.pricingMode = pricingMode == null ? ContractPricingMode.FIXED : pricingMode;
         this.currency = CurrencyCode.defaultIfAbsent(currency);
-        this.reference = normalizeReference(reference);
+        this.reference = number;
         this.name = requireName(name);
         this.status = require(status, "Contract status is required");
         validateDates(startedOn, expectedCompletionOn, completedOn);

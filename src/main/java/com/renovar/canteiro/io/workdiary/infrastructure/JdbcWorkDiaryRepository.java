@@ -56,6 +56,18 @@ public class JdbcWorkDiaryRepository implements WorkDiaryRepository {
     }
 
     @Override
+    public boolean isServiceCancelled(UUID company, UUID service) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM contract_service WHERE company_id = :company AND id = :service AND status = 'CANCELLED')")
+                .param("company", company).param("service", service).query(Boolean.class).single();
+    }
+
+    @Override
+    public Optional<java.time.LocalDate> findWorkStart(UUID company, UUID work) {
+        return jdbc.sql("SELECT started_on FROM obra WHERE company_id = :company AND id = :work AND started_on IS NOT NULL")
+                .param("company", company).param("work", work).query(java.time.LocalDate.class).optional();
+    }
+
+    @Override
     public Optional<UUID> findContractOfService(UUID company, UUID work, UUID service) {
         return scoped("""
                 SELECT s.contract_id FROM contract_service s JOIN contract c ON c.id = s.contract_id AND c.company_id = s.company_id

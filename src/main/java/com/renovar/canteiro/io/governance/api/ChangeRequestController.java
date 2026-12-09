@@ -67,6 +67,21 @@ public class ChangeRequestController {
         );
     }
 
+    @GetMapping("/mine")
+    @Operation(summary = "Lists the change requests created by the authenticated user, in any status",
+            description = "Lets a requester follow pending, approved and rejected requests (with the rejection reason) without AUDIT.READ. Proposal data is not returned. Optional status filter.")
+    public PageResponse<com.renovar.canteiro.io.governance.api.response.MyChangeRequestResponse> findMine(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) List<String> sort,
+            @RequestParam(required = false) com.renovar.canteiro.io.governance.domain.ChangeRequestStatus status
+    ) {
+        return PageResponse.from(
+                changeRequestQueryService.findMine(status, new PageQuery(page, size, sort).toPageable(SORT_FIELDS)),
+                com.renovar.canteiro.io.governance.api.response.MyChangeRequestResponse::from
+        );
+    }
+
     @PostMapping("/{id}/approve")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Change request approved", content = @Content(schema = @Schema(implementation = ChangeRequestDecisionResponse.class))),

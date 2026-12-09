@@ -60,7 +60,7 @@ public class ContractManagementService {
         ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(
                 AccessModule.CONTRACTS, ChangeOperation.CREATE
         );
-        requireAvailableReference(companyId, command.workId(), null, null, Contract.normalizeReference(command.reference()));
+        validateCreation(companyId, command);
         // No children or financial commitments exist yet for a new contract, including terminal empty records.
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
             ChangeRequest changeRequest = changeRequestService.create(new CreateChangeRequestCommand(
@@ -125,6 +125,11 @@ public class ContractManagementService {
         if (command.currency() != null) current.getCurrency().requireSame(command.currency());
         Contract proposed = current.updateProfile(command.contractIdentifier(), command.reference(), command.name(), command.status(), command.startedOn(),
                 command.expectedCompletionOn(), command.completedOn());
+        if (!statusOnly && !(Objects.equals(Contract.normalizeReference(command.contractIdentifier()), current.getContractIdentifier())
+                && Objects.equals(Contract.normalizeReference(command.reference()), current.getReference()))) {
+            requireSingleNumber(command.contractIdentifier(), command.reference());
+        }
+        validateUpdate(current, proposed);
         lifecycle.requireContractStatus(current, proposed.getStatus());
         requireAvailableReference(companyId, current.getWorkId(), contractId, current.getReference(), proposed.getReference());
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
@@ -153,8 +158,7 @@ public class ContractManagementService {
     public void applyApprovedCreation(ChangeRequest changeRequest) {
         CreateContractCommand command = fromProposal(changeRequest.getSnapshot().proposedData().values());
         requireCurrentTenantWork(command.workId(), changeRequest.getCompanyId());
-        requireAvailableReference(changeRequest.getCompanyId(), command.workId(), null, null,
-                Contract.normalizeReference(command.reference()));
+        validateCreation(changeRequest.getCompanyId(), command);
         Contract contract = persist(changeRequest.getCompanyId(), command);
         auditEventRecorder.recordDirectAction(
                 AuditModule.CONTRACTS, AuditAction.CREATE, "Contract", contract.getId(), null, auditData(contract),
@@ -176,10 +180,56 @@ public class ContractManagementService {
         lifecycle.requireContractStatus(current, command.status());
         Contract proposed = current.updateProfile(command.contractIdentifier(), command.reference(), command.name(), command.status(),
                 command.startedOn(), command.expectedCompletionOn(), command.completedOn());
+        validateUpdate(current, proposed);
         requireAvailableReference(current.getCompanyId(), current.getWorkId(), current.getId(), current.getReference(), proposed.getReference());
         Contract saved = contractRepository.save(proposed);
         auditEventRecorder.recordDirectAction(AuditModule.CONTRACTS, changeRequest.getOperation() == ChangeRequestOperation.CANCEL ? AuditAction.CANCEL : AuditAction.UPDATE, "Contract", saved.getId(),
                 auditData(current), auditData(saved), Map.of("origin", "approved-change-request", "changeRequestId", changeRequest.getId().toString()));
+    }
+
+    private void validateCreation(UUID companyId, CreateContractCommand command) {
+        requireSingleNumber(command.contractIdentifier(), command.reference());
+        if (command.status() == ContractStatus.COMPLETED || command.status() == ContractStatus.FINALIZED
+                || command.status() == ContractStatus.CANCELLED) {
+            rule("CONTRACT_CREATION_STATUS_NOT_ALLOWED", "status",
+                    "Um contrato novo não pode ser criado já concluído, finalizado ou cancelado.");
+        }
+        requireStartAfterWork(companyId, command.workId(), command.startedOn());
+        String reference = Contract.normalizeReference(command.reference() != null ? command.reference() : command.contractIdentifier());
+        requireAvailableReference(companyId, command.workId(), null, null, reference);
+    }
+
+    private void validateUpdate(Contract current, Contract proposed) {
+        if (proposed.getStatus() == ContractStatus.DRAFT && current.getStatus() != ContractStatus.DRAFT) {
+            rule("CONTRACT_STATUS_TRANSITION_NOT_ALLOWED", "status", "O contrato não pode voltar para Rascunho.");
+        }
+        if (!Objects.equals(current.getStartedOn(), proposed.getStartedOn())) {
+            requireStartAfterWork(current.getCompanyId(), current.getWorkId(), proposed.getStartedOn());
+        }
+    }
+
+    /** contractIdentifier é o nome antigo do número do contrato; os dois campos representam o mesmo dado. */
+    private static void requireSingleNumber(String contractIdentifier, String reference) {
+        String identifier = Contract.normalizeReference(contractIdentifier);
+        String normalizedReference = Contract.normalizeReference(reference);
+        if (identifier != null && normalizedReference != null && !identifier.equals(normalizedReference)) {
+            rule("CONTRACT_NUMBER_MISMATCH", "reference",
+                    "Informe o número do contrato apenas em reference (contractIdentifier é o mesmo campo, mantido por compatibilidade).");
+        }
+    }
+
+    private void requireStartAfterWork(UUID companyId, UUID workId, LocalDate startedOn) {
+        if (startedOn == null) return;
+        workRepository.findByIdAndCompanyId(workId, companyId)
+                .map(com.renovar.canteiro.io.works.domain.Work::getStartedOn)
+                .filter(startedOn::isBefore)
+                .ifPresent(workStart -> rule("CONTRACT_STARTS_BEFORE_WORK", "startedOn",
+                        "O início do contrato não pode ser anterior ao início da obra (" + workStart.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ")."));
+    }
+
+    private static void rule(String reason, String field, String message) {
+        throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, message,
+                List.of(new FieldViolation(field, message)), reason);
     }
 
     private void requireAvailableReference(UUID companyId, UUID workId, UUID contractId,
@@ -188,7 +238,7 @@ public class ContractManagementService {
             return;
         }
         if (contractRepository.hasConflictingReferenceUnderWorkLock(companyId, workId, contractId, previousReference, reference)) {
-            String message = "Já existe um contrato com esse número nesta obra.";
+            String message = "Já existe um contrato com esse número nesta empresa.";
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, message,
                     List.of(new FieldViolation("reference", message)), "CONTRACT_REFERENCE_ALREADY_EXISTS");
         }

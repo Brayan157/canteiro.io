@@ -97,7 +97,7 @@ public class AuthenticationController {
         AuthenticationTokens tokens = authenticationService.login(new LoginCommand(
                 request.email(),
                 request.password(),
-                request.rememberAccess()
+                Boolean.TRUE.equals(request.rememberAccess())
         ), servletRequest.getRemoteAddr());
         return sessionResponse(tokens);
     }

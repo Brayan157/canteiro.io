@@ -83,6 +83,13 @@ public class CompanyAccessController {
         companyAccessManagementService.deactivateEmployee(userId);
     }
 
+    @PatchMapping({"/users/{userId}/reactivate", "/employees/{userId}/reactivate"})
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Reactivates a deactivated employee. Users who already had a password return ACTIVE; users who never activated return PENDING_ACTIVATION and need a new invitation. Roles are kept as they were.")
+    public void reactivateEmployee(@PathVariable UUID userId) {
+        companyAccessManagementService.reactivateEmployee(userId);
+    }
+
     @PutMapping({"/users/{userId}/roles", "/employees/{userId}/roles"})
     @Operation(summary = "Replaces the active roles assigned to an employee; the initial company owner is protected")
     public AccessUserResponse replaceEmployeeRoles(

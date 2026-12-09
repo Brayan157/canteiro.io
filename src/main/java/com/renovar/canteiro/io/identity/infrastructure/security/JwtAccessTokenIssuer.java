@@ -34,6 +34,8 @@ public class JwtAccessTokenIssuer implements AccessTokenIssuer {
                 .id(UUID.randomUUID().toString())
                 .claim("email", user.getEmail())
                 .claim("user_type", user.getUserType().name())
+                .claim(com.renovar.canteiro.io.identity.application.CredentialVersion.CLAIM,
+                        com.renovar.canteiro.io.identity.application.CredentialVersion.of(user))
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

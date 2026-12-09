@@ -49,7 +49,7 @@ public class EmployeePrivateDetailsService {
                 companyId, employeeId, trimToNull(request.label()), trimToNull(request.postalCode()),
                 request.street().trim(), trimToNull(request.number()), trimToNull(request.complement()),
                 trimToNull(request.district()), request.city().trim(), trimToNull(request.state()),
-                request.country().trim(), request.primaryAddress()));
+                request.country().trim(), Boolean.TRUE.equals(request.primaryAddress())));
         auditEventRecorder.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.CREATE, "EmployeeAddress", address.getId(),
                 null, addressAuditData(address), Map.of("employeeId", employeeId.toString()));
         return address(address);
@@ -63,7 +63,7 @@ public class EmployeePrivateDetailsService {
         Map<String, Object> before = addressAuditData(address);
         address.update(trimToNull(request.label()), trimToNull(request.postalCode()), request.street().trim(),
                 trimToNull(request.number()), trimToNull(request.complement()), trimToNull(request.district()),
-                request.city().trim(), trimToNull(request.state()), request.country().trim(), request.primaryAddress());
+                request.city().trim(), trimToNull(request.state()), request.country().trim(), Boolean.TRUE.equals(request.primaryAddress()));
         auditEventRecorder.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.UPDATE, "EmployeeAddress", address.getId(),
                 before, addressAuditData(address), Map.of("employeeId", employeeId.toString()));
         return address(address);

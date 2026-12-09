@@ -55,6 +55,12 @@ public class JpaChangeRequestRepository implements ChangeRequestRepository {
     }
 
     @Override
+    public Page<ChangeRequest> findByCompanyIdAndRequesterUserId(UUID companyId, UUID requesterUserId, Pageable pageable) {
+        return changeRequestJpaRepository.findByCompanyIdAndRequesterUserId(companyId, requesterUserId, pageable)
+                .map(changeRequestPersistenceMapper::toDomain);
+    }
+
+    @Override
     public Page<ChangeRequest> findByCompanyIdAndStatus(
             UUID companyId,
             ChangeRequestStatus status,

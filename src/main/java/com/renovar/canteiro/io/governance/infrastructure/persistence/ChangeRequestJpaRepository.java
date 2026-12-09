@@ -20,6 +20,8 @@ interface ChangeRequestJpaRepository extends JpaRepository<ChangeRequestJpaEntit
 
     Page<ChangeRequestJpaEntity> findByCompanyId(UUID companyId, Pageable pageable);
 
+    Page<ChangeRequestJpaEntity> findByCompanyIdAndRequesterUserId(UUID companyId, UUID requesterUserId, Pageable pageable);
+
     Page<ChangeRequestJpaEntity> findByCompanyIdAndStatus(
             UUID companyId,
             ChangeRequestStatus status,

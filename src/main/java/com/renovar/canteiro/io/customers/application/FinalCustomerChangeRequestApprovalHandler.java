@@ -15,7 +15,8 @@ class FinalCustomerChangeRequestApprovalHandler implements ChangeRequestApproval
         return request.getModule() == AuditModule.CUSTOMERS
                 && switch (request.getEntityType()) {
                     case "FinalCustomer" -> request.getOperation() == ChangeRequestOperation.CREATE
-                            || request.getOperation() == ChangeRequestOperation.UPDATE;
+                            || request.getOperation() == ChangeRequestOperation.UPDATE
+                            || request.getOperation() == ChangeRequestOperation.CANCEL;
                     case "FinalCustomerContact", "FinalCustomerAddress" -> true;
                     default -> false;
                 };
@@ -24,7 +25,9 @@ class FinalCustomerChangeRequestApprovalHandler implements ChangeRequestApproval
     public void apply(ChangeRequest request) {
         switch (request.getEntityType()) {
             case "FinalCustomer" -> {
-                if (request.getOperation() == ChangeRequestOperation.CREATE) {
+                if (request.getOperation() == ChangeRequestOperation.CANCEL) {
+                    finalCustomerManagementService.applyApprovedActiveChange(request);
+                } else if (request.getOperation() == ChangeRequestOperation.CREATE) {
                     finalCustomerManagementService.applyApprovedCreation(request);
                 } else {
                     finalCustomerManagementService.applyApprovedUpdate(request);

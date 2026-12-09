@@ -84,6 +84,17 @@ public final class User {
         this.passwordChangedAt = changedAt;
     }
 
+    /**
+     * Reativa um usuário desativado. Quem já tinha senha volta ativo; quem nunca ativou a conta volta a
+     * aguardar ativação (precisa de um novo convite).
+     */
+    public void reactivate() {
+        if (status != UserStatus.INACTIVE) {
+            throw new IllegalStateException("Only inactive users can be reactivated");
+        }
+        this.status = passwordHash == null ? UserStatus.PENDING_ACTIVATION : UserStatus.ACTIVE;
+    }
+
     public void deactivate() {
         if (status != UserStatus.ACTIVE && status != UserStatus.PENDING_ACTIVATION) {
             throw new IllegalStateException("Only active or pending users can be deactivated");

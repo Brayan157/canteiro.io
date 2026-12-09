@@ -45,6 +45,11 @@ public class PasswordResetService {
                 .filter(currentUser -> currentUser.getStatus() == UserStatus.ACTIVE)
                 .orElseThrow(() -> new InvalidAuthenticationException("Password reset token is invalid or expired"));
 
+        if (user.getPasswordHash() != null && passwordHasher.matches(command.newPassword(), user.getPasswordHash())) {
+            // O token não é consumido: a transação é desfeita e o usuário pode tentar outra senha com o mesmo link.
+            throw new com.renovar.canteiro.io.identity.domain.PasswordPolicyViolationException(
+                    "A nova senha deve ser diferente da senha atual.");
+        }
         user.changePassword(passwordHasher.hash(command.newPassword()), currentInstant);
         passwordResetToken.consume(currentInstant);
         List<com.renovar.canteiro.io.identity.domain.RefreshToken> refreshTokens = refreshTokenRepository.findByUserId(

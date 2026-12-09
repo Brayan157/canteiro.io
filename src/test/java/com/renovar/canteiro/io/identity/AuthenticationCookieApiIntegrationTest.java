@@ -104,12 +104,13 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
     }
 
     @Test
-    void locksNormalizedIdentityAcrossOriginsAndResetsFailuresOnSuccess() throws Exception {
+    void locksNormalizedIdentityPerOriginAndResetsFailuresOnSuccess() throws Exception {
         String email = "throttle-account@example.test";
+        String attacker = "192.0.2.20";
         createActiveUser(email);
         var tasks = IntStream.range(0, 6).mapToObj(n -> (Callable<Integer>) () ->
                 attempt(n % 2 == 0 ? email : email.toUpperCase(java.util.Locale.ROOT),
-                        "Wrong-password", "192.0.2." + (10 + n)).getResponse().getStatus()).toList();
+                        "Wrong-password", attacker).getResponse().getStatus()).toList();
         try (var workers = Executors.newFixedThreadPool(6)) {
             var outcomes = workers.invokeAll(tasks);
             var statuses = new java.util.ArrayList<Integer>();
@@ -119,20 +120,23 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
             assertEquals(5, java.util.Collections.frequency(statuses, 401));
             assertEquals(1, java.util.Collections.frequency(statuses, 429));
         }
-        assertLimited(attempt(email, PASSWORD, "192.0.2.20"), 60);
-        unlock(email);
-        assertEquals(401, attempt(email, "Wrong-password", "192.0.2.20").getResponse().getStatus());
-        assertLimited(attempt(email, PASSWORD, "192.0.2.20"), 300);
-        unlock(email);
-        assertEquals(401, attempt(email, "Wrong-password", "192.0.2.20").getResponse().getStatus());
-        assertLimited(attempt(email, PASSWORD, "192.0.2.20"), 900);
-        unlock(email);
-        assertEquals(200, attempt(email, PASSWORD, "192.0.2.20").getResponse().getStatus());
+        assertLimited(attempt(email, PASSWORD, attacker), 60);
+        // Quem erra a senha a partir de outro IP não trava o dono legítimo.
+        assertEquals(200, attempt(email, PASSWORD, "203.0.113.7").getResponse().getStatus());
+        unlock(email, attacker);
+        assertEquals(401, attempt(email, "Wrong-password", attacker).getResponse().getStatus());
+        assertLimited(attempt(email, PASSWORD, attacker), 300);
+        unlock(email, attacker);
+        assertEquals(401, attempt(email, "Wrong-password", attacker).getResponse().getStatus());
+        assertLimited(attempt(email, PASSWORD, attacker), 900);
+        unlock(email, attacker);
+        assertEquals(200, attempt(email, PASSWORD, attacker).getResponse().getStatus());
         for (int i = 0; i < 5; i++) {
-            assertEquals(401, attempt(email, "Wrong-password", "192.0.2.20").getResponse().getStatus());
+            assertEquals(401, attempt(email, "Wrong-password", attacker).getResponse().getStatus());
         }
-        assertLimited(attempt(email, PASSWORD, "192.0.2.20"), 60);
+        assertLimited(attempt(email, PASSWORD, attacker), 60);
     }
+
 
     @Test
     void appliesTheSameLimitsToUnknownAccountsAndIgnoresClientForwardingHeaders() throws Exception {
@@ -151,11 +155,11 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
                 .getResponse().getStatus());
     }
 
-    private void unlock(String email) {
+    private void unlock(String email, String origin) {
         jdbc.sql("""
                 UPDATE login_attempt_limit SET blocked_until = CURRENT_TIMESTAMP - INTERVAL '1 second'
                 WHERE scope = 'ACCOUNT' AND subject_hash = encode(digest(:email, 'sha256'), 'hex')
-                """).param("email", email).update();
+                """).param("email", email + "|" + origin).update();
     }
 
     private void assertLimited(MvcResult result, long maximumDelay) throws Exception {
@@ -199,6 +203,17 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
                 .andExpect(status().isOk())
                 .andReturn();
 
+        assertEquals(-1, requireRefreshCookie(login).getMaxAge());
+    }
+
+    @Test
+    void rememberAccessIsOptionalAndDefaultsToSessionCookie() throws Exception {
+        createActiveUser("optional-remember@example.com");
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"optional-remember@example.com\",\"password\":\"Canteiro#2026Seguro\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
         assertEquals(-1, requireRefreshCookie(login).getMaxAge());
     }
 

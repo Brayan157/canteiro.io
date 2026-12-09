@@ -66,8 +66,25 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
                 .query((row, index) -> new GrantSelection(grant(row, index), row.getString("email"))).list();
     }
 
+    /**
+     * Decisão do usuário (08/12/2026): o dono da empresa (company_user.company_owner) usa o Diário e as
+     * demais operações por obra sem precisar se incluir na equipe. As permissões de papel continuam exigidas.
+     */
+    private boolean isActiveCompanyOwner(UUID company, UUID work, UUID user) {
+        return jdbc.sql("""
+                SELECT EXISTS (
+                    SELECT 1 FROM company_user cu
+                    JOIN app_user u ON u.id = cu.user_id AND u.status = 'ACTIVE'
+                    JOIN obra o ON o.id = :work AND o.company_id = cu.company_id
+                    WHERE cu.company_id = :company AND cu.user_id = :user AND cu.company_owner
+                )
+                """).param("company", company).param("work", work).param("user", user)
+                .query(Boolean.class).single();
+    }
+
     @Override
     public Set<WorkOperation> activeOperations(UUID company, UUID work, UUID user, Instant at) {
+        if (isActiveCompanyOwner(company, work, user)) return java.util.EnumSet.allOf(WorkOperation.class);
         return Set.copyOf(jdbc.sql("""
                 SELECT g.operation FROM work_access_grant g
                 JOIN app_user u ON u.id = g.user_id AND u.status = 'ACTIVE'
@@ -80,6 +97,7 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
 
     @Override
     public boolean hasGrant(UUID companyId, UUID workId, UUID userId, WorkOperation operation, Instant at) {
+        if (isActiveCompanyOwner(companyId, workId, userId)) return true;
         return jdbc.sql("""
                 SELECT EXISTS (
                     SELECT 1

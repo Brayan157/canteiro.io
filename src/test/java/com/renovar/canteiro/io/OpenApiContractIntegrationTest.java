@@ -830,7 +830,7 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
             JsonNode schema = document.at("/components/schemas/" + request);
             assertFalse(contains(schema.path("required"), "reference"));
             assertEquals(100, schema.at("/properties/reference/maxLength").asInt());
-            assertTrue(schema.at("/properties/reference/description").asText().contains("unique per work"));
+            assertTrue(schema.at("/properties/reference/description").asText().contains("unique per company"));
         }
         for (String field : Set.of("name", "status")) {
             assertTrue(contains(updateContractRequired, field), () -> "UpdateContractRequest must require " + field);

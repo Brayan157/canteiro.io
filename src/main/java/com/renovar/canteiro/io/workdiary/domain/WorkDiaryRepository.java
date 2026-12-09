@@ -15,6 +15,10 @@ public interface WorkDiaryRepository {
 
     Optional<UUID> findContractOfService(UUID companyId, UUID workId, UUID serviceId);
 
+    boolean isServiceCancelled(UUID companyId, UUID serviceId);
+
+    Optional<java.time.LocalDate> findWorkStart(UUID companyId, UUID workId);
+
     Optional<WorkDiary> findCurrent(UUID companyId, UUID workId, LocalDate date);
 
     Optional<WorkDiary> findRevision(UUID companyId, UUID workId, UUID diaryId, long revision);
