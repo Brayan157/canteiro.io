@@ -186,7 +186,7 @@ public class DiaryPlanService {
         var milestones = new HashSet<UUID>();
         for (var row : content.schedules()) {
             if (!services.add(row.serviceId())) {
-                throw invalid("Only one plan row per service or general work is supported");
+                throw invalid("Use apenas uma linha de planejamento por serviço ou atividade geral");
             }
             if (row.serviceId() != null && diaries.findContractOfService(company, work, row.serviceId()).isEmpty()) {
                 throw WorkDiaryService.serviceOutsideWork();
@@ -195,7 +195,7 @@ public class DiaryPlanService {
                 throw WorkDiaryService.rule("DIARY_SERVICE_CANCELLED", "O serviço está cancelado e não pode receber planejamento.");
             }
             if ((row.plannedStart() == null) != (row.plannedEnd() == null)) {
-                throw invalid("Both planned interval endpoints are required");
+                throw invalid("Informe o início e o fim planejados");
             }
             if (row.plannedStart() != null) {
                 try {
@@ -274,8 +274,9 @@ public class DiaryPlanService {
         }
     }
 
+
     private static ApiException notFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Plan or work reference not found");
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Planejamento ou obra não encontrado");
     }
 
     private static ApiException conflict(String message) {

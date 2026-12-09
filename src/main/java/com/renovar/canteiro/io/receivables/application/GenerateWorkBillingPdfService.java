@@ -6,6 +6,7 @@ import com.renovar.canteiro.io.access.domain.AccessModule;
 import com.renovar.canteiro.io.governance.application.AuditEventRecorder;
 import com.renovar.canteiro.io.governance.domain.AuditAction;
 import com.renovar.canteiro.io.governance.domain.AuditModule;
+import com.renovar.canteiro.io.platform.company.domain.CompanyRepository;
 import com.renovar.canteiro.io.receivables.domain.WorkBillingReportRepository;
 import com.renovar.canteiro.io.tenancy.application.TenantContextHolder;
 import com.renovar.canteiro.io.works.domain.Work;
@@ -31,6 +32,7 @@ public class GenerateWorkBillingPdfService {
     private final ReadWorkBillingControlUseCase control;
     private final WorkBillingReportRepository works;
     private final WorkBillingPdfGenerator generator;
+    private final CompanyRepository companies;
     private final PlatformTransactionManager transactionManager;
     private final AuditEventRecorder audit;
 
@@ -75,7 +77,9 @@ public class GenerateWorkBillingPdfService {
     private WorkBillingPdfGenerator.ExportResult write(UUID companyId, UUID workId, OutputStream output) {
         var work = requireExportableWork(companyId, workId);
         try {
-            return generator.writeWork(new WorkBillingPdfGenerator.Header(work.getName(), work.getReference()),
+            var company = companies.findById(companyId).orElseThrow();
+            String issuer = company.getTradeName() == null || company.getTradeName().isBlank() ? company.getCorporateName() : company.getTradeName();
+            return generator.writeWork(new WorkBillingPdfGenerator.Header(issuer, company.getDocument(), work.getName(), work.getReference()),
                     consumer -> control.summarize(companyId, workId, consumer), output);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

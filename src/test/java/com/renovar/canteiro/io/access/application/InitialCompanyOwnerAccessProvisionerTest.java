@@ -67,7 +67,7 @@ class InitialCompanyOwnerAccessProvisionerTest {
                 roleId,
                 companyId,
                 InitialCompanyOwnerAccessProvisioner.ROLE_NAME,
-                "Initial company owner with all currently active permissions",
+                "Responsável inicial da empresa, com todas as permissões ativas",
                 true,
                 NOW,
                 NOW

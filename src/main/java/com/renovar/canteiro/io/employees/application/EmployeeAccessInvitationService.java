@@ -57,7 +57,7 @@ public class EmployeeAccessInvitationService {
                 .orElseThrow(() -> new com.renovar.canteiro.io.access.application.TenantResourceNotFoundException("Employee"));
         String email = command.email().trim();
         if (userRepository.findByEmail(email).isPresent()) {
-            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Email is already in use");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Este e-mail já está em uso");
         }
 
         User user = userRepository.save(User.create(email, UserType.COMPANY));

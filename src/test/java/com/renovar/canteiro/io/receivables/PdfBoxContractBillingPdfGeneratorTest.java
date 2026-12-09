@@ -107,6 +107,21 @@ class PdfBoxContractBillingPdfGeneratorTest {
             assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-2.*?250,00\\s+250,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
             assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-3.*?250,00\\s+0,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
             assertFalse(text.contains("Total NF serviço"));assertFalse(text.contains("Total recebido em dinheiro"));assertTrue(text.contains("1/2027"));
+            assertTrue(text.contains("01/02/2026"),text);assertFalse(text.contains("2026-02-01"),text);
+            assertTrue(text.contains("Gerado em: 29/10/2026 12:00 (UTC)"),text);
+        }
+    }
+
+    @Test void workBillingPdfShowsCompanyNameAndCnpjHeader() throws Exception {
+        var output=new ByteArrayOutputStream();
+        var header=new com.renovar.canteiro.io.receivables.application.WorkBillingPdfGenerator.Header("Construtora Sintética","12345678000195","Obra Sintética","OB-1");
+        new PdfBoxContractBillingPdfGenerator().writeWork(header,consumer->List.of(),output);
+        try(var pdf=Loader.loadPDF(output.toByteArray())) {
+            String text=new PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("Construtora Sintética"),text);
+            assertTrue(text.contains("CNPJ: 12.345.678/0001-95"),text);
+            assertTrue(text.contains("CONTROLE DE FATURAMENTO DA OBRA"),text);
+            assertTrue(text.contains("Obra Sintética"),text);
         }
     }
     private void save(String name,byte[] bytes)throws IOException {var directory=Path.of("output/pdf");Files.createDirectories(directory);Files.write(directory.resolve(name),bytes);}

@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 public interface WorkBillingPdfGenerator {
     ExportResult writeWork(Header header, Contracts contracts, OutputStream output) throws IOException;
 
-    record Header(String workName, String workReference) { }
+    record Header(String issuer, String issuerDocument, String workName, String workReference) { }
 
     record ExportResult(long contractRows, int pages) { }
 
