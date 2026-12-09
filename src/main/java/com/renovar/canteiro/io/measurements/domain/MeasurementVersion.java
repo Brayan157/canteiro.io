@@ -97,6 +97,18 @@ public final class MeasurementVersion {
         this.correctionItemIds = accepted ? List.of() : normalizeCorrectionItemIds(correctionItemIds);
     }
 
+    /**
+     * Corrige data/observação de um aceite já registrado. Os itens continuam congelados; o serviço de aplicação só
+     * permite a correção enquanto nada desta versão foi composto no contrato (e, portanto, faturado).
+     */
+    public void correctExternalAcceptance(LocalDate acceptedOn, String notes) {
+        if (status != MeasurementVersionStatus.ACCEPTED) {
+            throw new IllegalStateException("Only an accepted measurement version can have its acceptance corrected");
+        }
+        this.externalAcceptanceOn = require(acceptedOn, "Measurement version external acceptance date is required");
+        this.externalAcceptanceNotes = normalize(notes);
+    }
+
     /** Compatibility overload for existing accepted/rejected lifecycle callers without marked items. */
     public void recordExternalAcceptance(boolean accepted, LocalDate acceptedOn, String notes) {
         recordExternalAcceptance(accepted, acceptedOn, notes, List.of());

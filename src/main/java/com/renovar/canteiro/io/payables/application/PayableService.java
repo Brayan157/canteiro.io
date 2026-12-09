@@ -54,6 +54,7 @@ public class PayableService {
     private final PayableRepository payables;
     private final PayableSettlementRepository settlements;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
     private final SupplierRepository suppliers;
     private final FinancialCategoryRepository categories;
     private final WorkRepository works;
@@ -106,7 +107,7 @@ public class PayableService {
         UUID companyId = company();
         var titles = payables.find(companyId, filter, PageRequest.of(page.getPageNumber(), page.getPageSize(), sort.and(Sort.by("id"))));
         var totals = settlements.netPaid(companyId, titles.getContent().stream().map(Payable::getId).toList());
-        var today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        var today = calendar.today(companyId);
         return titles.map(title -> PayablePosition.calculate(title, totals.getOrDefault(title.getId(), BigDecimal.ZERO), today));
     }
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -115,7 +116,7 @@ public class PayableService {
         UUID companyId = company();
         var title = payables.findByIdAndCompanyId(id, companyId).orElseThrow(() -> new TenantResourceNotFoundException("Payable"));
         var paid = settlements.netPaid(companyId, List.of(id)).getOrDefault(id, BigDecimal.ZERO);
-        return PayablePosition.calculate(title, paid, LocalDate.now(clock.withZone(ZoneOffset.UTC)));
+        return PayablePosition.calculate(title, paid, calendar.today(companyId));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -123,7 +124,7 @@ public class PayableService {
         UUID companyId = company();
         var titles = payables.findByGroup(companyId, groupId);
         var totals = settlements.netPaid(companyId, titles.stream().map(Payable::getId).toList());
-        LocalDate today = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        LocalDate today = calendar.today(companyId);
         return titles.stream().map(title -> PayablePosition.calculate(title, totals.getOrDefault(title.getId(), BigDecimal.ZERO), today)).toList();
     }
 

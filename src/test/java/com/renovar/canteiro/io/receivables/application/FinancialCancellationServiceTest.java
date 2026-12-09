@@ -184,7 +184,7 @@ class FinancialCancellationServiceTest {
                 installmentRepository, allocationRepository, invoiceRepository, invoiceItemRepository,
                 taxObligationRepository, payableRepository, receivableRepository, settlementRepository,
                 calculateReceivableBalanceUseCase, changeRequestService, auditEventRecorder,
-                Clock.fixed(Instant.parse("2026-08-20T12:00:00Z"), ZoneOffset.UTC),org.mockito.Mockito.mock(ReceivableSettlementAttributionService.class),
+                Clock.fixed(Instant.parse("2026-08-20T12:00:00Z"), ZoneOffset.UTC),com.renovar.canteiro.io.shared.domain.FixedBusinessCalendar.utc(Clock.fixed(Instant.parse("2026-08-20T12:00:00Z"), ZoneOffset.UTC)),org.mockito.Mockito.mock(ReceivableSettlementAttributionService.class),
                 invoiceCancellationSafetyGuard, invoiceSettlements);
     }
 }

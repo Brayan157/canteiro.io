@@ -31,7 +31,7 @@ public class RealizedCashController {
 
     @GetMapping("/realized")
     @Operation(operationId = "getCompanyRealizedCash", summary = "Reads company cash movements by currency",
-            description = "Inclusive effective dates, through today UTC. RECEIVABLES.READ enables receipts; PAYABLES.READ enables payments. At least one is required. Company and work payments are shown separately. No bank opening balance or unrecorded activity is assumed.")
+            description = "Inclusive effective dates, through today in the company time zone (default America/Sao_Paulo). RECEIVABLES.READ enables receipts; PAYABLES.READ enables payments. At least one is required. Company and work payments are shown separately. No bank opening balance or unrecorded activity is assumed.")
     public RealizedCashResponse company(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
@@ -40,7 +40,7 @@ public class RealizedCashController {
 
     @GetMapping("/works/{workId}/realized")
     @Operation(operationId = "getWorkRealizedCash", summary = "Reads cash movements of one work by currency",
-            description = "Inclusive effective dates, through today UTC. Requires WORKS.READ and at least one of RECEIVABLES.READ and PAYABLES.READ. Includes receipts of the work contracts and payments linked to the work, including payables without a contract.")
+            description = "Inclusive effective dates, through today in the company time zone (default America/Sao_Paulo). Requires WORKS.READ and at least one of RECEIVABLES.READ and PAYABLES.READ. Includes receipts of the work contracts and payments linked to the work, including payables without a contract.")
     @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     public RealizedCashResponse work(@PathVariable UUID workId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -51,7 +51,7 @@ public class RealizedCashController {
     @GetMapping("/works/{workId}/realized/accumulated")
     @Operation(operationId = "getWorkAccumulatedRealizedCash", summary = "Reads accumulated recorded cash for one work",
             description = "Requires WORKS.READ and at least one of RECEIVABLES.READ and PAYABLES.READ. "
-                    + "Covers the first authorized effective movement across currencies through today UTC, "
+                    + "Covers the first authorized effective movement across currencies through today in the company time zone (default America/Sao_Paulo), "
                     + "including movements before work registration or after completion. The start is null without movements.")
     @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     public RealizedCashResponse accumulatedWork(@PathVariable UUID workId) {

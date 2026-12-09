@@ -66,6 +66,7 @@ public class MeasurementManagementService {
     private final AuditEventRecorder auditEventRecorder;
     private final MeasurementContinuousServiceManagementService continuousServices;
     private final com.renovar.canteiro.io.measurements.domain.MeasurementContinuityRepository continuity;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional
     public MeasurementCreationResult create(CreateMeasurementCommand command) {
@@ -259,6 +260,8 @@ public class MeasurementManagementService {
         if (command == null) {
             throw new IllegalArgumentException("Measurement creation command is required");
         }
+        com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId),
+                command.measuredOn(), "measuredOn", "A data da medição");
         if (command.workId() == null) {
             if (command.contractId() != null) {
                 throw new IllegalArgumentException("Measurement contract requires workId");
@@ -314,7 +317,11 @@ public class MeasurementManagementService {
         if (command == null || command.chargeType() == null) {
             throw new IllegalArgumentException("Measurement item charge type is required");
         }
+        com.renovar.canteiro.io.measurements.domain.MeasurementItemQuantityFields.requireOnlyApplicable(command.chargeType(),
+                command.areaSquareMeters(), command.linearMeters(), command.kilogramsPerSquareMeter(), command.kilogramsPerLinearMeter());
         LocalDate measuredOn = resolveMeasuredOn(companyId, command);
+        com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId),
+                measuredOn, "measuredOn", "A data do item de medição");
         MeasurementItem item = switch (command.chargeType()) {
             case SQUARE_METER -> MeasurementItem.createSquareMeter(companyId, command.measurementVersionId(),
                     command.itemNumber(), command.serviceTitle(), command.activity(), command.description(), measuredOn,
@@ -357,7 +364,7 @@ public class MeasurementManagementService {
         Measurement measurement = requireMeasurement(companyId, command.measurementId());
         return measurement.getMeasuredOn() != null
                 ? measurement.getMeasuredOn()
-                : measurement.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
+                : calendar.dateOf(companyId, measurement.getCreatedAt());
     }
 
     private Map<String, Object> measurementProposal(CreateMeasurementCommand command) {

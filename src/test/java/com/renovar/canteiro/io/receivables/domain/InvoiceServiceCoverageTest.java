@@ -34,14 +34,44 @@ class InvoiceServiceCoverageTest {
         var other=line(UUID.randomUUID(),null,"100.00");assertNotEquals(first.id(),InvoiceServiceCoverage.groups(company,contract,List.of(other),Map.of(other.getId(),money("0"))).getFirst().id());
         assertThrows(InvoiceServiceCoverageViolation.class,()->InvoiceServiceCoverage.requireCompleteSelection(List.of(second),Map.of(a.getId(),money("100"))));
     }
-    @Test void aWholeAlreadyDocumentedGroupAndUnsupportedLegacyDiscountCannotBeSelected(){
+    @Test void aWholeAlreadyDocumentedGroupCannotBeSelected(){
         var a=line(installment,null,"100.00");var done=InvoiceServiceCoverage.groups(company,contract,List.of(a),Map.of(a.getId(),money("100")));
         assertEquals(InvoiceServiceCoverage.State.FULLY_DOCUMENTED,done.getFirst().state());
         assertThrows(InvoiceServiceCoverageViolation.class,()->InvoiceServiceCoverage.requireCompleteSelection(done,Map.of(a.getId(),money("100"))));
-        var negative=BillingAllocation.createContractDiscount(company,installment,contract,money("-10")).activate();
-        var review=InvoiceServiceCoverage.groups(company,contract,List.of(a,negative),Map.of(a.getId(),money("0")));
+    }
+    @Test void contractDiscountIsApportionedBetweenTheServiceGroupsOfTheCharge(){
+        UUID structure=UUID.randomUUID(),finishing=UUID.randomUUID();
+        var a=line(installment,structure,null,"500.00");var b=line(installment,finishing,null,"450.00");
+        var discount=discount("-50.00");
+        var groups=InvoiceServiceCoverage.groups(company,contract,List.of(a,b,discount),
+                Map.of(a.getId(),money("0"),b.getId(),money("0"),discount.getId(),money("0")));
+        assertEquals(2,groups.size());
+        assertEquals(java.util.Set.of(InvoiceServiceCoverage.State.NOT_DOCUMENTED),groups.stream().map(InvoiceServiceCoverage.Group::state).collect(java.util.stream.Collectors.toSet()));
+        var byService=groups.stream().collect(java.util.stream.Collectors.toMap(InvoiceServiceCoverage.Group::contractServiceId,g->g));
+        assertEquals(money("473.68"),byService.get(structure).amount());
+        assertEquals(money("426.32"),byService.get(finishing).amount());
+        assertEquals(money("473.68"),byService.get(structure).availableToDocumentAmount());
+        InvoiceServiceCoverage.requireCompleteSelection(groups,Map.of(a.getId(),money("473.68")),java.util.Set.of(discount.getId()));
+        InvoiceServiceCoverage.requireCompleteSelection(groups,Map.of(a.getId(),money("473.68"),b.getId(),money("426.32")),java.util.Set.of(discount.getId()));
+        assertEquals("INVOICE_SERVICE_GROUP_INCOMPLETE",assertThrows(InvoiceServiceCoverageViolation.class,()->
+                InvoiceServiceCoverage.requireCompleteSelection(groups,Map.of(a.getId(),money("500.00")),java.util.Set.of(discount.getId()))).reason());
+        assertEquals("INVOICE_CONTRACT_DISCOUNT_ALREADY_APPORTIONED",assertThrows(InvoiceServiceCoverageViolation.class,()->
+                InvoiceServiceCoverage.requireCompleteSelection(groups,Map.of(a.getId(),money("500.00"),discount.getId(),money("-50.00")),java.util.Set.of(discount.getId()))).reason());
+        var afterFirstInvoice=InvoiceServiceCoverage.groups(company,contract,List.of(a,b,discount),
+                Map.of(a.getId(),money("473.68"),b.getId(),money("0"),discount.getId(),money("0")));
+        var states=afterFirstInvoice.stream().collect(java.util.stream.Collectors.toMap(InvoiceServiceCoverage.Group::contractServiceId,InvoiceServiceCoverage.Group::state));
+        assertEquals(InvoiceServiceCoverage.State.FULLY_DOCUMENTED,states.get(structure));
+        assertEquals(InvoiceServiceCoverage.State.NOT_DOCUMENTED,states.get(finishing));
+    }
+    @Test void discountAlreadyDocumentedAsItsOwnHistoricalItemRequiresReview(){
+        var a=line(installment,null,"100.00");var discount=discount("-10.00");
+        var review=InvoiceServiceCoverage.groups(company,contract,List.of(a,discount),Map.of(a.getId(),money("100"),discount.getId(),money("-10")));
         assertEquals(InvoiceServiceCoverage.State.REVIEW_REQUIRED,review.getFirst().state());
     }
+    BillingAllocation line(UUID charge,UUID service,UUID composition,String value){return BillingAllocation.rehydrate(UUID.randomUUID(),company,charge,contract,service,composition,
+            BillingAllocationType.SERVICE,money(value),BillingAllocationStatus.ACTIVE,Instant.now(),Instant.now());}
+    BillingAllocation discount(String value){return BillingAllocation.rehydrate(UUID.randomUUID(),company,installment,contract,null,null,
+            BillingAllocationType.CONTRACT_DISCOUNT,money(value),BillingAllocationStatus.ACTIVE,Instant.now(),Instant.now());}
     BillingAllocation line(UUID charge,UUID composition,String value){return BillingAllocation.rehydrate(UUID.randomUUID(),company,charge,contract,service,composition,
             BillingAllocationType.SERVICE,money(value),BillingAllocationStatus.ACTIVE,Instant.now(),Instant.now());}
     BigDecimal money(String text){return new BigDecimal(text).setScale(2);}

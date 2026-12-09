@@ -161,7 +161,7 @@ public class ReceivableController {
 
     @PostMapping("/{receivableId}/settlements")
     @Operation(summary = "Records a partial or full receivable settlement",
-            description = "LEGACY COMMAND BLOCKED: generic receipts, direct or approval-only, return 409 BUSINESS_RULE_VIOLATION with reason SETTLEMENT_INVOICE_LINK_REQUIRED. Use the distinct invoice-settlement-options/invoice-settlements flow with exact manual invoice-item links when available. This legacy operation creates no proposal, reservation or cash entry; old pending approvals remain blocked. Historical reads/reversals remain available. receivedOn must not exceed the official current UTC date; future dates return400 with a receivedOn violation. No runtime bypass or generic invoice-presence fallback.")
+            description = "LEGACY COMMAND BLOCKED: generic receipts, direct or approval-only, return 409 BUSINESS_RULE_VIOLATION with reason SETTLEMENT_INVOICE_LINK_REQUIRED. Use the distinct invoice-settlement-options/invoice-settlements flow with exact manual invoice-item links when available. This legacy operation creates no proposal, reservation or cash entry; old pending approvals remain blocked. Historical reads/reversals remain available. receivedOn must not exceed the current date in the company time zone; future dates return400 with a receivedOn violation. No runtime bypass or generic invoice-presence fallback.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Official operation result", content = @Content(schema = @Schema(implementation = ReceivableSettlementApprovalResponse.class))),
             @ApiResponse(responseCode = "202", description = "Awaiting approval; no official financial change", content = @Content(schema = @Schema(implementation = ReceivableSettlementApprovalResponse.class))),
@@ -189,7 +189,7 @@ public class ReceivableController {
 
     @GetMapping("/{receivableId}/balance")
     @Operation(summary = "Calculates the receivable balance and its current overdue status",
-            description = "Requires RECEIVABLES.READ in the authenticated company. maxReceivedOn is the official maximum receipt date (UTC calendar, yyyy-MM-dd), not a schedule. settlementCreationAvailable remains false for the legacy generic /settlements command, with SETTLEMENT_INVOICE_LINK_REQUIRED. The distinct manual invoice-item flow uses /invoice-settlement-options and /invoice-settlements; this flag must not enable the legacy form. Historical reads/reversals remain available. Balance alone does not authorize a receipt; no reservation or historical correction.")
+            description = "Requires RECEIVABLES.READ in the authenticated company. maxReceivedOn is the official maximum receipt date (company time zone calendar, yyyy-MM-dd), not a schedule. settlementCreationAvailable remains false for the legacy generic /settlements command, with SETTLEMENT_INVOICE_LINK_REQUIRED. The distinct manual invoice-item flow uses /invoice-settlement-options and /invoice-settlements; this flag must not enable the legacy form. Historical reads/reversals remain available. Balance alone does not authorize a receipt; no reservation or historical correction.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Official operation result", content = @Content(schema = @Schema(implementation = ReceivableBalanceResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),

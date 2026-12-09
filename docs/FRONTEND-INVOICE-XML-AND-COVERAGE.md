@@ -30,7 +30,13 @@ Cada serviço traz `billingServiceGroupId`, `contractServiceId`, `serviceName`, 
 | LEGACY_PARTIAL | Há cobertura antiga fracionada, por valor ou subconjunto de origens. Mostrar os valores oficiais e a necessidade de conferência; não complementar silenciosamente. |
 | REVIEW_REQUIRED | Origem/ajuste/saldo incompatível ou insuficientemente comprovado. Não selecionar nem fabricar grupo/valor. |
 
-Um saldo numérico positivo de LEGACY_PARTIAL não autoriza NF desse saldo. O legado continua consultável e imutável; nenhuma conciliação foi executada. Ajuste negativo contratual sem serviço não é distribuído automaticamente entre grupos.
+Um saldo numérico positivo de LEGACY_PARTIAL não autoriza NF desse saldo. O legado continua consultável e imutável; nenhuma conciliação foi executada.
+
+### Desconto do contrato na cobrança (decisão do usuário de 08/12/2026)
+
+A linha legada `CONTRACT_DISCOUNT` (negativa, sem serviço) é **rateada no backend** entre os grupos de serviço da mesma cobrança, proporcionalmente ao valor bruto de cada serviço na cobrança; dentro do grupo, a parte do serviço é rateada entre as origens (base/composições) pelo valor de cada uma. Cada parte é arredondada para centavos (HALF_UP) e a diferença de arredondamento vai para o maior grupo (e, dentro dele, para a maior origem); a soma das partes é exatamente o desconto. Nada é persistido: o rateio é recalculado das alocações imutáveis, e o relatório de controle de faturamento usa a mesma regra.
+
+Na cobertura, `amount` de cada origem e de cada grupo já é o **líquido** depois do rateio; a NF documenta o grupo por esses valores. A linha de desconto nunca vira item de NF: enviá-la responde 409 `INVOICE_CONTRACT_DISCOUNT_ALREADY_APPORTIONED`. Exemplo: cobrança com A 500.00 + B 450.00 − 50.00 expõe A 473.68 e B 426.32. Continua `REVIEW_REQUIRED` a cobrança cujo desconto já foi documentado como item próprio em NF antiga, ou cujo desconto não é rateável (sem serviço, maior ou igual ao bruto).
 
 NF com itens de cobranças diferentes do mesmo contrato continua possível. Cada cobrança soma **somente seus InvoiceItems registrados**, pelas BillingAllocations exatas. Exemplo fictício: NF total 1000.00 com 900.00 da cobrança A e 100.00 da B documenta 900.00 em A e 100.00 em B. Não replicar o total da NF nas duas. Propostas e canceladas não consomem cobertura ativa.
 
@@ -50,6 +56,7 @@ Razões de 409 Problem Details, sempre com correlationId:
 | INVOICE_SERVICE_GROUP_ALREADY_DOCUMENTED | Grupo já documentado; não repetir. |
 | INVOICE_SERVICE_GROUP_LEGACY_PARTIAL | Mostrar conferência do histórico; não completar por conta própria. |
 | INVOICE_SERVICE_GROUP_REVIEW_REQUIRED | Não há base comercial integral comprovada para esse fluxo. |
+| INVOICE_CONTRACT_DISCOUNT_ALREADY_APPORTIONED | A linha de desconto do contrato foi enviada como item; ela já está rateada nos serviços. Enviar apenas as origens de serviço pelos valores da cobertura. |
 | INVOICE_DOCUMENT_TOTAL_MISMATCH | Total documental confirmado difere dos grupos oficiais selecionados; revisar XML, documentos e seleção, sem rateio local. |
 | INVOICE_FISCAL_IDENTITY_ALREADY_REGISTERED | Número+série ou chave já registrados no tenant; não criar nova identidade para contornar duplicidade. |
 

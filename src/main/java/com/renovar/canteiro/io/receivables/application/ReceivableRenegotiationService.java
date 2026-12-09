@@ -50,6 +50,7 @@ public class ReceivableRenegotiationService {
     private final ChangeRequestService requests;
     private final AuditEventRecorder audit;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional(readOnly=true)
     public ReceivableRenegotiationResponse list(UUID rid) {
@@ -111,7 +112,7 @@ public class ReceivableRenegotiationService {
         if(request.installments()==null||request.installments().isEmpty()||request.installments().size()>100)throw new IllegalArgumentException("Provide 1 to 100 new titles");
         for(var installment:request.installments()) {
             BigDecimal amount=new BigDecimal(installment.amount());
-            if(amount.signum()<=0||amount.scale()!=2||installment.dueOn()==null||installment.dueOn().isBefore(LocalDate.now(clock)))
+            if(amount.signum()<=0||amount.scale()!=2||installment.dueOn()==null||installment.dueOn().isBefore(calendar.today(company)))
                 throw new IllegalArgumentException("A positive canonical amount and present/future due date are required");
             total=total.add(amount);
         }
@@ -131,7 +132,7 @@ public class ReceivableRenegotiationService {
         List<Receivable> children=new ArrayList<>();int number=1;
         for(var installment:request.installments()) {
             children.add(titles.saveRenegotiated(Receivable.create(company,r.getContractId(),r.getBillingInstallmentId(),r.getFinancialGroupId(),
-                "Renegociação "+number++,"Reprogramação de saldo do título original",LocalDate.now(clock),installment.dueOn(),new BigDecimal(installment.amount())),r.getId()));
+                "Renegociação "+number++,"Reprogramação de saldo do título original",calendar.today(company),installment.dueOn(),new BigDecimal(installment.amount())),r.getId()));
         }
         titles.updateStatus(r.withStatus(ReceivableStatus.RENEGOTIATED));
         record(r,children,request.reason(),origin,cr,false);
@@ -142,7 +143,7 @@ public class ReceivableRenegotiationService {
         for(Receivable child:titles.findRenegotiatedChildren(r.getId(),company))if(child.getStatus()!=ReceivableStatus.CANCELLED)
             children.add(titles.updateStatus(child.cancel()));
         Receivable reopened=r.withStatus(ReceivableStatus.OPEN);
-        titles.updateStatus(reopened.withStatus(balances.calculate(company,r.getId()).statusOn(reopened,LocalDate.now(clock))));
+        titles.updateStatus(reopened.withStatus(balances.calculate(company,r.getId()).statusOn(reopened,calendar.today(company))));
         record(r,children,reason,origin,cr,true);
         return response(r.getId(),children);
     }

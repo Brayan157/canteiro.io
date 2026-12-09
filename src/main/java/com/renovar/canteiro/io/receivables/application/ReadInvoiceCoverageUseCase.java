@@ -44,7 +44,9 @@ public class ReadInvoiceCoverageUseCase {
         Map<UUID,String> names=services.findByContractIdAndCompanyId(contract.getId(),company).stream()
                 .collect(java.util.stream.Collectors.toMap(s->s.getId(),s->s.getName()));
         boolean available=title.getStatus()==BillingInstallmentStatus.OPEN&&!lines.isEmpty()
-                &&lines.stream().allMatch(a->a.getType()==BillingAllocationType.SERVICE&&a.getAllocatedAmount().signum()>0)
+                &&lines.stream().anyMatch(a->a.getType()==BillingAllocationType.SERVICE)
+                &&lines.stream().allMatch(a->a.getType()==BillingAllocationType.SERVICE?a.getAllocatedAmount().signum()>0
+                        :a.getType()==BillingAllocationType.CONTRACT_DISCOUNT&&a.getAllocatedAmount().signum()<0)
                 &&groups.stream().noneMatch(g->g.state()==InvoiceServiceCoverage.State.REVIEW_REQUIRED);
         return new View(title.getId(),contract.getId(),contract.getCurrency().name(),available,groups,names,clock.instant());
     }

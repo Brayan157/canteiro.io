@@ -56,6 +56,7 @@ public class InvoiceRegistrationService {
     private final ChangeRequestService changeRequestService;
     private final AuditEventRecorder auditEventRecorder;
     private final CaptureInvoiceFinancialSnapshotService financialSnapshots;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional
     public InvoiceRegistrationResult register(CreateRegisteredInvoiceCommand command) {
@@ -121,6 +122,8 @@ public class InvoiceRegistrationService {
         } else if (contractRepository.findByIdAndCompanyId(command.contractId(), companyId).isEmpty()) {
             throw new TenantResourceNotFoundException("Contract");
         }
+        com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId),
+                command.issuedOn(), "issuedOn", "A data de emissão da NF");
         Invoice.register(companyId, command.contractId(), command.number(), command.series(), command.accessKey(),
                 command.issuedOn(), BigDecimal.ONE);
     }
@@ -170,7 +173,9 @@ public class InvoiceRegistrationService {
         var documented=invoiceItemRepository.registeredAmountsByBillingAllocationIdsAndCompanyId(scope.stream().map(BillingAllocation::getId).toList(),companyId);
         var groups=com.renovar.canteiro.io.receivables.domain.InvoiceServiceCoverage.groups(companyId,command.contractId(),scope,documented);
         com.renovar.canteiro.io.receivables.domain.InvoiceServiceCoverage.requireCompleteSelection(groups,resolvedItems.stream()
-                .collect(Collectors.toMap(i->i.allocation().getId(),ResolvedInvoiceItem::allocatedAmount)));
+                .collect(Collectors.toMap(i->i.allocation().getId(),ResolvedInvoiceItem::allocatedAmount)),
+                scope.stream().filter(a->a.getType()==com.renovar.canteiro.io.receivables.domain.BillingAllocationType.CONTRACT_DISCOUNT)
+                        .map(BillingAllocation::getId).collect(Collectors.toSet()));
         return validateCapacity ? validateCapacity(resolvedItems, companyId) : resolvedItems;
     }
 

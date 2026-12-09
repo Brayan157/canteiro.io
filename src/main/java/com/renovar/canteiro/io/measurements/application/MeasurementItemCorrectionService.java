@@ -62,6 +62,7 @@ public class MeasurementItemCorrectionService {
     private final MeasurementDiscountRepository measurementDiscountRepository;
     private final ChangeRequestService changeRequestService;
     private final AuditEventRecorder auditEventRecorder;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional
     public MeasurementItemCorrectionResult updateDraft(UpdateMeasurementItemCommand command) {
@@ -300,6 +301,8 @@ public class MeasurementItemCorrectionService {
                                       BigDecimal area, BigDecimal linear, BigDecimal kgPerArea, BigDecimal kgPerLinear,
                                       BigDecimal unitQuantity, BigDecimal unitPrice, BigDecimal previewWeight, BigDecimal previewAmount) {
         if (chargeType == null) throw new IllegalArgumentException("Measurement item charge type is required");
+        com.renovar.canteiro.io.measurements.domain.MeasurementItemQuantityFields.requireOnlyApplicable(chargeType, area, linear, kgPerArea, kgPerLinear);
+        com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId), measuredOn, "measuredOn", "A data do item de medição");
         MeasurementItem item = switch (chargeType) {
             case SQUARE_METER -> MeasurementItem.createSquareMeter(companyId, versionId, itemNumber, serviceTitle, activity, description, measuredOn, area, unitPrice);
             case LINEAR_METER -> MeasurementItem.createLinearMeter(companyId, versionId, itemNumber, serviceTitle, activity, description, measuredOn, linear, unitPrice);

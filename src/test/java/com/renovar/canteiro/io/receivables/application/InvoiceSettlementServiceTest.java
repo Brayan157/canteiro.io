@@ -37,7 +37,7 @@ class InvoiceSettlementServiceTest {
         var origins = mock(ReceivableOriginRepository.class); var changes = mock(ChangeRequestService.class); var requests = mock(ChangeRequestRepository.class); var audits = mock(AuditEventRecorder.class);
         var service = new InvoiceSettlementService(mock(TenantContextHolder.class), mock(AccessAuthorizationService.class), mock(ContractRepository.class), mock(InvoiceRepository.class),
                 titles, settlements, origins, ledger, mock(MeasurementContractCompositionRepository.class), mock(CalculateReceivableBalanceUseCase.class), changes, requests, audits,
-                Clock.fixed(Instant.parse("2026-10-27T23:59:00Z"), ZoneOffset.UTC), new ObjectMapper());
+                Clock.fixed(Instant.parse("2026-10-27T23:59:00Z"), ZoneOffset.UTC), com.renovar.canteiro.io.shared.domain.FixedBusinessCalendar.utc(Clock.fixed(Instant.parse("2026-10-27T23:59:00Z"), ZoneOffset.UTC)), new ObjectMapper());
         var request = mock(ChangeRequest.class);
         when(request.getSnapshot()).thenReturn(new ChangeRequestSnapshot(null, new AuditPayload(Map.of(
                 "operationId", UUID.randomUUID().toString(), "receivableId", UUID.randomUUID().toString(), "receivedOn", "2026-10-28", "amount", "1.00", "paymentMethod", "PIX",

@@ -668,12 +668,19 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
                 if(line.path("measurementContractCompositionId").asText().equals(ca.getId().toString()))allocation=line.path("id").asText();
             }
             assertNotNull(allocation);
-            // Invoice coverage (F05 service groups): an installment carrying a contract discount adjustment has no
-            // proven gross commercial basis, so neither a fragment nor the whole service group can be documented.
+            // Invoice coverage (F05 service groups): the legacy contract discount (-60) is apportioned between the
+            // service groups of the charge (200 -> 40, 100 -> 20). The group is documented by its NET amount only.
+            JsonNode coverage=call(f,get("/api/v1/company/billing-installments/"+billing.at("/billingInstallment/id").asText()+"/invoice-coverage"),null,200);
+            assertTrue(coverage.path("available").asBoolean());
+            assertEquals("240.00",coverage.path("amount").asText());
+            for(JsonNode group:coverage.path("services")) {
+                assertTrue(group.path("selectable").asBoolean());
+                assertEquals(group.path("contractServiceId").asText().equals(newTarget.toString())?"80.00":"160.00",group.path("amount").asText());
+            }
             for(String amount:List.of("40.00","100.00")) {
                 JsonNode rejected=call(f,post("/api/v1/company/invoices"),Map.of("contractId",f.contract.getId(),"number",UUID.randomUUID().toString(),
                         "issuedOn","2026-10-13","items",List.of(Map.of("billingAllocationId",allocation,"allocatedAmount",amount))),409);
-                assertEquals("INVOICE_SERVICE_GROUP_REVIEW_REQUIRED",rejected.path("reason").asText());
+                assertEquals("INVOICE_SERVICE_GROUP_INCOMPLETE",rejected.path("reason").asText());
             }
             assertEquals("240.00",officialBilling(f).path("activeAllocatedAmount").asText());
             assertEquals("0.00",officialBilling(f).path("availableAmount").asText());

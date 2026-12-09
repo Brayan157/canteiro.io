@@ -20,7 +20,7 @@ import java.util.UUID;
 
 @Schema(description = "Manual receipt with exact invoice-item origins. No automatic distribution. A pending proposal never reserves capacity.")
 public record CreateInvoiceSettlementRequest(@NotNull UUID operationId,
-        @NotNull @Schema(description = "Actual business date, not later than the official current UTC date.") LocalDate receivedOn,
+        @NotNull @Schema(description = "Actual business date, not later than the current date in the company time zone.") LocalDate receivedOn,
         @NotBlank @Pattern(regexp = "^(0|[1-9][0-9]*)\\.[0-9]{2}$") @DecimalMin(value = "0.00", inclusive = false) @Digits(integer = 17, fraction = 2)
         @JsonDeserialize(using = StrictDecimalStringDeserializer.class)
         @Schema(type = "string", format = "decimal", example = "100.00") String amount,

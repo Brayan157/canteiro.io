@@ -79,6 +79,7 @@ public class InvoiceSettlementService {
     private final ChangeRequestRepository requests;
     private final AuditEventRecorder audits;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
     private final tools.jackson.databind.ObjectMapper json;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -92,7 +93,7 @@ public class InvoiceSettlementService {
         String reason = unavailable(company, title, balance);
         CurrencyCode currency = contracts.findByIdAndCompanyId(title.getContractId(), company)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract")).getCurrency();
-        if (reason != null) return new Options(receivableId, title.getContractId(), currency, false, reason, today(), balance, Page.empty(pageable), TotalProposal.unavailable(reason));
+        if (reason != null) return new Options(receivableId, title.getContractId(), currency, false, reason, today(company), balance, Page.empty(pageable), TotalProposal.unavailable(reason));
         var eligibleOrigins = eligibleOrigins(company, title.getContractId());
         var candidates = ledger.candidates(company, receivableId, pageable);
         var capacities = capacities(company, receivableId, candidates.getContent().stream().map(InvoiceSettlementRepository.Candidate::invoiceId).toList());
@@ -107,7 +108,7 @@ public class InvoiceSettlementService {
             return new Option(candidate, itemReason == null && max.signum() > 0, max,
                     itemReason != null ? itemReason : max.signum() > 0 ? null : "SETTLEMENT_NO_ITEM_CAPACITY", itemCapacity);
         });
-        return new Options(receivableId, title.getContractId(), currency, true, null, today(), balance, page,
+        return new Options(receivableId, title.getContractId(), currency, true, null, today(company), balance, page,
                 totalProposal(company, title, balance, eligibleOrigins));
     }
 
@@ -157,7 +158,7 @@ public class InvoiceSettlementService {
         UUID company = tenants.requireCurrentTenant().companyId();
         var mode = authorization.requireChangeAuthorization(AccessModule.RECEIVABLES, ChangeOperation.CREATE);
         authorization.requirePermission(AccessModule.INVOICES, AccessAction.READ);
-        validateInput(command);
+        validateInput(company, command);
         ledger.lockOperation(company, command.operationId());
         String fingerprint = fingerprint(command);
         var existing = ledger.findOperation(company, command.operationId());
@@ -188,7 +189,7 @@ public class InvoiceSettlementService {
     public void apply(ChangeRequest request) {
         authorization.requirePermission(AccessModule.INVOICES, AccessAction.READ);
         var command = fromProposal(request.getSnapshot().proposedData().values());
-        validateInput(command);
+        validateInput(request.getCompanyId(), command);
         ledger.lockOperation(request.getCompanyId(), command.operationId());
         var intent = ledger.findOperation(request.getCompanyId(), command.operationId()).orElseThrow();
         if (!request.getId().equals(intent.requestId()) || intent.settlementId() != null || !intent.fingerprint().equals(fingerprint(command)))
@@ -213,7 +214,7 @@ public class InvoiceSettlementService {
     }
 
     private void validatePosition(UUID company, Receivable title, CreateInvoiceSettlementCommand command) {
-        validateDate(command.receivedOn());
+        validateDate(company, command.receivedOn());
         var balance = balances.calculate(company, title.getId());
         String reason = unavailable(company, title, balance);
         if (reason != null) throw conflict(reason, "This title is not eligible for an explicitly linked receipt.");
@@ -270,7 +271,7 @@ public class InvoiceSettlementService {
         // Explicit human amounts only; proportional attribution is never called for this flow.
         perAllocation.forEach((allocation, amount) -> origins.attributeSettlement(company, settlement.getId(), allocation, amount));
         var balance = balances.calculate(company, title.getId());
-        var updatedTitle = titles.updateStatus(title.withStatus(balance.statusOn(title, today())));
+        var updatedTitle = titles.updateStatus(title.withStatus(balance.statusOn(title, today(company))));
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("origin", requestId == null ? "direct" : "approved-change-request");
         metadata.put("operationId", command.operationId().toString());
@@ -311,12 +312,12 @@ public class InvoiceSettlementService {
                 .filter(com.renovar.canteiro.io.measurements.domain.MeasurementContractFinancialOrigin::eligible)
                 .map(com.renovar.canteiro.io.measurements.domain.MeasurementContractFinancialOrigin::id).collect(java.util.stream.Collectors.toSet());
     }
-    private LocalDate today() { return LocalDate.now(clock.withZone(ZoneOffset.UTC)); }
-    private void validateDate(LocalDate date) { if (date.isAfter(today())) throw invalid("receivedOn", "Must not be later than the current UTC calendar date."); }
-    private void validateInput(CreateInvoiceSettlementCommand command) {
+    private LocalDate today(UUID company) { return calendar.today(company); }
+    private void validateDate(UUID company, LocalDate date) { if (date.isAfter(today(company))) throw invalid("receivedOn", "A data do recebimento não pode ser posterior à data de hoje no fuso da empresa."); }
+    private void validateInput(UUID company, CreateInvoiceSettlementCommand command) {
         if (command == null || command.operationId() == null || command.receivableId() == null || command.receivedOn() == null || command.paymentMethod() == null
                 || command.items() == null || command.items().isEmpty() || command.items().size() > 100) throw invalid("items", "Required receipt identity and 1 to 100 manual lines.");
-        validateDate(command.receivedOn()); money(command.amount(), "amount");
+        validateDate(company, command.receivedOn()); money(command.amount(), "amount");
         if (command.note() != null && command.note().length() > 1000) throw invalid("note", "Maximum 1000 characters.");
         if (command.justification() != null && command.justification().length() > 1000) throw invalid("justification", "Maximum 1000 characters.");
         var ids = new HashSet<UUID>(); BigDecimal sum = BigDecimal.ZERO;

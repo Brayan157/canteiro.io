@@ -12,9 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.UUID;
 
 @Service
@@ -25,7 +23,7 @@ public class GetReceivableBalanceUseCase {
     private final AccessAuthorizationService accessAuthorizationService;
     private final ReceivableRepository receivableRepository;
     private final CalculateReceivableBalanceUseCase calculateReceivableBalanceUseCase;
-    private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
     private final ReceivableSettlementCreationPolicy creationPolicy;
 
     @Transactional(readOnly = true)
@@ -35,11 +33,11 @@ public class GetReceivableBalanceUseCase {
         Receivable receivable = receivableRepository.findByIdAndCompanyId(receivableId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
         ReceivableBalance balance = calculateReceivableBalanceUseCase.calculate(companyId, receivableId);
-        return new ReceivableBalanceSnapshot(receivable, balance, balance.statusOn(receivable, LocalDate.now(clock)));
+        return new ReceivableBalanceSnapshot(receivable, balance, balance.statusOn(receivable, calendar.today(companyId)));
     }
 
     public LocalDate maximumReceivedOn() {
-        return LocalDate.now(clock.withZone(ZoneOffset.UTC));
+        return calendar.today(tenantContextHolder.requireCurrentTenant().companyId());
     }
 
     public boolean settlementCreationAvailable() {

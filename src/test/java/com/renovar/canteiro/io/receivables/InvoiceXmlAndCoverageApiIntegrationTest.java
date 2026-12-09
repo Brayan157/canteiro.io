@@ -353,6 +353,25 @@ class InvoiceXmlAndCoverageApiIntegrationTest extends AbstractPostgresIntegratio
         assertEquals("INVOICE_SERVICE_GROUP_ALREADY_DOCUMENTED",register(f,"AGAIN",List.of(line(a,"100.00")),409).path("reason").asText());
         assertEquals(2,count("invoice",f));
     }
+    @Test void contractDiscountOfTheChargeIsApportionedSoBothServicesCanBeDocumentedAndReported()throws Exception{
+        var f=fixture();grantWorkBilling(f,true);
+        discounts.save(ContractDiscount.create(f.companyId(),f.contractId(),DiscountType.FIXED,new BigDecimal("50.00")));
+        var charge=charge(f);var a=allocation(f,charge,"Estrutura","500.00");var b=allocation(f,charge,"Acabamento","450.00");
+        var discount=allocations.save(BillingAllocation.createContractDiscount(f.companyId(),charge.getId(),f.contractId(),new BigDecimal("-50.00")).activate());
+        var coverage=read(f,charge);
+        assertTrue(coverage.path("available").asBoolean());assertEquals("900.00",coverage.path("amount").asText());
+        assertEquals("473.68",group(coverage,a).path("amount").asText());assertEquals("426.32",group(coverage,b).path("amount").asText());
+        assertTrue(group(coverage,a).path("selectable").asBoolean());
+        assertEquals("INVOICE_SERVICE_GROUP_INCOMPLETE",register(f,"GROSS",List.of(line(a,"500.00")),409).path("reason").asText());
+        assertEquals("INVOICE_CONTRACT_DISCOUNT_ALREADY_APPORTIONED",register(f,"DISC",List.of(line(a,"500.00"),line(discount,"-50.00")),409).path("reason").asText());
+        register(f,"NF-A",List.of(line(a,"473.68")),201);
+        register(f,"NF-B",List.of(line(b,"426.32")),201);
+        var covered=read(f,charge);
+        assertEquals("900.00",covered.path("documentedAmount").asText());assertEquals("0.00",covered.path("remainingToDocumentAmount").asText());
+        String pdf=billingPdf(f,"/api/v1/company/billing-control/contracts/"+f.contractId()+"/report/pdf");
+        assertTrue(pdf.contains("473,68")&&pdf.contains("426,32"),pdf);
+        assertTrue(!pdf.contains("Indisponível"),pdf);
+    }
     @Test void allOriginsOfTheSameChargedServiceMustBeIncludedTogether()throws Exception{
         var f=fixture();var charge=charge(f);var first=allocation(f,charge,"Mesmo serviço","40.00");
         var second=allocations.save(BillingAllocation.createService(f.companyId(),charge.getId(),f.contractId(),first.getContractServiceId(),new BigDecimal("60.00")).activate());

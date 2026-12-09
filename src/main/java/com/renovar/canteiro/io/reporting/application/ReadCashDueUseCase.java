@@ -47,6 +47,7 @@ public class ReadCashDueUseCase {
     private final PayableRepository payables;
     private final PayableSettlementRepository settlements;
     private final Clock clock;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Result read(UUID workId, int horizonDays) {
@@ -66,7 +67,7 @@ public class ReadCashDueUseCase {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "horizonDays must be between 1 and 365.");
         }
         Instant calculatedAt = clock.instant();
-        LocalDate asOf = calculatedAt.atOffset(ZoneOffset.UTC).toLocalDate();
+        LocalDate asOf = calendar.dateOf(companyId, calculatedAt);
         LocalDate through = asOf.plusDays(horizonDays - 1L);
 
         var inflows = new EnumMap<CurrencyCode, DueTotals>(CurrencyCode.class);

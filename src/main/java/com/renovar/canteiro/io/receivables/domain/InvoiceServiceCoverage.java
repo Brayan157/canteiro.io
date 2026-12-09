@@ -29,18 +29,38 @@ public final class InvoiceServiceCoverage {
         };}
     }
     private record Key(UUID installment,UUID service) { }
+    /**
+     * Agrupa as alocações ativas por cobrança/serviço. Linhas legadas de desconto do contrato (negativas, sem serviço)
+     * são rateadas entre os grupos da mesma cobrança ({@link ContractDiscountApportionment}); o valor de cada origem
+     * passa a ser o líquido documentável na NF. A linha de desconto nunca vira item de NF.
+     */
     public static List<Group> groups(UUID company,UUID contract,Collection<BillingAllocation> allocations,Map<UUID,BigDecimal> documented){
         Map<Key,List<BillingAllocation>> grouped=new LinkedHashMap<>();Set<UUID> review=new java.util.HashSet<>();
+        Map<UUID,List<BillingAllocation>> byInstallment=new LinkedHashMap<>();
         for(var a:allocations){
             if(!company.equals(a.getCompanyId())||!contract.equals(a.getContractId()))throw new InvoiceServiceCoverageViolation("INVOICE_SERVICE_GROUP_REVIEW_REQUIRED");
             if(a.getStatus()!=BillingAllocationStatus.ACTIVE)continue;
+            byInstallment.computeIfAbsent(a.getBillingInstallmentId(),k->new ArrayList<>()).add(a);
+            if(a.getType()==BillingAllocationType.CONTRACT_DISCOUNT&&a.getContractServiceId()==null&&a.getAllocatedAmount().signum()<0){
+                // Desconto já documentado como item próprio (histórico) não pode ser rateado de novo.
+                BigDecimal discountDocumented=documented.get(a.getId());
+                if(discountDocumented==null||discountDocumented.signum()!=0)review.add(a.getBillingInstallmentId());
+                continue;
+            }
             if(a.getType()!=BillingAllocationType.SERVICE||a.getContractServiceId()==null||a.getAllocatedAmount().signum()<=0){review.add(a.getBillingInstallmentId());continue;}
             grouped.computeIfAbsent(new Key(a.getBillingInstallmentId(),a.getContractServiceId()),k->new ArrayList<>()).add(a);
         }
+        Map<UUID,BigDecimal> discountShares=new java.util.HashMap<>();
+        byInstallment.forEach((installment,lines)->{
+            if(review.contains(installment))return;
+            ContractDiscountApportionment.apportion(lines).ifPresentOrElse(discountShares::putAll,()->review.add(installment));
+        });
         List<Group> result=new ArrayList<>();
         for(var e:grouped.entrySet()){
             var key=e.getKey();var origins=e.getValue().stream().sorted(Comparator.comparing(a->a.getId().toString()))
-                    .map(a->new Origin(a.getId(),a.getMeasurementContractCompositionId(),a.getAllocatedAmount(),documented.get(a.getId()))).toList();
+                    .map(a->new Origin(a.getId(),a.getMeasurementContractCompositionId(),
+                            a.getAllocatedAmount().subtract(discountShares.getOrDefault(a.getId(),BigDecimal.ZERO)).setScale(2),
+                            documented.get(a.getId()))).toList();
             boolean known=origins.stream().allMatch(o->o.documentedAmount()!=null&&o.documentedAmount().signum()>=0&&o.documentedAmount().compareTo(o.amount())<=0);
             State state=!known||review.contains(key.installment())?State.REVIEW_REQUIRED:
                     origins.stream().allMatch(o->o.documentedAmount().signum()==0)?State.NOT_DOCUMENTED:
@@ -52,6 +72,12 @@ public final class InvoiceServiceCoverage {
         return result.stream().sorted(Comparator.comparing(g->g.id().toString())).toList();
     }
     public static void requireCompleteSelection(List<Group> groups,Map<UUID,BigDecimal> requested){
+        requireCompleteSelection(groups,requested,Set.of());
+    }
+    /** @param contractDiscountAllocationIds linhas de desconto do contrato do escopo: nunca são itens de NF, pois já estão rateadas. */
+    public static void requireCompleteSelection(List<Group> groups,Map<UUID,BigDecimal> requested,Set<UUID> contractDiscountAllocationIds){
+        if(requested.keySet().stream().anyMatch(contractDiscountAllocationIds::contains))
+            throw new InvoiceServiceCoverageViolation("INVOICE_CONTRACT_DISCOUNT_ALREADY_APPORTIONED");
         Set<UUID> found=new java.util.HashSet<>();
         for(var group:groups){
             Set<UUID> ids=group.origins().stream().map(Origin::billingAllocationId).collect(Collectors.toSet());

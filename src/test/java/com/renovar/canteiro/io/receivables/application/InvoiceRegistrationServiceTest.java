@@ -158,7 +158,7 @@ class InvoiceRegistrationServiceTest {
                         billingAllocationRepository, invoiceRepository, invoiceItemRepository,
                         new CalculateInvoiceAllocationBalanceUseCase(billingAllocationRepository, invoiceItemRepository),
                         calculateContractBillingBalanceUseCase,
-                        changeRequestService, auditEventRecorder, org.mockito.Mockito.mock(CaptureInvoiceFinancialSnapshotService.class)));
+                        changeRequestService, auditEventRecorder, org.mockito.Mockito.mock(CaptureInvoiceFinancialSnapshotService.class), com.renovar.canteiro.io.shared.domain.FixedBusinessCalendar.utc()));
     }
 
     private CreateRegisteredInvoiceCommand command(UUID contractId, UUID allocationId, String amount) {
