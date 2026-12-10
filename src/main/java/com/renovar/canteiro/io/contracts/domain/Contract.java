@@ -110,17 +110,17 @@ public final class Contract {
 
     private static void validateDates(LocalDate startedOn, LocalDate expectedCompletionOn, LocalDate completedOn) {
         if (startedOn != null && expectedCompletionOn != null && expectedCompletionOn.isBefore(startedOn)) {
-            throw new IllegalArgumentException("Contract expected completion must not precede its start date");
+            throw new IllegalArgumentException("A previsão de conclusão do contrato não pode ser antes do início.");
         }
         if (startedOn != null && completedOn != null && completedOn.isBefore(startedOn)) {
-            throw new IllegalArgumentException("Contract completion must not precede its start date");
+            throw new IllegalArgumentException("A conclusão do contrato não pode ser antes do início.");
         }
     }
 
     private static String requireName(String value) {
         String normalized = normalize(value);
         if (normalized == null) {
-            throw new IllegalArgumentException("Contract name is required");
+            throw new IllegalArgumentException("Informe o nome do contrato.");
         }
         return normalized;
     }

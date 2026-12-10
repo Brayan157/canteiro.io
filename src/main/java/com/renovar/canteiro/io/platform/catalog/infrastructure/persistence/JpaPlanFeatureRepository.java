@@ -25,7 +25,7 @@ public class JpaPlanFeatureRepository implements PlanFeatureRepository {
             );
         }
         PlanFeatureJpaEntity entity = planFeatureJpaRepository.findById(planFeature.getId())
-                .orElseThrow(() -> new IllegalStateException("Plan feature must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O recurso não existe."));
         planFeaturePersistenceMapper.updateJpaEntity(entity, planFeature);
         return planFeaturePersistenceMapper.toDomain(planFeatureJpaRepository.save(entity));
     }

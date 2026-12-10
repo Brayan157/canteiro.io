@@ -175,7 +175,7 @@ public class AuthenticationController {
     private String requireRefreshToken(HttpServletRequest request) {
         String refreshToken = findRefreshToken(request);
         if (refreshToken == null) {
-            throw new InvalidAuthenticationException("Refresh token is invalid or expired");
+            throw new InvalidAuthenticationException("Sua sessão expirou. Entre novamente.");
         }
         return refreshToken;
     }

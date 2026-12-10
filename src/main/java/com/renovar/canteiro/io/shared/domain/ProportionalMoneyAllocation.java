@@ -14,11 +14,11 @@ public final class ProportionalMoneyAllocation {
     private ProportionalMoneyAllocation() { }
     public static Map<UUID, BigDecimal> allocate(BigDecimal amount, Map<UUID, BigDecimal> weights) {
         if(weights.values().stream().anyMatch(w->w==null||w.signum()<0||w.scale()>2))
-            throw new IllegalArgumentException("Attribution requires non-negative canonical money weights");
+            throw new IllegalArgumentException("A divisão exige valores não negativos.");
         List<UUID> ids = weights.keySet().stream().sorted(Comparator.comparing(UUID::toString)).toList();
         BigDecimal total = weights.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
         amount = amount.setScale(2, RoundingMode.UNNECESSARY);
-        if (amount.signum() < 0 || amount.compareTo(total) > 0) throw new IllegalArgumentException("Attribution exceeds its positive origin capacity");
+        if (amount.signum() < 0 || amount.compareTo(total) > 0) throw new IllegalArgumentException("O valor passa do disponível na origem.");
         Map<UUID, BigDecimal> result = new LinkedHashMap<>();
         BigDecimal assigned = BigDecimal.ZERO.setScale(2);
         for (UUID id : ids) {
@@ -33,7 +33,7 @@ public final class ProportionalMoneyAllocation {
             BigDecimal extra = available.min(remaining);
             result.put(id, result.get(id).add(extra)); remaining = remaining.subtract(extra);
         }
-        if (remaining.signum() != 0) throw new IllegalStateException("Money attribution did not close");
+        if (remaining.signum() != 0) throw new IllegalStateException("A divisão dos valores não fechou.");
         return Collections.unmodifiableMap(result);
     }
 
@@ -44,10 +44,10 @@ public final class ProportionalMoneyAllocation {
      */
     public static Map<UUID, BigDecimal> allocateNearest(BigDecimal amount, Map<UUID, BigDecimal> weights) {
         if(weights.values().stream().anyMatch(w->w==null||w.signum()<0||w.scale()>2))
-            throw new IllegalArgumentException("Attribution requires non-negative canonical money weights");
+            throw new IllegalArgumentException("A divisão exige valores não negativos.");
         BigDecimal total = weights.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
         amount = amount.setScale(2, RoundingMode.UNNECESSARY);
-        if (amount.signum() < 0 || amount.compareTo(total) > 0) throw new IllegalArgumentException("Attribution exceeds its positive origin capacity");
+        if (amount.signum() < 0 || amount.compareTo(total) > 0) throw new IllegalArgumentException("O valor passa do disponível na origem.");
         Map<UUID, BigDecimal> result = new LinkedHashMap<>();
         Map<UUID, BigDecimal> remainders = new LinkedHashMap<>();
         BigDecimal assigned = BigDecimal.ZERO.setScale(2);

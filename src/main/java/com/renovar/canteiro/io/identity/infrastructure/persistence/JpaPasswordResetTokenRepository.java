@@ -23,7 +23,7 @@ public class JpaPasswordResetTokenRepository implements PasswordResetTokenReposi
         }
 
         PasswordResetTokenJpaEntity entity = passwordResetTokenJpaRepository.findById(passwordResetToken.getId())
-                .orElseThrow(() -> new IllegalStateException("Password reset token must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O link de troca de senha não existe."));
         passwordResetTokenPersistenceMapper.updateJpaEntity(entity, passwordResetToken);
         return passwordResetTokenPersistenceMapper.toDomain(passwordResetTokenJpaRepository.save(entity));
     }

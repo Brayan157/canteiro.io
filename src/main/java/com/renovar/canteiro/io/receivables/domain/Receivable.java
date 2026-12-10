@@ -38,7 +38,7 @@ public final class Receivable {
         this.issuedOn = issuedOn;
         this.dueOn = require(dueOn, "Receivable due date is required");
         if (issuedOn != null && dueOn.isBefore(issuedOn)) {
-            throw new IllegalArgumentException("Receivable due date must not precede its issue date");
+            throw new IllegalArgumentException("O vencimento do título não pode ser antes da emissão.");
         }
         this.originalAmount = positiveAmount(originalAmount);
         this.status = require(status, "Receivable status is required");
@@ -67,14 +67,14 @@ public final class Receivable {
     }
 
     public Receivable cancel() {
-        if (status == ReceivableStatus.CANCELLED) throw new IllegalStateException("Receivable is already cancelled");
+        if (status == ReceivableStatus.CANCELLED) throw new IllegalStateException("Este título já está cancelado.");
         return withStatus(ReceivableStatus.CANCELLED);
     }
 
     private static BigDecimal positiveAmount(BigDecimal value) {
         BigDecimal normalized = require(value, "Receivable original amount is required").setScale(2, RoundingMode.HALF_UP);
         if (normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Receivable original amount must be positive");
+            throw new IllegalArgumentException("O valor do título precisa ser positivo.");
         }
         return normalized;
     }

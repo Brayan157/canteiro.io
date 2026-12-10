@@ -122,7 +122,7 @@ public class AuditEventRecorder {
             Map<String, Object> metadata
     ) {
         var operator = platformOperatorContextHolder.currentOperator()
-                .orElseThrow(() -> new IllegalStateException("A trusted platform actor context is required"));
+                .orElseThrow(() -> new IllegalStateException("Não foi possível identificar o usuário da plataforma."));
         AuditPayload safeMetadata = toMetadataPayload(metadata);
         return auditEventRepository.append(AuditEvent.create(
                 companyId,
@@ -138,6 +138,15 @@ public class AuditEventRecorder {
         ));
     }
 
+    /** Evento de acesso de um usuário de empresa, sem contexto de requisição autenticada (login, logout, ativação). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AuditEvent recordSecurityEvent(UUID companyId, UUID userId, AuditAction action, Map<String, Object> metadata) {
+        AuditPayload safeMetadata = toMetadataPayload(metadata);
+        return auditEventRepository.append(AuditEvent.create(companyId, userId, AuditActorType.COMPANY_USER, AuditModule.SECURITY,
+                action, "UserSession", userId, null, null, safeMetadata, clock.instant(),
+                auditPresentationService.capture(companyId, userId, AuditActorType.COMPANY_USER, action, "UserSession", userId, safeMetadata.values())));
+    }
+
     private AuditActor resolveActor() {
         return tenantContextHolder.currentTenant()
                 .map(tenant -> new AuditActor(tenant.userId(), tenant.companyId(), AuditActorType.COMPANY_USER))
@@ -148,7 +157,7 @@ public class AuditEventRecorder {
                                 .orElse(null),
                         AuditActorType.PLATFORM_USER
                 )))
-                .orElseThrow(() -> new IllegalStateException("A trusted actor context is required to record an audit event"));
+                .orElseThrow(() -> new IllegalStateException("Não foi possível identificar quem fez a ação para registrar a auditoria."));
     }
 
     private AuditPayload toPayload(Map<String, Object> data) {

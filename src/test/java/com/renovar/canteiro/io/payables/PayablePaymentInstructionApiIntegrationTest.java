@@ -144,7 +144,7 @@ class PayablePaymentInstructionApiIntegrationTest extends PayableCatalogApiInteg
     Map<String,Object> request(long version,Map<String,String> details){return Map.of("expectedVersion",version,"details",details);}
     Map<String,String> pix(String key){return Map.of("type","PIX","pixKeyType","EMAIL","pixKey",key);}
     String titleSnapshot(String title){return jdbc.queryForObject("select to_jsonb(p)::text from payable p where id=?",String.class,UUID.fromString(title));}
-    void assertSafeAudit(Actor owner,String... excluded){String text=jdbc.queryForObject("select string_agg(coalesce(before_data::text,'')||coalesce(after_data::text,'')||coalesce(metadata::text,''),'') from audit_event where company_id=?",String.class,owner.company());
+    void assertSafeAudit(Actor owner,String... excluded){String text=jdbc.queryForObject("select string_agg(coalesce(before_data::text,'')||coalesce(after_data::text,'')||coalesce(metadata::text,''),'') from audit_event where company_id=? and module<>'SECURITY'",String.class,owner.company());
         for(String value:excluded)assertFalse(text.contains(value),"Sensitive value leaked into audit");}
     MockMultipartFile pdf()throws Exception{try(var doc=new PDDocument();var bytes=new ByteArrayOutputStream()){
         doc.addPage(new PDPage());doc.save(bytes);return new MockMultipartFile("file","private-upload-name.pdf","application/pdf",bytes.toByteArray());}}

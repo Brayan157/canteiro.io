@@ -65,7 +65,7 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
                 .retrieve()
                 .body(AsaasCustomerResponse.class));
         if (response == null || response.id() == null || response.id().isBlank()) {
-            throw new PaymentGatewayException("Asaas sandbox returned a customer without an id");
+            throw new PaymentGatewayException("O Asaas sandbox devolveu um cliente sem ID.");
         }
         return new PaymentGatewayCustomerResult(response.id());
     }
@@ -85,22 +85,37 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
                 .retrieve()
                 .body(AsaasChargeResponse.class));
         if (response == null || response.id() == null || response.id().isBlank()) {
-            throw new PaymentGatewayException("Asaas sandbox returned a charge without an id");
+            throw new PaymentGatewayException("O Asaas sandbox devolveu uma cobrança sem ID.");
         }
-        return new PaymentGatewayChargeResult(response.id(), toGatewayChargeStatus(response.status()));
+        return new PaymentGatewayChargeResult(response.id(), toGatewayChargeStatus(response.status()), response.invoiceUrl());
+    }
+
+    @Override
+    public void confirmReceivedOutside(String externalChargeId, LocalDate paidOn, java.math.BigDecimal amount) {
+        if (externalChargeId == null || externalChargeId.isBlank() || paidOn == null || amount == null) {
+            throw new IllegalArgumentException("Informe a cobrança, a data e o valor recebido.");
+        }
+        AsaasChargeResponse response = execute(() -> restClient.post()
+                .uri("/payments/{id}/receiveInCash", externalChargeId.trim())
+                .body(new AsaasReceiveInCashRequest(paidOn, amount, false))
+                .retrieve()
+                .body(AsaasChargeResponse.class));
+        if (response == null || toGatewayChargeStatus(response.status()) != PaymentGatewayChargeStatus.CONFIRMED) {
+            throw new PaymentGatewayException("O Asaas não confirmou o recebimento manual.");
+        }
     }
 
     @Override
     public PaymentGatewayChargeStatus findChargeStatus(String externalChargeId) {
         if (externalChargeId == null || externalChargeId.isBlank()) {
-            throw new IllegalArgumentException("External charge id is required");
+            throw new IllegalArgumentException("Informe o ID externo da cobrança.");
         }
         AsaasChargeResponse response = execute(() -> restClient.get()
                 .uri("/payments/{id}", externalChargeId.trim())
                 .retrieve()
                 .body(AsaasChargeResponse.class));
         if (response == null || response.id() == null || response.id().isBlank()) {
-            throw new PaymentGatewayException("Asaas sandbox returned a charge without an id");
+            throw new PaymentGatewayException("O Asaas sandbox devolveu uma cobrança sem ID.");
         }
         return toGatewayChargeStatus(response.status());
     }
@@ -111,7 +126,7 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
         try {
             AsaasWebhookPayload payload = objectMapper.readValue(request.rawPayload(), AsaasWebhookPayload.class);
             if (payload.payment() == null || payload.payment().id() == null) {
-                throw new PaymentGatewayException("Asaas webhook does not identify a payment");
+                throw new PaymentGatewayException("O webhook do Asaas não identifica o pagamento.");
             }
             Map<String, String> attributes = new LinkedHashMap<>();
             putIfPresent(attributes, "status", payload.payment().status());
@@ -129,7 +144,7 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
         } catch (PaymentGatewayException exception) {
             throw exception;
         } catch (RuntimeException exception) {
-            throw new PaymentGatewayException("Asaas webhook payload is invalid", exception);
+            throw new PaymentGatewayException("O conteúdo do webhook do Asaas é inválido.", exception);
         }
     }
 
@@ -144,23 +159,23 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
 
     private PaymentGatewayWebhookEventType toGatewayWebhookEventType(String event) {
         if (event == null) {
-            throw new PaymentGatewayException("Asaas webhook event type is required");
+            throw new PaymentGatewayException("O webhook do Asaas veio sem tipo de evento.");
         }
         return switch (event) {
             case "PAYMENT_CREATED" -> PaymentGatewayWebhookEventType.CHARGE_CREATED;
             case "PAYMENT_CONFIRMED", "PAYMENT_RECEIVED" -> PaymentGatewayWebhookEventType.CHARGE_CONFIRMED;
             case "PAYMENT_OVERDUE" -> PaymentGatewayWebhookEventType.CHARGE_OVERDUE;
             case "PAYMENT_DELETED", "PAYMENT_REFUNDED" -> PaymentGatewayWebhookEventType.CHARGE_CANCELLED;
-            default -> throw new PaymentGatewayException("Unsupported Asaas webhook event: " + event);
+            default -> throw new PaymentGatewayException("Evento de webhook do Asaas não suportado: " + event);
         };
     }
 
     private PaymentGatewayChargeStatus toGatewayChargeStatus(String status) {
         if (status == null) {
-            throw new PaymentGatewayException("Asaas charge status is required");
+            throw new PaymentGatewayException("A situação da cobrança no Asaas veio vazia.");
         }
         return switch (status) {
-            case "CONFIRMED", "RECEIVED" -> PaymentGatewayChargeStatus.CONFIRMED;
+            case "CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH" -> PaymentGatewayChargeStatus.CONFIRMED;
             case "OVERDUE" -> PaymentGatewayChargeStatus.OVERDUE;
             case "REFUNDED", "REFUND_REQUESTED", "DELETED" -> PaymentGatewayChargeStatus.CANCELLED;
             default -> PaymentGatewayChargeStatus.PENDING;
@@ -180,7 +195,7 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
             return call.execute();
         } catch (RestClientResponseException exception) {
             throw new PaymentGatewayException(
-                    "Asaas sandbox request failed with HTTP " + exception.getStatusCode().value(), exception
+                    "A requisição ao Asaas sandbox falhou com HTTP " + exception.getStatusCode().value(), exception
             );
         } catch (RestClientException exception) {
             throw new PaymentGatewayException("Asaas sandbox request failed", exception);
@@ -221,7 +236,10 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
     ) {
     }
 
-    private record AsaasChargeResponse(String id, String status) {
+    private record AsaasChargeResponse(String id, String status, String invoiceUrl) {
+    }
+
+    private record AsaasReceiveInCashRequest(LocalDate paymentDate, java.math.BigDecimal value, boolean notifyCustomer) {
     }
 
     private record AsaasWebhookPayload(

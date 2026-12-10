@@ -24,7 +24,7 @@ public class JpaUserRoleRepository implements UserRoleRepository {
             );
         }
         UserRoleJpaEntity entity = userRoleJpaRepository.findById(userRole.getId())
-                .orElseThrow(() -> new IllegalStateException("User role must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O papel do usuário não existe."));
         userRolePersistenceMapper.updateJpaEntity(entity, userRole);
         return userRolePersistenceMapper.toDomain(userRoleJpaRepository.save(entity));
     }

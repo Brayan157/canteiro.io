@@ -13,7 +13,7 @@ import java.util.UUID;
 
 @Schema(description = "Official title and current financialPosition, requiring RECEIVABLES.READ. originalAmount/status remain persisted face value/status. Financial totals are canonical and separate cash, credits, withholding and outstanding; no tax/settlement payload or measurement content. No cross-currency aggregation.",
         requiredProperties = {"id", "contractId", "contractName", "workId", "workName", "finalCustomerId", "finalCustomerName",
-                "billingInstallmentId", "financialGroupId", "dueOn", "status", "currency", "originalAmount", "createdAt", "updatedAt", "financialPosition"})
+                "billingInstallmentId", "financialGroupId", "dueOn", "status", "currency", "originalAmount", "createdAt", "updatedAt", "financialPosition", "payer"})
 public record ReceivableSummaryResponse(UUID id, @Schema(types = {"string", "null"}) String reference,
         UUID contractId, String contractName, @Schema(types = {"string", "null"}) String contractReference,
         @Schema(types = {"string", "null"}) String contractIdentifier,
@@ -27,12 +27,18 @@ public record ReceivableSummaryResponse(UUID id, @Schema(types = {"string", "nul
         CurrencyCode currency,
         @JsonSerialize(using = CanonicalMoneySerializer.class)
         @Schema(type = "string", format = "decimal", pattern = "^(0|[1-9][0-9]*)\\.[0-9]{2}$", example = "99.90") BigDecimal originalAmount,
-        Instant createdAt, Instant updatedAt, ReceivableFinancialPositionResponse financialPosition) {
+        Instant createdAt, Instant updatedAt, ReceivableFinancialPositionResponse financialPosition,
+        @Schema(description = "Who pays this title. The company that received the invoice when it is an authorized company of the contract; otherwise the work customer. finalCustomer* fields keep the work customer.") Payer payer) {
+    @Schema(name = "ReceivablePayer", requiredProperties = {"customerId", "name", "workCustomer"})
+    public record Payer(UUID customerId, String name, boolean workCustomer,
+                        @Schema(types = {"string", "null"}, allowableValues = {"INVOICE_XML", "MANUAL"}, description = "INVOICE_XML: taken from the confirmed invoice XML. MANUAL: changed by a user. Null: work customer.") String source) { }
+
     public static ReceivableSummaryResponse from(ReceivableReadProjection v) {
         return new ReceivableSummaryResponse(v.id(), v.reference(), v.contractId(), v.contractName(), v.contractReference(),
                 v.contractIdentifier(), v.workId(), v.workName(), v.workReference(), v.finalCustomerId(), v.finalCustomerName(),
                 v.billingInstallmentId(), v.billingInstallmentReference(), v.financialGroupId(), v.renegotiationSourceReceivableId(),
                 v.renegotiationSourceReference(), v.issuedOn(), v.dueOn(), v.status(), v.currency(), v.originalAmount(), v.createdAt(), v.updatedAt(),
-                ReceivableFinancialPositionResponse.from(v.financialPosition()));
+                ReceivableFinancialPositionResponse.from(v.financialPosition()),
+                new Payer(v.payerCustomerId(), v.payerName(), v.payerIsWorkCustomer(), v.payerSource()));
     }
 }

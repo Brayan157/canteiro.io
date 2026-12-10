@@ -338,10 +338,11 @@ class ManualInvoiceSettlementApiIntegrationTest extends AbstractPostgresIntegrat
         var f=fixture(false);lifecycleGrant(f);
         assertEquals("SERVICE_NOT_FULLY_SETTLED",call(f,put(serviceStatus(f,0).replace("/status","")),Map.of("name","Serviço 0","status","COMPLETED","quantity","1.0000","unitPrice","60.00"),409).path("reason").asText());
         assertEquals("CONTRACT_HAS_NON_TERMINAL_SERVICES",call(f,put(contractPath(f)),Map.of("name","Contrato","status","COMPLETED"),409).path("reason").asText());
-        var before=snapshot(f,false);
-        call(f,post(contractPath(f)+"/services"),Map.of("name","Não recebido","status","COMPLETED","quantity","1.0000","unitPrice","1.00"),409);
-        assertEquals(before,snapshot(f,false));
+        // Decisão de produto: um serviço novo pode ser lançado já concluído (ex.: executado antes do cadastro).
+        call(f,post(contractPath(f)+"/services"),Map.of("name","Não recebido","status","COMPLETED","quantity","1.0000","unitPrice","1.00"),201);
         call(f,post(contractPath(f)+"/services"),Map.of("name","Sem valor","status","COMPLETED","quantity","1.0000","unitPrice","0.00"),201);
+        // Já um serviço existente só conclui com a posição financeira quitada.
+        assertEquals("SERVICE_NOT_FULLY_SETTLED",call(f,put(serviceStatus(f,0).replace("/status","")),Map.of("name","Serviço 0","status","COMPLETED","quantity","1.0000","unitPrice","60.00"),409).path("reason").asText());
     }
 
     @Test void lifecycleConcurrentContractCompletionAndChildCreationRemainConsistent() throws Exception {
@@ -1124,6 +1125,80 @@ class ManualInvoiceSettlementApiIntegrationTest extends AbstractPostgresIntegrat
         assertEquals(new BigDecimal("0.00"), jdbc.queryForObject("select sum(amount) from receivable_settlement_allocation where company_id=? and billing_allocation_id=?", BigDecimal.class, f.companyId(), f.items().getFirst().getBillingAllocationId()));
     }
 
+    @Test void receiptKeepsDestinationAccountProofAndPdfReceiptAndOverdueTitlesShowInDelinquency() throws Exception {
+        var f = fixture(false);
+        grant(f, AccessModule.RECEIVABLES, AccessAction.UPDATE_DIRECT); grant(f, AccessModule.RECEIVABLES, AccessAction.EXPORT);
+        grant(f, AccessModule.RECEIVABLES, AccessAction.CANCEL_DIRECT);
+        var reader = actor(f, AccessAction.READ);
+        call(reader, post("/api/v1/company/bank-accounts"), Map.of("label", "Conta sem permissão"), 403);
+        var account = call(f, post("/api/v1/company/bank-accounts"), Map.of("label", "Conta principal", "bankName", "Banco Teste", "branch", "0001", "accountNumber", "12345-6"), 201);
+        assertEquals("Conta principal", account.path("label").asText());
+        assertEquals("BANK_ACCOUNT_LABEL_TAKEN", call(f, post("/api/v1/company/bank-accounts"), Map.of("label", " conta   PRINCIPAL "), 409).path("reason").asText());
+        var spare = call(f, post("/api/v1/company/bank-accounts"), Map.of("label", "Caixa reserva"), 201);
+        mvc.perform(post("/api/v1/company/bank-accounts/" + spare.path("id").asText() + "/deactivation").with(jwt().jwt(t -> t.subject(f.userId().toString()))))
+                .andExpect(status().isNoContent());
+        assertEquals(1, call(reader, get("/api/v1/company/bank-accounts"), null, 200).size());
+
+        var inactive = body(f, "30.00", "20.00"); inactive.put("destinationAccountId", spare.path("id").asText());
+        assertEquals("destinationAccountId", call(f, post(base(f) + "/invoice-settlements"), inactive, 400).at("/violations/0/field").asText());
+        var withAccount = body(f, "30.00", "20.00"); withAccount.put("destinationAccountId", account.path("id").asText());
+        String settlementId = call(f, post(base(f) + "/invoice-settlements"), withAccount, 201).at("/settlement/id").asText();
+        var documents = call(reader, get(base(f) + "/settlement-documents"), null, 200);
+        assertEquals(settlementId, documents.at("/0/settlementId").asText());
+        assertEquals("Conta principal", documents.at("/0/destinationAccount/label").asText());
+
+        byte[] pdf = com.renovar.canteiro.io.shared.infrastructure.pdf.ReceiptPdf.render(new com.renovar.canteiro.io.shared.infrastructure.pdf.ReceiptPdf.Document(
+                "Comprovante Pix", null, null, "Pagamento de teste", List.of(), null));
+        String attachments = base(f) + "/settlements/" + settlementId + "/attachments";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(attachments)
+                        .file(new org.springframework.mock.web.MockMultipartFile("file", "falso.png", "image/png", "não é imagem".getBytes()))
+                        .with(jwt().jwt(t -> t.subject(f.userId().toString()))))
+                .andExpect(status().isUnsupportedMediaType()).andExpect(jsonPath("$.reason").value("RECEIPT_ATTACHMENT_TYPE"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(attachments)
+                        .file(new org.springframework.mock.web.MockMultipartFile("file", "comprovante.pdf", "application/pdf", pdf))
+                        .with(jwt().jwt(t -> t.subject(reader.userId().toString()))))
+                .andExpect(status().isForbidden());
+        var stored = json.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(attachments)
+                        .file(new org.springframework.mock.web.MockMultipartFile("file", "comprovante.pdf", "application/pdf", pdf))
+                        .with(jwt().jwt(t -> t.subject(f.userId().toString()))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        byte[] downloaded = mvc.perform(get(attachments + "/" + stored.path("id").asText() + "/download").with(jwt().jwt(t -> t.subject(reader.userId().toString()))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertTrue(Arrays.equals(pdf, downloaded));
+        assertEquals(1, call(reader, get(base(f) + "/settlement-documents"), null, 200).at("/0/attachments").size());
+
+        String receiptPath = base(f) + "/settlements/" + settlementId + "/receipt";
+        mvc.perform(get(receiptPath).with(jwt().jwt(t -> t.subject(reader.userId().toString())))).andExpect(status().isForbidden());
+        byte[] receipt = mvc.perform(get(receiptPath).with(jwt().jwt(t -> t.subject(f.userId().toString()))))
+                .andExpect(status().isOk()).andExpect(content().contentType("application/pdf")).andReturn().getResponse().getContentAsByteArray();
+        String text;
+        try (var document = org.apache.pdfbox.Loader.loadPDF(receipt)) { text = new org.apache.pdfbox.text.PDFTextStripper().getText(document).replaceAll("\\s+", " "); }
+        assertTrue(text.contains("Recebemos de Cliente"), text);
+        assertTrue(text.contains("cinquenta reais"), text);
+        assertTrue(text.contains("Conta principal"), text);
+        assertTrue(text.contains("Pix"), text);
+        assertEquals(1, jdbc.queryForObject("select count(*) from audit_event where company_id=? and entity_type='ReceivableSettlementAttachment' and action='CREATE'", Integer.class, f.companyId()));
+        assertEquals(1, jdbc.queryForObject("select count(*) from audit_event where company_id=? and entity_type='ReceivableSettlement' and action='EXPORT'", Integer.class, f.companyId()));
+        assertEquals(3, jdbc.queryForObject("select count(*) from audit_event where company_id=? and entity_type='CompanyBankAccount'", Integer.class, f.companyId()));
+
+        call(f, post(base(f) + "/settlements/" + settlementId + "/reversal"), Map.of("reason", "Estorno sintético"), 201);
+        assertEquals("RECEIPT_SETTLEMENT_REVERSED", call(f, get(receiptPath), null, 409).path("reason").asText());
+
+        assertEquals(0, call(reader, get("/api/v1/company/receivables/delinquency"), null, 200).path("debtors").size());
+        var overdueInstallment = installments.save(BillingInstallment.createApproved(f.companyId(), f.contractId(), "PARC-ATRASO", null, today().minusDays(70), today().minusDays(45)));
+        receivables.save(Receivable.create(f.companyId(), f.contractId(), overdueInstallment.getId(), UUID.randomUUID(), "REC-ATRASO", null, today().minusDays(70), today().minusDays(45), new BigDecimal("250.00")));
+        var report = call(reader, get("/api/v1/company/receivables/delinquency"), null, 200);
+        assertEquals(1, report.path("debtors").size());
+        assertEquals("Cliente", report.at("/debtors/0/payerName").asText());
+        assertEquals("250.00", report.at("/debtors/0/outstandingAmount").asText());
+        assertEquals(45, report.at("/debtors/0/maxDaysOverdue").asInt());
+        assertEquals("250.00", report.at("/debtors/0/aging/from31To60").asText());
+        assertEquals("0.00", report.at("/debtors/0/aging/upTo30").asText());
+        assertEquals("REC-ATRASO", report.at("/debtors/0/items/0/reference").asText());
+        assertEquals("250.00", report.at("/totals/0/outstandingAmount").asText());
+        call(actor(f), get("/api/v1/company/receivables/delinquency"), null, 403);
+    }
+
     private JsonNode cash(F f, int index) throws Exception {
         return call(f, get("/api/v1/company/invoices/" + f.items().get(index).getInvoiceId()), null, 200).at("/invoice/receiptPosition");
     }
@@ -1149,12 +1224,12 @@ class ManualInvoiceSettlementApiIntegrationTest extends AbstractPostgresIntegrat
     }
     private String base(F f) { return "/api/v1/company/receivables/" + f.receivableId(); }
     private LocalDate today() { return LocalDate.now(clock.withZone(com.renovar.canteiro.io.shared.domain.BusinessCalendar.DEFAULT_ZONE)); }
-    private int count(String table, F f) { return jdbc.queryForObject("select count(*) from " + table + " where company_id=?", Integer.class, f.companyId()); }
+    private int count(String table, F f) { return jdbc.queryForObject("select count(*) from " + table + " where company_id=?" + ("audit_event".equals(table) ? " and module<>'SECURITY'" : ""), Integer.class, f.companyId()); }
     private List<Map<String, Object>> snapshot(F f, boolean officialOnly) {
         var tables = new ArrayList<>(List.of("contract", "billing_installment", "billing_allocation", "invoice", "invoice_item", "receivable", "receivable_settlement", "receivable_settlement_allocation", "invoice_settlement_line", "tax_obligation"));
         if (!officialOnly) tables.addAll(List.of("invoice_settlement_operation", "audit_event", "change_request"));
         var rows = new ArrayList<Map<String, Object>>();
-        for (String table : tables) rows.addAll(jdbc.queryForList("select '" + table + "' kind,to_jsonb(t)::text data from " + table + " t where company_id=? order by to_jsonb(t)::text", f.companyId()));
+        for (String table : tables) rows.addAll(jdbc.queryForList("select '" + table + "' kind,to_jsonb(t)::text data from " + table + " t where company_id=?" + ("audit_event".equals(table) ? " and module<>'SECURITY'" : "") + " order by to_jsonb(t)::text", f.companyId()));
         return rows;
     }
     private void grant(F f, AccessModule module, AccessAction action) { rolePermissions.save(RolePermission.create(f.roleId(), permissions.findByModuleAndAction(module, action).orElseThrow().getId())); }

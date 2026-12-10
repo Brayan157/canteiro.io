@@ -203,7 +203,7 @@ public class WorkDiaryService {
         var requester = new TenantContext(request.getRequesterUserId(), companyId);
         requireScope(requester, command.workId(), command.operation());
         if (!authorization.canRequestForTenantUser(AccessModule.WORK_DIARY, changeOperation(command), requester.userId())) {
-            throw new AccessDeniedException("The requester no longer has the required role permission");
+            throw new AccessDeniedException("Quem pediu não tem mais a permissão necessária.");
         }
         var receipt = diaries.findOperation(companyId, command.workId(), command.change().operationId())
                 .filter(value -> request.getId().equals(value.changeRequestId()) && fingerprint(command).equals(value.payloadHash()))

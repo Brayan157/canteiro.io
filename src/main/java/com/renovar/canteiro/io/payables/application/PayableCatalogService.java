@@ -79,7 +79,7 @@ public class PayableCatalogService {
         if(current!=null)requireVersion(expectedVersion,current.version());
         FinancialCategory proposed=operation==ChangeOperation.CREATE?FinancialCategory.create(company,code,name,description,type):
                 operation==ChangeOperation.CANCEL?current.deactivate():current.update(name,description);
-        if(current==null&&categories.codeExists(company,proposed.code()))throw new IllegalStateException("Category code is already registered in this company");
+        if(current==null&&categories.codeExists(company,proposed.code()))throw new IllegalStateException("Já existe uma categoria com esse código nesta empresa.");
         var data=categoryData(proposed);
         if(mode==ChangeAuthorizationMode.REQUEST_APPROVAL)return pending(AuditModule.COSTS_EXPENSES,"FinancialCategory",id,expectedVersion,operation,current==null?null:categoryAudit(current),data,justification);
         return saveCategory(current,proposed,"direct",null);
@@ -99,7 +99,7 @@ public class PayableCatalogService {
         if(current!=null)requireVersion(request.getEntityVersion(),current.version());
         FinancialCategory proposed=current==null?FinancialCategory.create(company,(String)p.get("code"),(String)p.get("name"),(String)p.get("description"),FinancialCategoryType.valueOf((String)p.get("type"))):
                 request.getOperation()==ChangeRequestOperation.CANCEL?current.deactivate():current.update((String)p.get("name"),(String)p.get("description"));
-        if(current==null&&categories.codeExists(company,proposed.code()))throw new IllegalStateException("Category code is already registered in this company");
+        if(current==null&&categories.codeExists(company,proposed.code()))throw new IllegalStateException("Já existe uma categoria com esse código nesta empresa.");
         return saveCategory(current,proposed,"approval",request.getId());
     }
     private Result pending(AuditModule module,String entity,UUID id,long version,ChangeOperation op,Map<String,Object> before,Map<String,Object> proposed,String justification){
@@ -130,9 +130,9 @@ public class PayableCatalogService {
     private UUID company(){return tenants.requireCurrentTenant().companyId();}
     private Supplier requireSupplier(UUID company,UUID id){return suppliers.find(company,id).orElseThrow(()->new TenantResourceNotFoundException("Supplier"));}
     private FinancialCategory requireCategory(UUID company,UUID id){return categories.find(company,id).orElseThrow(()->new TenantResourceNotFoundException("Financial category"));}
-    private void requireVersion(long expected,long current){if(expected<0)throw new IllegalArgumentException("Version must be non-negative");if(expected!=current)throw new IllegalStateException("Catalog record changed; reload its current version");}
+    private void requireVersion(long expected,long current){if(expected<0)throw new IllegalArgumentException("Versão inválida.");if(expected!=current)throw new IllegalStateException("Catalog record changed; reload its current version");}
     private Pageable ordered(Pageable page){
-        if(page.getOffset()>Integer.MAX_VALUE)throw new IllegalArgumentException("Page offset is too large");
+        if(page.getOffset()>Integer.MAX_VALUE)throw new IllegalArgumentException("Página muito alta.");
         var sort=page.getSort().isSorted()?page.getSort():Sort.by("name");
         return PageRequest.of(page.getPageNumber(),page.getPageSize(),sort.and(Sort.by("id")));
     }

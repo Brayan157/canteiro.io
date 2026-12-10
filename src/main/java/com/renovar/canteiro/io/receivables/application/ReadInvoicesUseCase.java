@@ -50,7 +50,7 @@ public class ReadInvoicesUseCase {
     public Page<Summary> find(InvoiceFilter filter, Pageable pageable) {
         UUID company = requireRead();
         if (pageable.getOffset() > Integer.MAX_VALUE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         }
         boolean canReadReceipts = authorization.hasPermission(AccessModule.RECEIVABLES, AccessAction.READ);
         Instant now = clock.instant();

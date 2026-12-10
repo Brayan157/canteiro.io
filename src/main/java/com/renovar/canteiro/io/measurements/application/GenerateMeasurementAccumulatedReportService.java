@@ -106,7 +106,7 @@ public class GenerateMeasurementAccumulatedReportService {
                     UUID sid=continuity.serviceForItem(company,item.getId()).orElse(null);
                     DraftSubtotal service=sid==null?unbound.computeIfAbsent(item.getServiceTitle(),title->new DraftSubtotal(item.getId(),title)):
                         byService.get(sid);
-                    if(service==null)throw new IllegalStateException("An official item cannot belong to a retired service");
+                    if(service==null)throw new IllegalStateException("Um item oficial não pode ficar em um serviço removido.");
                     if(sid==null&&item.getId().toString().compareTo(service.key.toString())<0)service.key=item.getId();
                     service.include(item,accumulated.sourceRecognition(company,item),accumulated.isPendingProposal(company,item));
                     if(item.isActive()){pg=pg.add(item.getTotalAmount());if(item.getTotalWeightKg()!=null)pw=pw.add(item.getTotalWeightKg());}

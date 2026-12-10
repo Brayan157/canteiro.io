@@ -65,7 +65,7 @@ public class CreateNetBillingService {
         if (previous.isPresent()) {
             var op = previous.get();
             if (!op.fingerprint().equals(fingerprint) || !op.contractId().equals(command.contractId())) {
-                throw new IllegalStateException("Operation ID was already used with a different request");
+                throw new IllegalStateException("Esta operação já foi enviada com outros dados.");
             }
             if (op.installmentId() != null) return replay(company, op.installmentId());
             var request = requests.findByIdAndCompanyId(op.changeRequestId(), company).orElseThrow();
@@ -116,10 +116,10 @@ public class CreateNetBillingService {
         var keys = new HashSet<String>();
         for (var line : command.allocations()) {
             String key = NetBillingCapacityService.key(line.contractServiceId(), line.measurementContractCompositionId());
-            if (!keys.add(key)) throw new IllegalArgumentException("Each exact billing origin must appear once");
+            if (!keys.add(key)) throw new IllegalArgumentException("Cada origem da cobrança pode aparecer só uma vez.");
             var position = state.positions().stream().filter(p -> p.key().equals(key)).findFirst()
                     .orElseThrow(() -> new TenantResourceNotFoundException("Billing origin"));
-            if (!position.eligible()) throw new IllegalStateException("This billing origin requires reconciliation or is unavailable");
+            if (!position.eligible()) throw new IllegalStateException("Esta origem da cobrança precisa de conciliação ou não está disponível.");
             NetBillingDistribution.consumeGross(line.netAmount(), position.netAvailableAmount(), position.grossAvailableAmount());
         }
         return state;
@@ -128,19 +128,19 @@ public class CreateNetBillingService {
         if (command == null || command.operationId() == null || command.contractId() == null || command.dueOn() == null
                 || command.capacityVersion() == null || !command.capacityVersion().matches("[a-f0-9]{64}")
                 || command.allocations() == null || command.serviceIntent() == null && (command.allocations().isEmpty() || command.allocations().size() > 100)
-                || command.serviceIntent() != null && (command.serviceIntent().isEmpty() || command.serviceIntent().size() > 100 || command.allocations().size() > 10000)) throw new IllegalArgumentException("Operation, contract, capacity, due date and bounded allocations/services are required");
+                || command.serviceIntent() != null && (command.serviceIntent().isEmpty() || command.serviceIntent().size() > 100 || command.allocations().size() > 10000)) throw new IllegalArgumentException("Informe a operação, o contrato, o saldo, o vencimento e os itens.");
         if (command.reference() != null && command.reference().length() > 100
                 || command.description() != null && command.description().length() > 1000
                 || command.justification() != null && command.justification().length() > 1000) {
-            throw new IllegalArgumentException("Billing reference/description/justification exceeds its supported length");
+            throw new IllegalArgumentException("A referência, a descrição ou a justificativa da cobrança passou do tamanho máximo.");
         }
-        if (command.serviceIntent() != null && command.serviceIntent().stream().anyMatch(line -> line == null || line.contractServiceId() == null || line.mode() == null)) throw new IllegalArgumentException("Service ID and mode are required");
+        if (command.serviceIntent() != null && command.serviceIntent().stream().anyMatch(line -> line == null || line.contractServiceId() == null || line.mode() == null)) throw new IllegalArgumentException("Informe o serviço e o modo.");
         for (var line : command.allocations()) if (line == null || line.contractServiceId() == null || line.netAmount() == null
                 || line.netAmount().signum() <= 0 || line.netAmount().stripTrailingZeros().scale() > 2) {
-            throw new IllegalArgumentException("Each service allocation requires positive canonical money");
+            throw new IllegalArgumentException("Cada serviço precisa de um valor positivo.");
         }
         if (command.allocations().stream().map(CreateNetBillingCommand.Line::netAmount).reduce(BigDecimal.ZERO, BigDecimal::add)
-                .compareTo(new BigDecimal("99999999999999999.99")) > 0) throw new IllegalArgumentException("Installment exceeds supported money precision");
+                .compareTo(new BigDecimal("99999999999999999.99")) > 0) throw new IllegalArgumentException("O valor da parcela passa da precisão aceita.");
         // Validate domain header even when the operation will await approval.
         BillingInstallment.createApproved(UUID.randomUUID(), command.contractId(), command.reference(), command.description(), command.issuedOn(), command.dueOn());
     }

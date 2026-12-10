@@ -47,6 +47,15 @@ import static com.renovar.canteiro.io.measurements.infrastructure.reporting.Meas
 
 @Component
 public class StreamingMeasurementAccumulatedReportGenerator implements MeasurementAccumulatedReportGenerator {
+    private static volatile com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCalendar(com.renovar.canteiro.io.shared.domain.BusinessCalendar value) { calendar = value; }
+    private static String position(MeasurementAccumulatedReportData data) {
+        java.time.Instant at = data.financialSummary().asOf();
+        if (at == null) return "-";
+        java.time.ZoneId zone = calendar == null ? com.renovar.canteiro.io.shared.domain.BusinessCalendar.DEFAULT_ZONE : calendar.zone(data.measurement().getCompanyId());
+        return java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(zone).format(at);
+    }
 
     /** Keeps text encodable by the standard Helvetica (WinAnsi) font, mapping common typographic marks instead of printing "?". */
     static String pdfSafe(String text){
@@ -127,7 +136,7 @@ public class StreamingMeasurementAccumulatedReportGenerator implements Measureme
             textRow(sheet,2,"Medição acumulada | Referência: "+display(data.measurement().getReference())+
                 " | Avanço atual: "+data.currentVersion().getVersionNumber()+" | "+status(data.currentVersion().getStatus().name())+" | Moeda: "+data.measurement().getCurrency(),summary);
             textRow(sheet,3,"Aceitos: somente leitura. Em revisão: aguarda novo aceite. Este relatório não é uma planilha de importação.",summary);
-            textRow(sheet,4,"Posição financeira em UTC: "+data.financialSummary().asOf(),summary);
+            textRow(sheet,4,"Posição financeira em: "+position(data),summary);
             String symbol=data.measurement().getCurrency().getSymbol();
             String[] headers={"Item","Situação","Atividade / descrição","Data","Und","m ou m²","kg/m ou kg/m²","Peso (kg)",
                 "Preço ("+symbol+")","Valor ("+symbol+")","Serviço","Tipo","Avanço","Item ID","Serviço ID","Moeda"};
@@ -232,7 +241,7 @@ public class StreamingMeasurementAccumulatedReportGenerator implements Measureme
             }
             float headerEnd=titleTop-(titleLines.size()-1)*(font+2)-22;
             text((versionData==null?"Medição acumulada":"Medição por versão")+" | Ref.: "+display(data.measurement().getReference())+" | Versão "+data.currentVersion().getVersionNumber()+" | "+status(data.currentVersion().getStatus().name())+" | Moeda: "+data.measurement().getCurrency(),LEFT,headerEnd,8,false);
-            text(versionData==null?"Aceitos protegidos; atividades em revisão aguardam novo aceite. Posição UTC: "+data.financialSummary().asOf():
+            text(versionData==null?"Aceitos protegidos; atividades em revisão aguardam novo aceite. Posição em: "+position(data):
                 "Data da medição: "+date(data.measurement().getMeasuredOn())+" | Aceite externo: "+date(data.currentVersion().getExternalAcceptanceOn()),LEFT,headerEnd-13,8,false);
             y=headerEnd-37;fill(LEFT,y-15,totalWidth(),32,new Color(0,105,95));
             String symbol=data.measurement().getCurrency().getSymbol();

@@ -97,7 +97,7 @@ public class ReceivableSettlementService {
         creationPolicy.requireAvailable();
         ReceivableBalance currentBalance = calculateReceivableBalanceUseCase.calculate(companyId, command.receivableId());
         if (!currentBalance.canSettle(command.amount())) {
-            throw new IllegalStateException("Receivable settlement exceeds the outstanding amount");
+            throw new IllegalStateException("O recebimento passa do saldo em aberto.");
         }
         ReceivableSettlement receivableSettlement = receivableSettlementRepository.save(ReceivableSettlement.confirm(
                 companyId, receivable.getId(), receivable.getContractId(), command.receivedOn(), command.amount(),
@@ -113,16 +113,16 @@ public class ReceivableSettlementService {
     private void validate(CreateReceivableSettlementCommand command, UUID companyId) {
         if (command == null || command.receivableId() == null || command.receivedOn() == null || command.amount() == null
                 || command.paymentMethod() == null) {
-            throw new IllegalArgumentException("Receivable, received date, amount and payment method are required");
+            throw new IllegalArgumentException("Informe o título, a data, o valor e a forma de pagamento.");
         }
         Receivable receivable = receivableRepository.findByIdAndCompanyId(command.receivableId(), companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
         validateReceivedDate(companyId, command.receivedOn());
         if (receivable.getIssuedOn() != null && command.receivedOn().isBefore(receivable.getIssuedOn())) {
-            throw new IllegalArgumentException("Receivable settlement date must not precede its issue date");
+            throw new IllegalArgumentException("O recebimento não pode ser antes da emissão do título.");
         }
         if (command.amount().signum() <= 0) {
-            throw new IllegalArgumentException("Receivable settlement amount must be positive");
+            throw new IllegalArgumentException("O valor recebido precisa ser positivo.");
         }
         validateReceivableStatus(receivable);
     }
@@ -141,7 +141,7 @@ public class ReceivableSettlementService {
     private void validateReceivableStatus(Receivable receivable) {
         if (receivable.getStatus() == ReceivableStatus.CANCELLED || receivable.getStatus() == ReceivableStatus.RENEGOTIATED
                 || receivable.getStatus() == ReceivableStatus.RECEIVED) {
-            throw new IllegalStateException("Receivable does not accept settlements in its current status");
+            throw new IllegalStateException("Este título não aceita recebimento na situação atual.");
         }
     }
 

@@ -30,7 +30,7 @@ public class ClamdAsoAttachmentScanner implements AsoAttachmentScanner {
                                     @Value("${security.aso.clamd-socket:}") String socket) {
         if (environment.matchesProfiles("aso-local")) {
             if (socket.isBlank() || !java.nio.file.Path.of(socket).isAbsolute()) {
-                throw new IllegalStateException("An absolute private ClamD socket path is required");
+                throw new IllegalStateException("Configure o caminho completo do socket do ClamD.");
             }
             address = UnixDomainSocketAddress.of(socket);
         } else {

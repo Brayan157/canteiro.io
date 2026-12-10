@@ -157,7 +157,8 @@ class InvoiceXmlAndCoverageApiIntegrationTest extends AbstractPostgresIntegratio
         var firstContract = rows.get(owner.contractId().toString());
         assertEquals("IDENTIFICADOR-INTERNO", firstContract.path("contractIdentifier").asText());
         assertEquals("CT-001/26", firstContract.path("contractReference").asText());
-        assertTrue(rows.get(usd.contractId().toString()).path("contractReference").isNull());
+        // Sem número próprio, o contrato usa o identificador como número (reference e contractIdentifier são o mesmo número).
+        assertEquals("IDENTIFICADOR-INTERNO", rows.get(usd.contractId().toString()).path("contractReference").asText());
         assertEquals("1900.00", call(owner, get("/api/v1/company/billing-control/contracts/" + owner.contractId()),
                 null, 200).path("contractNetAmount").asText());
 
@@ -166,8 +167,8 @@ class InvoiceXmlAndCoverageApiIntegrationTest extends AbstractPostgresIntegratio
         assertTrue(pdf.contains("Nome do contrato") && pdf.contains("Número do contrato") && pdf.contains("Valor do contrato"));
         assertTrue(pdf.contains("Valor faturado") && pdf.contains("Saldo"));
         assertTrue(pdf.contains("CT-001/26") && pdf.contains("CT-002/26") && pdf.contains("CT-EUR/26"));
-        assertTrue(pdf.contains("Não informado"));
-        assertFalse(pdf.contains("IDENTIFICADOR-INTERNO"));
+        // O contrato em dólar não tem número próprio e aparece com o identificador.
+        assertTrue(pdf.contains("IDENTIFICADOR-INTERNO"));
         assertTrue(pdf.indexOf("Usina de teste") < pdf.indexOf("Referência da obra: OBRA-42"));
         assertTrue(pdf.indexOf("Referência da obra: OBRA-42") < pdf.indexOf("Nome do contrato"));
         assertTrue(pdf.indexOf("Nome do contrato") < pdf.indexOf("Primeiro contrato"));
@@ -400,7 +401,7 @@ class InvoiceXmlAndCoverageApiIntegrationTest extends AbstractPostgresIntegratio
         register(requester,"PART",List.of(line(a,"50.00")),409);
         var optional = new java.util.LinkedHashMap<>(payload(requester, "PENDING", List.of(line(a, "100.00"))));
         optional.put("justification", "");
-        assertEquals("Justification must have between 1 and 1000 characters when provided",
+        assertEquals("A justificativa precisa ter de 1 a 1.000 caracteres.",
                 call(requester, post(BASE), optional, 400).path("detail").asText());
         assertEquals(0, count("change_request", f));
         var pending=register(requester,"PENDING",List.of(line(a,"100.00")),202);String id=pending.path("changeRequestId").asText();
@@ -438,10 +439,90 @@ class InvoiceXmlAndCoverageApiIntegrationTest extends AbstractPostgresIntegratio
         assertEquals("1000.00",response.at("/sourceTotals/commercialAmountCandidate/value").asText());assertTrue(response.at("/sourceTotals/netAmount/value").isString());
         assertEquals("MATCH",response.at("/partyChecks/issuer").asText());assertFalse(response.toString().contains(companies.findById(f.companyId()).orElseThrow().getDocument()));
         assertEquals(before,snapshot(f));assertEquals(0,count("change_request",f));assertEquals(0,count("tax_obligation",f));assertEquals(0,count("invoice_attachment",f));
-        String audit=jdbc.queryForObject("select string_agg(coalesce(after_data::text,'')||coalesce(metadata::text,''),'') from audit_event where company_id=?",String.class,f.companyId());
+        String audit=jdbc.queryForObject("select string_agg(coalesce(after_data::text,'')||coalesce(metadata::text,''),'') from audit_event where company_id=? and module<>'SECURITY'",String.class,f.companyId());
         assertEquals("Prévia de XML de nota fiscal",jdbc.queryForObject("select entity_display_name from audit_event where company_id=? and entity_type='InvoiceXmlPreview'",String.class,f.companyId()));
         assertTrue(jdbc.queryForObject("select event_summary from audit_event where company_id=? and entity_type='InvoiceXmlPreview'",String.class,f.companyId()).contains("consultou"));
         assertFalse(audit.contains("1000.00"));assertFalse(audit.contains("12345678000195"));assertFalse(audit.contains("nDPS"));
+    }
+    @Test void invoiceMayGoToAnAuthorizedTomadorOrABranchButNeverToAnArbitraryCompany()throws Exception{
+        var f=fixture();
+        var other=customers.save(FinalCustomer.create(f.companyId(),FinalCustomerType.LEGAL,"Gerenciadora Sintética","98765432000110"));
+        String path="/api/v1/company/contracts/"+f.contractId()+"/authorized-tomadores";
+        byte[] toOther=new String(synthetic(f),java.nio.charset.StandardCharsets.UTF_8).replace("12345678000195","98765432000110").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        var blocked=preview(f,toOther,200);
+        assertEquals("MISMATCH",blocked.at("/partyChecks/customer").asText());assertTrue(blocked.path("hasBlockingIssues").asBoolean());
+
+        var requester=actor(f.companyId(),f.contractId(),AccessAction.READ);
+        grant(requester,AccessModule.CONTRACTS,AccessAction.READ);grant(requester,AccessModule.CONTRACTS,AccessAction.REQUEST_UPDATE);
+        call(requester,post(path),Map.of("finalCustomerId",other.getId(),"justification","Pedido do cliente por e-mail"),403);
+        var manager=actor(f.companyId(),f.contractId(),AccessAction.READ,AccessAction.CREATE_DIRECT);
+        grant(manager,AccessModule.CONTRACTS,AccessAction.READ);grant(manager,AccessModule.CONTRACTS,AccessAction.UPDATE_DIRECT);
+        call(manager,post(path),Map.of("finalCustomerId",other.getId(),"justification","curta"),400);
+        var workCustomer=works.findByIdAndCompanyId(contracts.findByIdAndCompanyId(f.contractId(),f.companyId()).orElseThrow().getWorkId(),f.companyId()).orElseThrow().getFinalCustomerId();
+        call(manager,post(path),Map.of("finalCustomerId",workCustomer,"justification","O próprio cliente da obra"),409);
+        var created=call(manager,post(path),Map.of("finalCustomerId",other.getId(),"justification","Carta de anuência do cliente de 01/12"),201);
+        assertTrue(created.path("active").asBoolean());assertEquals("Gerenciadora Sintética",created.path("customerName").asText());
+        call(manager,post(path),Map.of("finalCustomerId",other.getId(),"justification","Carta de anuência do cliente de 01/12"),409);
+        assertEquals(1,call(requester,get(path),null,200).size());
+
+        var accepted=preview(manager,toOther,200);
+        assertEquals("MATCH",accepted.at("/partyChecks/customer").asText());assertFalse(accepted.path("hasBlockingIssues").asBoolean());
+        assertTrue(accepted.path("issues").toString().contains("CUSTOMER_AUTHORIZED_TOMADOR"));
+        assertEquals("Gerenciadora Sintética (recebe NF do contrato)",jdbc.queryForObject(                "select entity_display_name from audit_event where company_id=? and entity_type='ContractAuthorizedTomador'",String.class,f.companyId()));
+
+        call(requester,post(path+"/"+created.path("id").asText()+"/revoke"),null,403);
+        var revoked=call(manager,post(path+"/"+created.path("id").asText()+"/revoke"),null,200);
+        assertFalse(revoked.path("active").asBoolean());assertTrue(revoked.path("revokedAt").isString());
+        assertEquals("MISMATCH",preview(manager,toOther,200).at("/partyChecks/customer").asText());
+
+        byte[] branch=new String(synthetic(f),java.nio.charset.StandardCharsets.UTF_8).replace("12345678000195","12345678000276").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var branchPreview=preview(manager,branch,200);
+        assertEquals("MATCH",branchPreview.at("/partyChecks/customer").asText());assertTrue(branchPreview.path("issues").toString().contains("CUSTOMER_SAME_CNPJ_ROOT"));
+    }
+    @Test void billingFollowsTheAuthorizedCompanyThatReceivedTheInvoiceAndDirectUsersMayChangeIt()throws Exception{
+        var f=fixture();var m=actor(f.companyId(),f.contractId(),AccessAction.READ,AccessAction.CREATE_DIRECT);
+        grant(m,AccessModule.CONTRACTS,AccessAction.READ);grant(m,AccessModule.CONTRACTS,AccessAction.UPDATE_DIRECT);
+        grant(m,AccessModule.RECEIVABLES,AccessAction.READ);grant(m,AccessModule.RECEIVABLES,AccessAction.UPDATE_DIRECT);var charge=charge(f);var allocation=allocation(f,charge,"Pagador","1000.00");
+        var other=customers.save(FinalCustomer.create(f.companyId(),FinalCustomerType.LEGAL,"Gerenciadora Sintética","98765432000110"));
+        var stranger=customers.save(FinalCustomer.create(f.companyId(),FinalCustomerType.LEGAL,"Empresa Qualquer","11222333000181"));
+        call(m,post("/api/v1/company/contracts/"+f.contractId()+"/authorized-tomadores"),Map.of("finalCustomerId",other.getId(),"justification","Carta de anuência do cliente de 01/12"),201);
+        var invoice=invoices.save(Invoice.register(f.companyId(),f.contractId(),"17","NF1",null,LocalDate.of(2026,11,2),new BigDecimal("1000.00")));
+        items.save(InvoiceItem.create(f.companyId(),invoice.getId(),f.contractId(),allocation.getId(),allocation.getContractServiceId(),null,new BigDecimal("1000.00")));
+        UUID receivableId=UUID.randomUUID();
+        jdbc.update("insert into receivable(id,company_id,contract_id,billing_installment_id,financial_group_id,reference,due_on,original_amount,status) values (?,?,?,?,?,?,?,?,'OPEN')",
+                receivableId,f.companyId(),f.contractId(),charge.getId(),UUID.randomUUID(),"TIT-1",LocalDate.of(2026,12,1),new BigDecimal("1000.00"));
+        String raw=new String(synthetic(f),java.nio.charset.StandardCharsets.UTF_8)
+                .replace("<infNFSe>","<infNFSe Id='NFS"+"2".repeat(50)+"'><dhProc>2026-11-03T10:00:00-03:00</dhProc>")
+                .replace("DPS9","900").replace("12345678000195","98765432000110");
+        var xml=storeLegacyXml(f,invoice,raw);
+        String receivable="/api/v1/company/receivables/"+receivableId;
+        assertTrue(call(m,get(receivable),null,200).at("/receivable/payer/workCustomer").asBoolean());
+
+        call(m,put(BASE+"/"+invoice.getId()+"/xml-fiscal-snapshot"),Map.of("attachmentId",xml),201);
+        var followed=call(m,get(receivable),null,200).path("receivable");
+        assertEquals("Gerenciadora Sintética",followed.at("/payer/name").asText());
+        assertEquals("INVOICE_XML",followed.at("/payer/source").asText());
+        assertFalse(followed.at("/payer/workCustomer").asBoolean());
+        assertFalse(followed.path("finalCustomerName").asText().equals("Gerenciadora Sintética"));
+        assertEquals(1,call(m,get("/api/v1/company/receivables?payerCustomerId="+other.getId()),null,200).path("items").size());
+        assertEquals(0,call(m,get("/api/v1/company/receivables?payerCustomerId="+followed.path("finalCustomerId").asText()),null,200).path("items").size());
+
+        var reader=actor(f.companyId(),f.contractId(),AccessAction.READ);grant(reader,AccessModule.RECEIVABLES,AccessAction.READ);
+        String payer=receivable+"/payer";
+        call(reader,put(payer),Map.of("justification","Cliente pediu para voltar"),403);
+        call(m,put(payer),Map.of("justification","curta"),400);
+        assertEquals("RECEIVABLE_PAYER_NOT_AUTHORIZED",call(m,put(payer),Map.of("customerId",stranger.getId(),"justification","Tentativa com empresa sem autorização"),409).path("reason").asText());
+        var back=call(m,put(payer),Map.of("justification","Cliente pediu para voltar a cobrar a obra"),200).path("receivable");
+        assertTrue(back.at("/payer/workCustomer").asBoolean());assertTrue(back.at("/payer/source").isNull());
+        var manual=call(m,put(payer),Map.of("customerId",other.getId(),"justification","Gerenciadora assumiu o pagamento"),200).path("receivable");
+        assertEquals("MANUAL",manual.at("/payer/source").asText());
+
+        assertEquals(0,count("change_request",m));
+        var texts=jdbc.queryForList("select event_summary from audit_event where company_id=? and entity_type='Receivable' order by occurred_at",String.class,f.companyId());
+        assertEquals(3,texts.size());
+        assertTrue(texts.get(0).contains("passou a ser cobrado de Gerenciadora Sintética"),texts.get(0));
+        assertTrue(texts.get(2).contains("mudou quem paga") && texts.get(2).contains("Gerenciadora Sintética"),texts.get(2));
     }
     @Test void tenantPermissionsAndMalformedUploadsCannotInferAnotherCompany()throws Exception{
         var f=fixture();var other=fixture();var charge=charge(f);allocation(f,charge,"A","100.00");

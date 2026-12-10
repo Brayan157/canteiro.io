@@ -108,7 +108,7 @@ class PdfBoxContractBillingPdfGeneratorTest {
             assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-3.*?250,00\\s+0,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
             assertFalse(text.contains("Total NF serviço"));assertFalse(text.contains("Total recebido em dinheiro"));assertTrue(text.contains("1/2027"));
             assertTrue(text.contains("01/02/2026"),text);assertFalse(text.contains("2026-02-01"),text);
-            assertTrue(text.contains("Gerado em: 29/10/2026 12:00 (UTC)"),text);
+            assertTrue(text.contains("Gerado em: 29/10/2026 09:00"),text);
         }
     }
 

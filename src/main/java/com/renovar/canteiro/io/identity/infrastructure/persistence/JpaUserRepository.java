@@ -24,7 +24,7 @@ public class JpaUserRepository implements UserRepository {
         }
 
         UserJpaEntity entity = userJpaRepository.findById(user.getId())
-                .orElseThrow(() -> new IllegalStateException("User must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O usuário não existe."));
         userPersistenceMapper.updateJpaEntity(entity, user);
         return userPersistenceMapper.toDomain(userJpaRepository.save(entity));
     }

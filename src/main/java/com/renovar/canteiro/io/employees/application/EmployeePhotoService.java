@@ -82,14 +82,14 @@ public class EmployeePhotoService {
         return switch (contentType) {
             case "image/png" -> ".png";
             case "image/jpeg" -> ".jpg";
-            default -> throw new IllegalArgumentException("Unsupported employee photo media type");
+            default -> throw new IllegalArgumentException("Formato de foto não aceito.");
         };
     }
 
     private String contentType(String storageKey) {
         if (storageKey.endsWith(".png")) return "image/png";
         if (storageKey.endsWith(".jpg")) return "image/jpeg";
-        throw new IllegalStateException("Employee photo has an unsupported stored media type");
+        throw new IllegalStateException("A foto salva está em um formato não aceito.");
     }
 
     public record EmployeePhotoContent(byte[] content, String contentType) {

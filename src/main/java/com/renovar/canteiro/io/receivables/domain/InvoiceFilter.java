@@ -11,14 +11,14 @@ public record InvoiceFilter(UUID contractId, String number, String series, Strin
         contractSearch = text(contractSearch, 200);
         installmentReference = text(installmentReference, 100);
         if (issuedFrom != null && issuedTo != null && issuedFrom.isAfter(issuedTo)) {
-            throw new IllegalArgumentException("Invoice issue date range is invalid");
+            throw new IllegalArgumentException("O período de emissão é inválido.");
         }
     }
 
     private static String text(String value, int limit) {
         String normalized = value == null || value.isBlank() ? null : value.trim();
         if (normalized != null && normalized.length() > limit) {
-            throw new IllegalArgumentException("Invoice filter exceeds its maximum length of " + limit);
+            throw new IllegalArgumentException("O filtro de NF passou do tamanho máximo de " + limit);
         }
         return normalized;
     }

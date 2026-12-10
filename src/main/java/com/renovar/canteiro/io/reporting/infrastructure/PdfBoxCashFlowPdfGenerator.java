@@ -89,7 +89,7 @@ public class PdfBoxCashFlowPdfGenerator implements CashFlowPdfGenerator {
                     fit(REGULAR, 10, "Obra  /  " + safeName(data.workName()), RIGHT - LEFT));
         }
         label(page, LEFT, 703, "Período  " + DATE.format(data.from()) + " a " + DATE.format(data.to()));
-        right(page, RIGHT, 703, 9, REGULAR, MUTED, "Data-base  " + DATE.format(data.asOf()) + " UTC");
+        right(page, RIGHT, 703, 9, REGULAR, MUTED, "Data-base  " + DATE.format(data.asOf()));
         rule(page, LEFT, 689, RIGHT, 689);
         text(page, LEFT, 667, 16, BOLD, INK, section);
         rule(page, LEFT, 43, RIGHT, 43);

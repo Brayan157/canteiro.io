@@ -148,7 +148,7 @@ public final class PlatformCharge {
 
     public boolean isUnpaidOn(LocalDate currentDate) {
         if (currentDate == null) {
-            throw new IllegalArgumentException("Platform charge assessment date is required");
+            throw new IllegalArgumentException("Informe a data de avaliação da cobrança.");
         }
         return (status == PlatformChargeStatus.PENDING || status == PlatformChargeStatus.OVERDUE)
                 && !currentDate.isBefore(dueDate);
@@ -160,12 +160,12 @@ public final class PlatformCharge {
 
     private static BigDecimal requireAmount(BigDecimal amount) {
         if (amount == null || amount.signum() < 0) {
-            throw new IllegalArgumentException("Platform charge amount must be greater than or equal to zero");
+            throw new IllegalArgumentException("O valor da cobrança da plataforma não pode ser negativo.");
         }
         try {
             return amount.setScale(2, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException("Platform charge amount must have at most two decimal places", exception);
+            throw new IllegalArgumentException("O valor da cobrança da plataforma pode ter no máximo duas casas decimais.", exception);
         }
     }
 

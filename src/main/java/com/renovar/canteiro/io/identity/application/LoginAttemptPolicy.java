@@ -68,7 +68,7 @@ class LoginAttemptPolicy {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException error) {
-            throw new IllegalStateException("SHA-256 is unavailable", error);
+            throw new IllegalStateException("SHA-256 não está disponível.", error);
         }
     }
 

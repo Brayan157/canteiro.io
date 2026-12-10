@@ -27,12 +27,12 @@ public class InvoiceXmlPreviewController {
             @ApiResponse(responseCode="404",ref="#/components/responses/ProblemDetail"),@ApiResponse(responseCode="413",ref="#/components/responses/ProblemDetail")})
     public ResponseEntity<InvoiceXmlPreviewResponse> preview(@RequestParam UUID contractId,@RequestParam(required=false) UUID billingInstallmentId,
             @org.springframework.web.bind.annotation.RequestPart("file") MultipartFile file)throws java.io.IOException{
-        if(file.getSize()>LIMIT)throw new ApiException(HttpStatus.CONTENT_TOO_LARGE,ErrorCode.VALIDATION_FAILED,"XML exceeds the 10 MiB limit");
+        if(file.getSize()>LIMIT)throw new ApiException(HttpStatus.CONTENT_TOO_LARGE,ErrorCode.VALIDATION_FAILED,"O XML passa de 10 MB.");
         String name=file.getOriginalFilename(),mime=file.getContentType();
         if(name==null||!name.toLowerCase(java.util.Locale.ROOT).endsWith(".xml")||!("application/xml".equals(mime)||"text/xml".equals(mime)))
-            throw new IllegalArgumentException("XML filename and MIME must match");
+            throw new IllegalArgumentException("O nome e o tipo do arquivo XML não combinam.");
         byte[] bytes;try(var input=file.getInputStream()){bytes=input.readNBytes(LIMIT+1);}
-        if(bytes.length>LIMIT)throw new ApiException(HttpStatus.CONTENT_TOO_LARGE,ErrorCode.VALIDATION_FAILED,"XML exceeds the 10 MiB limit");
+        if(bytes.length>LIMIT)throw new ApiException(HttpStatus.CONTENT_TOO_LARGE,ErrorCode.VALIDATION_FAILED,"O XML passa de 10 MB.");
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).header("Pragma","no-cache")
                 .body(InvoiceXmlPreviewResponse.from(preview.preview(contractId,billingInstallmentId,bytes)));
     }

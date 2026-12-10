@@ -162,7 +162,7 @@ public class MeasurementWorkflowService {
             case FINALIZE -> {
                 if (measurement.getWorkId() == null || measurement.getContractId() == null) {
                     throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                            "Measurement must be linked to a work and contract before finalization");
+                            "Vincule a medição a uma obra e a um contrato antes de finalizar.");
                 }
                 measurement.finalizeMeasurement();
             }
@@ -189,25 +189,25 @@ public class MeasurementWorkflowService {
 
     private void validateCommand(UUID companyId, MeasurementVersion version, AdvanceMeasurementWorkflowCommand command) {
         if (command == null || command.action() == null) {
-            throw new IllegalArgumentException("Measurement workflow action is required");
+            throw new IllegalArgumentException("Informe a ação da medição.");
         }
         if (command.action() == MeasurementWorkflowAction.RECORD_EXTERNAL_ACCEPTANCE) {
             if (command.externallyAccepted() == null || command.externalAcceptanceOn() == null) {
-                throw new IllegalArgumentException("External acceptance result and date are required");
+                throw new IllegalArgumentException("Informe o resultado e a data do aceite.");
             }
             com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId),
                     command.externalAcceptanceOn(), "externalAcceptanceOn", "A data do aceite externo");
             if (Boolean.FALSE.equals(command.externallyAccepted())
                     && (command.externalAcceptanceNotes() == null || command.externalAcceptanceNotes().isBlank())) {
-                throw new IllegalArgumentException("External acceptance notes are required when requesting corrections");
+                throw new IllegalArgumentException("Descreva as correções pedidas.");
             }
             if (Boolean.TRUE.equals(command.externallyAccepted()) && !correctionItemIds(command).isEmpty()) {
-                throw new IllegalArgumentException("Correction items can only be supplied for an external rejection");
+                throw new IllegalArgumentException("Itens de correção só valem quando a medição foi recusada.");
             }
             validateCorrectionItems(companyId, version, correctionItemIds(command));
         } else if (command.externallyAccepted() != null || command.externalAcceptanceOn() != null
                 || command.externalAcceptanceNotes() != null || !correctionItemIds(command).isEmpty()) {
-            throw new IllegalArgumentException("External acceptance data is only allowed when recording an external acceptance");
+            throw new IllegalArgumentException("Dados de aceite só valem ao registrar o aceite.");
         }
     }
 
@@ -232,7 +232,7 @@ public class MeasurementWorkflowService {
     private void validateCorrectionItems(UUID companyId, MeasurementVersion version, List<UUID> correctionItemIds) {
         if (correctionItemIds.isEmpty()) return;
         if (correctionItemIds.size() != Set.copyOf(correctionItemIds).size()) {
-            throw new IllegalArgumentException("Correction item identifiers must not be repeated");
+            throw new IllegalArgumentException("Não repita itens na correção.");
         }
         Map<UUID, MeasurementItem> activeItems = measurementItemRepository
                 .findByMeasurementVersionIdAndCompanyId(version.getId(), companyId).stream()

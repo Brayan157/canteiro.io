@@ -25,7 +25,7 @@ public class CompanySubscriptionAccessService {
     @Transactional(readOnly = true)
     public SubscriptionAccessLevel resolveAccessLevel(UUID companyId) {
         if (companyId == null) {
-            throw new IllegalArgumentException("Company subscription access requires a company");
+            throw new IllegalArgumentException("O acesso da assinatura precisa de uma empresa.");
         }
         LocalDate currentDate = LocalDate.now(clock);
         Set<UUID> trustedChargeIds = trustUnlockRepository.findActiveChargeIdsByCompanyId(companyId, clock.instant());

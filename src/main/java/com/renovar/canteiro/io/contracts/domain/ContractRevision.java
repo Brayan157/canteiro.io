@@ -28,17 +28,17 @@ public final class ContractRevision {
         this.companyId = require(companyId, "Contract revision company is required");
         this.contractId = require(contractId, "Contract revision contract is required");
         if (revisionNumber < 1) {
-            throw new IllegalArgumentException("Contract revision number must be positive");
+            throw new IllegalArgumentException("O número da revisão do contrato precisa ser positivo.");
         }
         this.revisionNumber = revisionNumber;
         this.previousNetAmount = money(previousNetAmount, "Previous contract net amount is required");
         this.proposedNetAmount = money(proposedNetAmount, "Proposed contract net amount is required");
         this.approvedBilledAmount = money(approvedBilledAmount, "Approved billed amount is required");
         if (this.proposedNetAmount.compareTo(this.approvedBilledAmount) < 0) {
-            throw new IllegalArgumentException("Contract net amount cannot be lower than approved billed amount");
+            throw new IllegalArgumentException("O valor líquido do contrato não pode ficar abaixo do que já foi cobrado.");
         }
         if (reason == null || reason.isBlank()) {
-            throw new IllegalArgumentException("Contract revision reason is required");
+            throw new IllegalArgumentException("Informe o motivo da revisão do contrato.");
         }
         this.reason = reason.trim();
         this.createdAt = createdAt;

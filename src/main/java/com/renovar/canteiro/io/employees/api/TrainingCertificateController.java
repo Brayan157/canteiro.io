@@ -38,7 +38,7 @@ public class TrainingCertificateController {
     @Operation(summary = "Quarantines a training certificate PDF",
             description = "Requires EMPLOYEES.VIEW_TRAINING_RECORDS and EMPLOYEES.MANAGE_TRAINING_RECORDS.")
     @ApiResponse(responseCode = "201", description = "Quarantined", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "200", description = "The same PDF is already stored", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "Este PDF já foi enviado.", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "409", description = "The record already has a different certificate")
     public ResponseEntity<TrainingCertificateResponse> upload(@PathVariable UUID employeeId, @PathVariable UUID recordId,
                                                               @RequestPart("file") MultipartFile file) {

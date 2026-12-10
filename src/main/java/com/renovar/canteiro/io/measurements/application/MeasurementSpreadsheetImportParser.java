@@ -47,7 +47,7 @@ public class MeasurementSpreadsheetImportParser {
 
     public ParsedMeasurementSpreadsheet parse(byte[] content) {
         if (content == null || content.length == 0) {
-            throw new IllegalArgumentException("Spreadsheet file is required");
+            throw new IllegalArgumentException("Envie a planilha.");
         }
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(content))) {
             if (workbook.getNumberOfSheets()>0 && workbook.getSheetAt(0).getSheetName().startsWith("Acumulado")) {
@@ -87,7 +87,7 @@ public class MeasurementSpreadsheetImportParser {
             SpreadsheetIdentity identity = metadata == null ? null : identity(metadata);
             return new ParsedMeasurementSpreadsheet(rows, errors, identity);
         } catch (IOException ex) {
-            throw new IllegalArgumentException("Invalid XLSX spreadsheet", ex);
+            throw new IllegalArgumentException("Planilha XLSX inválida.", ex);
         }
     }
 
@@ -106,7 +106,7 @@ public class MeasurementSpreadsheetImportParser {
         for (String required : List.of(ITEM_ID, SERVICE, ACTIVITY, DATE, TYPE, AREA, LINEAR, KG_PER_AREA,
                 KG_PER_LINEAR, UNIT_QUANTITY, UNIT_PRICE)) {
             if (!columns.containsKey(required)) {
-                throw new IllegalArgumentException("Spreadsheet template is missing column: " + required);
+                throw new IllegalArgumentException("Falta a coluna na planilha: " + required);
             }
         }
         return columns;
@@ -123,7 +123,7 @@ public class MeasurementSpreadsheetImportParser {
                 }
             }
         }
-        throw new IllegalArgumentException("Spreadsheet template is missing the stable Item ID column");
+        throw new IllegalArgumentException("Falta a coluna de ID do item na planilha.");
     }
 
     private MeasurementSpreadsheetImportRow readRow(Row row, int spreadsheetRow, Map<String, Integer> columns) {
@@ -191,14 +191,14 @@ public class MeasurementSpreadsheetImportParser {
     private SpreadsheetIdentity identity(Sheet metadata) {
         try {
             if (!"measurement-xlsx-v2".equals(value(metadata.getRow(0).getCell(0))))
-                throw new IllegalArgumentException("Unsupported spreadsheet metadata version");
+                throw new IllegalArgumentException("Versão da planilha não suportada.");
             UUID measurementId = uuid(value(metadata.getRow(1).getCell(0)), "measurementId");
             UUID versionId = uuid(value(metadata.getRow(2).getCell(0)), "versionId");
-            if (measurementId == null || versionId == null) throw new IllegalArgumentException("Missing spreadsheet origin");
+            if (measurementId == null || versionId == null) throw new IllegalArgumentException("A planilha não tem a origem.");
             return new SpreadsheetIdentity(measurementId, versionId,
                     com.renovar.canteiro.io.shared.domain.CurrencyCode.valueOf(value(metadata.getRow(3).getCell(0))));
         } catch (RuntimeException ex) {
-            throw new IllegalArgumentException("Invalid spreadsheet origin/currency metadata", ex);
+            throw new IllegalArgumentException("A planilha tem dados de origem ou moeda inválidos.", ex);
         }
     }
 

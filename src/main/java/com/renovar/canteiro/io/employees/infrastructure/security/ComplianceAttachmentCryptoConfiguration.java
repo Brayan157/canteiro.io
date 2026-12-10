@@ -26,7 +26,7 @@ class ComplianceAttachmentCryptoConfiguration {
             @Value("${security.training-certificates.local-key-file:/run/training-certificate-key/certificates.key}") String keyFile) {
         var certificate = cipher(environment, synthetic, keyFile);
         if (certificate.usesSameKey(aso)) {
-            throw new IllegalStateException("The certificate and ASO encryption keys must differ");
+            throw new IllegalStateException("As chaves de certificados e de ASO precisam ser diferentes.");
         }
         return certificate;
     }
@@ -46,7 +46,7 @@ class ComplianceAttachmentCryptoConfiguration {
         var exam = cipher(environment, synthetic, keyFile);
         var certificate = certificates.getIfAvailable();
         if (exam.usesSameKey(aso) || certificate != null && exam.usesSameKey(certificate)) {
-            throw new IllegalStateException("The occupational exam attachment requires an independent encryption key");
+            throw new IllegalStateException("Os anexos de exames exigem uma chave própria.");
         }
         return exam;
     }

@@ -44,18 +44,18 @@ public class TrustUnlockApplicationService {
     public TrustUnlock grant(GrantTrustUnlockCommand command) {
         PlatformOperatorContext operator = requireOwner();
         if (command == null || command.chargeId() == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "A platform charge is required");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "Informe a cobrança da plataforma.");
         }
         PlatformCharge initialCharge = platformChargeRepository.findById(command.chargeId())
-                .orElseThrow(() -> notFound("Platform charge was not found"));
+                .orElseThrow(() -> notFound("Cobrança da plataforma não encontrada."));
         companySubscriptionAccessRepository.lockCompanyId(initialCharge.getCompanyId());
         PlatformCharge charge = platformChargeRepository.findByIdForUpdate(command.chargeId())
-                .orElseThrow(() -> notFound("Platform charge was not found"));
+                .orElseThrow(() -> notFound("Cobrança da plataforma não encontrada."));
         Instant now = clock.instant();
         requireOverdueCharge(charge);
         requireFutureExpiration(command.expiresAt(), now);
         if (trustUnlockRepository.countByChargeId(charge.getId()) >= MAX_UNLOCKS_PER_CHARGE) {
-            throw conflict("A platform charge can receive at most two trust unlocks");
+            throw conflict("Uma cobrança da plataforma aceita no máximo dois desbloqueios por confiança.");
         }
 
         TrustUnlock trustUnlock = TrustUnlock.create(
@@ -78,16 +78,16 @@ public class TrustUnlockApplicationService {
 
     private PlatformOperatorContext requireOwner() {
         PlatformOperatorContext operator = platformOperatorContextHolder.currentOperator()
-                .orElseThrow(() -> new AccessDeniedException("A platform owner is required"));
+                .orElseThrow(() -> new AccessDeniedException("É preciso ser dono da plataforma."));
         if (operator.globalRole() != PlatformUserRole.PLATFORM_OWNER) {
-            throw new AccessDeniedException("A platform owner is required");
+            throw new AccessDeniedException("É preciso ser dono da plataforma.");
         }
         return operator;
     }
 
     private void requireOverdueCharge(PlatformCharge charge) {
         if (!charge.isOverdueOn(LocalDate.now(clock))) {
-            throw conflict("Trust unlocks can only be granted for overdue platform charges");
+            throw conflict("Só cobranças vencidas podem ser desbloqueadas.");
         }
     }
 
@@ -96,7 +96,7 @@ public class TrustUnlockApplicationService {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Trust unlock expiration must be in the future"
+                    "O fim do desbloqueio precisa ser no futuro."
             );
         }
     }

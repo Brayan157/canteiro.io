@@ -8,7 +8,7 @@ public record PlatformOperatorContext(UUID userId, UUID platformUserId, Platform
 
     public PlatformOperatorContext {
         if (userId == null || platformUserId == null || globalRole == null) {
-            throw new IllegalArgumentException("Platform operator context is incomplete");
+            throw new IllegalArgumentException("Não foi possível identificar o operador da plataforma.");
         }
     }
 }

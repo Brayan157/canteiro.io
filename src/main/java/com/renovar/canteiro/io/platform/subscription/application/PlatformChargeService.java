@@ -38,7 +38,7 @@ public class PlatformChargeService {
             PaymentGatewayChargeRequest request
     ) {
         Subscription subscription = subscriptionRepository.findById(request.subscriptionId())
-                .orElseThrow(() -> new IllegalArgumentException("Charge subscription does not exist"));
+                .orElseThrow(() -> new IllegalArgumentException("A assinatura da cobrança não existe."));
         PaymentGatewayChargeResult result = paymentGateway.createCharge(request);
         return platformChargeRepository.save(PlatformCharge.create(
                 subscription.getCompanyId(),
@@ -59,7 +59,7 @@ public class PlatformChargeService {
                 request.subscriptionId(), request.externalCustomerId(), request.billingMethod(),
                 request.amount(), request.dueDate()
         )) {
-            throw new IllegalArgumentException("Idempotency key was already used for a different charge request");
+            throw new IllegalArgumentException("Esta chave de idempotência já foi usada em outra cobrança.");
         }
         return charge;
     }

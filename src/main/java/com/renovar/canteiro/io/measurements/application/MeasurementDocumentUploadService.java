@@ -39,7 +39,7 @@ public class MeasurementDocumentUploadService {
         var tenant = tenantContextHolder.requireCurrentTenant();
         if (authorizationService.requireChangeAuthorization(AccessModule.MEASUREMENTS, ChangeOperation.CREATE)
                 != ChangeAuthorizationMode.DIRECT) {
-            throw new AccessDeniedException("Uploading a measurement document requires direct authority");
+            throw new AccessDeniedException("Enviar documento da medição exige permissão direta.");
         }
         MeasurementVersion version = versionRepository.findByIdAndCompanyId(command.measurementVersionId(), tenant.companyId())
                 .orElseThrow(() -> new TenantResourceNotFoundException("Measurement version"));
@@ -64,11 +64,11 @@ public class MeasurementDocumentUploadService {
 
     private ValidatedFile validate(UploadMeasurementDocumentCommand command) {
         if (command == null || command.content() == null || command.content().length == 0 || command.content().length > MAX_SIZE_BYTES)
-            throw new IllegalArgumentException("Measurement document content must be between 1 byte and 10 MB");
+            throw new IllegalArgumentException("O arquivo da medição precisa ter até 10 MB.");
         String filename = sanitizeFilename(command.filename());
         String extension = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         String contentType = command.contentType() == null ? "" : command.contentType().toLowerCase(Locale.ROOT);
-        if (!allowed(extension, contentType)) throw new IllegalArgumentException("Unsupported measurement document type");
+        if (!allowed(extension, contentType)) throw new IllegalArgumentException("Tipo de documento da medição não aceito.");
         return new ValidatedFile(filename, contentType, sha256(command.content()));
     }
 
@@ -83,14 +83,14 @@ public class MeasurementDocumentUploadService {
         };
     }
     private String sanitizeFilename(String value) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException("Measurement document filename is required");
+        if (value == null || value.isBlank()) throw new IllegalArgumentException("Informe o nome do arquivo da medição.");
         String filename = value.replace('\\', '/'); filename = filename.substring(filename.lastIndexOf('/') + 1).trim();
-        if (filename.isEmpty() || !filename.contains(".") || filename.length() > 255) throw new IllegalArgumentException("Invalid measurement document filename");
+        if (filename.isEmpty() || !filename.contains(".") || filename.length() > 255) throw new IllegalArgumentException("Nome do arquivo da medição inválido.");
         return filename;
     }
     private String sha256(byte[] content) {
         try { return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content)); }
-        catch (java.security.NoSuchAlgorithmException exception) { throw new IllegalStateException("SHA-256 is unavailable", exception); }
+        catch (java.security.NoSuchAlgorithmException exception) { throw new IllegalStateException("SHA-256 não está disponível.", exception); }
     }
     private record ValidatedFile(String filename, String contentType, String sha256) { }
 }

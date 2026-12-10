@@ -208,12 +208,12 @@ class CompanyOnboardingServiceTest {
         when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.empty());
         when(companyRepository.findByDocument("123")).thenReturn(Optional.empty());
         when(companyRepository.findByEmail("company@example.com")).thenReturn(Optional.empty());
-        when(catalogPricingService.quote(eq(List.of(planId)), any())).thenThrow(new IllegalArgumentException("Requested plan is inactive"));
+        when(catalogPricingService.quote(eq(List.of(planId)), any())).thenThrow(new IllegalArgumentException("O plano pedido está inativo."));
 
         ApiException exception = assertThrows(ApiException.class, () -> service.onboard(command(planId)));
 
         assertEquals(400, exception.getStatus().value());
-        assertTrue(exception.getMessage().contains("inactive"));
+        assertTrue(exception.getMessage().contains("inativo"));
         verify(companyRepository, never()).save(any());
         verify(userRepository, never()).save(any());
         verify(selectionRepository, never()).save(any());

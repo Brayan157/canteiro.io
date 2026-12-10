@@ -8,7 +8,7 @@ public record SubscriptionDunningRunResult(
 
     public SubscriptionDunningRunResult {
         if (companiesEvaluated < 0 || accessChanges < 0 || noticesCreated < 0) {
-            throw new IllegalArgumentException("Subscription dunning result counts cannot be negative");
+            throw new IllegalArgumentException("Os totais da inadimplência não podem ser negativos.");
         }
     }
 

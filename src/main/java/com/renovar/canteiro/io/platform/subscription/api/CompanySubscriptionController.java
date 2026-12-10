@@ -1,0 +1,94 @@
+package com.renovar.canteiro.io.platform.subscription.api;
+
+import com.renovar.canteiro.io.platform.subscription.application.SubscriptionBillingService;
+import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionStatus;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/** "Minha assinatura": o assinante vê o plano, as faturas, paga pelo link e baixa o recibo. Continua disponível com a empresa bloqueada. */
+@RestController
+@RequestMapping("/api/v1/company/subscription")
+@RequiredArgsConstructor
+@Tag(name = "Company subscription")
+public class CompanySubscriptionController {
+    private final SubscriptionBillingService service;
+
+    @Schema(name = "CompanySubscriptionPlanResponse")
+    public record PlanResponse(UUID id, SubscriptionStatus status, List<String> plans,
+                               @Schema(type = "string", format = "decimal") String monthlyAmount,
+                               @Schema(types = {"string", "null"}, format = "date") LocalDate trialStartedOn,
+                               @Schema(types = {"string", "null"}, format = "date") LocalDate trialEndsOn) { }
+
+    @Schema(name = "CompanySubscriptionChargeResponse")
+    public record ChargeResponse(UUID id, LocalDate dueDate, @Schema(type = "string", format = "decimal") String amount,
+                                 PlatformChargeStatus status, String billingMethod,
+                                 @Schema(types = {"string", "null"}, description = "Página de pagamento do gateway, só para fatura em aberto.") String paymentUrl,
+                                 @Schema(types = {"string", "null"}, format = "date") LocalDate paidOn,
+                                 boolean paidManually, boolean receiptAvailable) { }
+
+    @Schema(name = "CompanySubscriptionResponse")
+    public record OverviewResponse(@Schema(nullable = true) PlanResponse subscription, SubscriptionAccessLevel accessLevel,
+                                   List<ChargeResponse> charges) { }
+
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Shows the company plan, access level and the last 36 invoices with payment links",
+            description = "Requires COMPANY.READ. Available even while the company is blocked for overdue invoices, so it can pay.")
+    @ApiResponses({@ApiResponse(responseCode = "200", useReturnTypeSchema = true, description = "Subscription"),
+            @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail")})
+    public ResponseEntity<OverviewResponse> overview() {
+        var overview = service.companyOverview();
+        var plan = overview.subscription() == null ? null : new PlanResponse(overview.subscription().id(), overview.subscription().status(),
+                overview.subscription().plans(), money(overview.subscription().quotedAmount()), overview.subscription().trialStartedOn(),
+                overview.subscription().trialEndsOn());
+        var body = new OverviewResponse(plan, overview.accessLevel(), overview.charges().stream().map(charge -> new ChargeResponse(charge.id(),
+                charge.dueDate(), money(charge.amount()), charge.status(), charge.billingMethod(), charge.paymentUrl(), charge.paidOn(),
+                charge.paidManually(), charge.receiptAvailable())).toList());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+
+    @GetMapping("/charges/{chargeId}/receipt")
+    @Operation(summary = "Downloads the PDF receipt of a paid invoice", description = "Requires COMPANY.READ. Unpaid invoices return 409. Audited as EXPORT.")
+    @ApiResponses({@ApiResponse(responseCode = "200", description = "PDF", content = @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary"))),
+            @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "409", ref = "#/components/responses/ProblemDetail")})
+    public ResponseEntity<byte[]> receipt(@PathVariable UUID chargeId) {
+        return file(service.companyReceipt(chargeId));
+    }
+
+    static String money(BigDecimal value) {
+        return value == null ? null : value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    static ResponseEntity<byte[]> file(SubscriptionBillingService.File file) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.contentType())).contentLength(file.content().length)
+                .cacheControl(CacheControl.noStore()).header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.filename(), StandardCharsets.UTF_8).build().toString())
+                .body(file.content());
+    }
+}

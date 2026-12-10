@@ -26,13 +26,13 @@ public class SubscriptionDunningPolicy {
             Set<UUID> trustedChargeIds
     ) {
         if (currentDate == null) {
-            throw new IllegalArgumentException("Subscription dunning assessment date is required");
+            throw new IllegalArgumentException("Informe a data de avaliação da inadimplência.");
         }
         if (charges == null) {
-            throw new IllegalArgumentException("Subscription dunning charges are required");
+            throw new IllegalArgumentException("Informe as cobranças da inadimplência.");
         }
         if (trustedChargeIds == null) {
-            throw new IllegalArgumentException("Trusted platform charges are required");
+            throw new IllegalArgumentException("Informe as cobranças da plataforma.");
         }
         return charges.stream()
                 .filter(charge -> charge.isOverdueOn(currentDate))

@@ -38,10 +38,10 @@ public class SetContractDiscountUseCase {
         if (reason != null) ContractLifecycleService.reject(reason);
         BigDecimal approvedAmount = approvedContractBillingAmountProvider.approvedNetAmount(companyId, contractId);
         if (proposedAmount.netAmount().compareTo(approvedAmount) < 0) {
-            throw new IllegalStateException("Contract net amount must not be lower than its approved billing amount");
+            throw new IllegalStateException("O valor líquido do contrato não pode ficar abaixo do que já foi cobrado.");
         }
         if (proposedAmount.contractDiscountAmount().compareTo(approvedContractBillingAmountProvider.approvedDiscountAmount(companyId, contractId)) < 0) {
-            throw new IllegalStateException("Contract discount must cover its active legacy and net billing discount commitments");
+            throw new IllegalStateException("O desconto do contrato precisa cobrir os descontos já usados nas cobranças.");
         }
         return contractDiscountRepository.save(discount);
     }

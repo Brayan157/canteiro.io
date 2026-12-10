@@ -25,7 +25,7 @@ public class ProblemAuthenticationEntryPoint implements AuthenticationEntryPoint
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) throws IOException {
         // Preserve the standard Bearer challenge, without serializing token/exception content.
         new BearerTokenAuthenticationEntryPoint().commence(request, response, exception);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Authentication is required.");
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Sua sessão expirou. Entre novamente.");
         problem.setType(URI.create("urn:canteiro:problem:unauthenticated"));
         problem.setTitle(ErrorCode.UNAUTHENTICATED.name());
         problem.setProperty("code", ErrorCode.UNAUTHENTICATED.name());

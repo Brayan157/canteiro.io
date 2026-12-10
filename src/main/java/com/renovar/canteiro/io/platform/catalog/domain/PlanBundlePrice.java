@@ -64,32 +64,32 @@ public final class PlanBundlePrice {
 
     private static UUID requirePlanBundleId(UUID planBundleId) {
         if (planBundleId == null) {
-            throw new IllegalArgumentException("Plan bundle price bundle is required");
+            throw new IllegalArgumentException("Informe o pacote do preço.");
         }
         return planBundleId;
     }
 
     private static BigDecimal requireAmount(BigDecimal amount) {
         if (amount == null || amount.signum() < 0) {
-            throw new IllegalArgumentException("Plan bundle price amount must be greater than or equal to zero");
+            throw new IllegalArgumentException("O preço do pacote não pode ser negativo.");
         }
         try {
             return amount.setScale(2, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException("Plan bundle price amount must have at most two decimal places", exception);
+            throw new IllegalArgumentException("O preço do pacote pode ter no máximo duas casas decimais.", exception);
         }
     }
 
     private static LocalDate requireValidFrom(LocalDate validFrom) {
         if (validFrom == null) {
-            throw new IllegalArgumentException("Plan bundle price valid from date is required");
+            throw new IllegalArgumentException("Informe o início da vigência do preço.");
         }
         return validFrom;
     }
 
     private static LocalDate requireValidUntil(LocalDate validFrom, LocalDate validUntil) {
         if (validUntil != null && validUntil.isBefore(validFrom)) {
-            throw new IllegalArgumentException("Plan bundle price valid until date cannot be before the valid from date");
+            throw new IllegalArgumentException("O fim da vigência não pode ser antes do início.");
         }
         return validUntil;
     }

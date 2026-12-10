@@ -75,7 +75,9 @@ public class CompanyAccessManagementService {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Este e-mail já está em uso");
         }
 
-        User employee = userRepository.save(User.create(email, UserType.COMPANY));
+        User created = User.create(email, UserType.COMPANY);
+        created.rename(command.name());
+        User employee = userRepository.save(created);
         companyUserRepository.save(CompanyUser.create(employee.getId(), companyId));
         createActivationAndSendEmail(employee);
         auditEventRecorder.recordDirectAction(
@@ -96,7 +98,7 @@ public class CompanyAccessManagementService {
         UUID companyId = currentCompanyId();
         return companyUserRepository.findByCompanyId(companyId, pageable).map(companyUser -> {
             User user = userRepository.findById(companyUser.getUserId())
-                    .orElseThrow(() -> new IllegalStateException("Company user must reference an existing user"));
+                    .orElseThrow(() -> new IllegalStateException("O usuário da empresa não existe."));
             return toCompanyEmployee(companyUser, user);
         });
     }
@@ -110,8 +112,30 @@ public class CompanyAccessManagementService {
 
     private CompanyEmployee toCompanyEmployee(CompanyUser membership, User user) {
         UUID companyId = membership.getCompanyId();
-        String displayName = employeeRepository.findFullNameByUserIdAndCompanyId(user.getId(), companyId).orElse(null);
+        String displayName = employeeRepository.findFullNameByUserIdAndCompanyId(user.getId(), companyId).orElse(user.getDisplayName());
         return new CompanyEmployee(user, activeRoleIds(user.getId(), companyId), membership.isCompanyOwner(), displayName);
+    }
+
+    /** Muda o nome de exibição: quem administra usuários pode mudar qualquer um; cada pessoa pode mudar o próprio. */
+    @Transactional
+    public CompanyEmployee renameUser(UUID userId, String name) {
+        if (!userId.equals(tenantContextHolder.requireCurrentTenant().userId())) {
+            requireUsersManagement();
+        }
+        CompanyUser membership = findCompanyUserMembership(userId);
+        User user = findUser(membership);
+        String before = user.getDisplayName();
+        user.rename(name);
+        User saved = userRepository.save(user);
+        if (!java.util.Objects.equals(before, saved.getDisplayName())) {
+            Map<String, Object> beforeData = new java.util.HashMap<>();
+            beforeData.put("displayName", before);
+            Map<String, Object> afterData = new java.util.HashMap<>();
+            afterData.put("displayName", saved.getDisplayName());
+            auditEventRecorder.recordDirectAction(AuditModule.USERS, AuditAction.UPDATE, "User", saved.getId(), beforeData, afterData,
+                    Map.of("operation", "RENAME"));
+        }
+        return toCompanyEmployee(membership, saved);
     }
 
     @Transactional
@@ -151,7 +175,7 @@ public class CompanyAccessManagementService {
             refreshTokenRepository.save(token);
         });
         userRepository.save(employee);
-        auditEventRecorder.recordDirectAction(AuditModule.USERS, AuditAction.UPDATE, "User", employee.getId(),
+        auditEventRecorder.recordDirectAction(AuditModule.USERS, AuditAction.REACTIVATE, "User", employee.getId(),
                 beforeData, employeeAuditData(employee), Map.of("operation", "REACTIVATE"));
     }
 
@@ -338,10 +362,10 @@ public class CompanyAccessManagementService {
     private void requireActiveCurrentCompanyRole(UUID roleId) {
         Role role = findCurrentCompanyRole(roleId);
         if (!role.isActive()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "Role is inactive");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "O papel está inativo.");
         }
         if (role.isSystemProtected()) {
-            throw protectedAccessManagementResource("The initial company owner role cannot be assigned through company administration");
+            throw protectedAccessManagementResource("O papel de dono da empresa não pode ser dado a outra pessoa.");
         }
     }
 
@@ -349,7 +373,7 @@ public class CompanyAccessManagementService {
         Permission permission = permissionRepository.findById(permissionId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Permission"));
         if (!permission.isActive()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "Permission is inactive");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "A permissão está inativa.");
         }
     }
 
@@ -398,7 +422,7 @@ public class CompanyAccessManagementService {
     private void requireMutableCompanyOwner(CompanyUser companyUser) {
         if (companyUser.isCompanyOwner()) {
             throw protectedAccessManagementResource(
-                    "The initial company owner cannot be deactivated or have roles changed through company administration"
+                    "O dono da empresa não pode ser desativado nem ter o papel trocado."
             );
         }
     }
@@ -406,7 +430,7 @@ public class CompanyAccessManagementService {
     private void requireMutableSystemRole(Role role) {
         if (role.isSystemProtected()) {
             throw protectedAccessManagementResource(
-                    "The initial company owner role cannot be changed or deactivated through company administration"
+                    "O papel de dono da empresa não pode ser alterado nem desativado."
             );
         }
     }

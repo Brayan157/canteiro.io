@@ -20,7 +20,7 @@ public class MeasurementCompanyBrandingLoader {
 
     public MeasurementCompanyBranding load(UUID companyId) {
         Company company = companyRepository.findById(companyId)
-                .orElseThrow(() -> new IllegalStateException("Current tenant company does not exist"));
+                .orElseThrow(() -> new IllegalStateException("A empresa da sessão não existe."));
         String displayName = company.getTradeName() == null || company.getTradeName().isBlank()
                 ? company.getCorporateName()
                 : company.getTradeName();

@@ -70,12 +70,12 @@ public class GetMeasurementFinancialStatusUseCase {
     private MeasurementOriginatedServiceFinancialPosition position(UUID companyId, MeasurementVersion version,
                                                                     MeasurementItemContractServiceConversion conversion) {
         if (!version.getId().equals(conversion.getMeasurementVersionId())) {
-            throw new IllegalStateException("Measurement conversion belongs to a different version");
+            throw new IllegalStateException("A conversão é de outra versão da medição.");
         }
         ContractService service = contractServiceRepository.findByIdAndCompanyId(conversion.getContractServiceId(), companyId)
-                .orElseThrow(() -> new IllegalStateException("Measurement conversion references a missing contract service"));
+                .orElseThrow(() -> new IllegalStateException("A conversão aponta para um serviço que não existe."));
         if (!conversion.getContractId().equals(service.getContractId())) {
-            throw new IllegalStateException("Measurement conversion contract service is inconsistent");
+            throw new IllegalStateException("O serviço da conversão está inconsistente.");
         }
         BigDecimal billedAmount = billingAmountProvider.approvedNetAmount(companyId, service.getId());
         return MeasurementFinancialStatusCalculator.position(conversion.getMeasurementItemId(), service.getId(),

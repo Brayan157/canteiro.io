@@ -51,7 +51,7 @@ public class JdbcContractBillingReportRepository implements ContractBillingRepor
     }
     static void requireReconciled(boolean invalid) {
         if(invalid) throw new ApiException(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,
-            "Invoice origins require reconciliation before this report can be generated.",List.of(),"BILLING_REPORT_RECONCILIATION_REQUIRED");
+            "As origens das NFs precisam de conciliação antes de gerar este relatório.",List.of(),"BILLING_REPORT_RECONCILIATION_REQUIRED");
     }
     @Override public List<Column> invoicePage(UUID company, UUID contract, int offset, int limit, boolean history) {
         var p=params(company,contract);p.put("offset",offset);p.put("limit",limit);

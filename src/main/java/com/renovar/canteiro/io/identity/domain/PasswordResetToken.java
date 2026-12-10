@@ -52,10 +52,10 @@ public final class PasswordResetToken {
 
     public void consume(Instant currentInstant) {
         if (consumedAt != null) {
-            throw new IllegalStateException("Password reset token has already been consumed");
+            throw new IllegalStateException("Este link de troca de senha já foi usado.");
         }
         if (!expiresAt.isAfter(currentInstant)) {
-            throw new IllegalStateException("Password reset token has expired");
+            throw new IllegalStateException("Este link de troca de senha expirou.");
         }
         consumedAt = currentInstant;
     }

@@ -107,7 +107,7 @@ public class BillingInstallmentManagementService {
         List<BillingAllocation> savedAllocations = allocations.stream().map(billingAllocationRepository::save).toList();
         BigDecimal originalAmount = sum(savedAllocations);
         if (originalAmount.signum() <= 0) {
-            throw new IllegalArgumentException("An approved billing installment must have a positive net amount");
+            throw new IllegalArgumentException("A cobrança aprovada precisa ter valor líquido positivo.");
         }
         Receivable receivable = receivableRepository.save(Receivable.create(
                 companyId,
@@ -134,7 +134,7 @@ public class BillingInstallmentManagementService {
 
     private void requireHeader(CreateApprovedBillingInstallmentCommand command) {
         if (command == null || command.contractId() == null || command.dueOn() == null || command.allocations() == null || command.allocations().isEmpty()) {
-            throw new IllegalArgumentException("Contract, due date and at least one billing allocation are required");
+            throw new IllegalArgumentException("Informe o contrato, o vencimento e pelo menos um item da cobrança.");
         }
     }
 
@@ -151,7 +151,7 @@ public class BillingInstallmentManagementService {
         java.util.Set<String> serviceOrigins = new java.util.HashSet<>();
         for (BillingAllocationCommand allocation : command.allocations()) {
             if (allocation == null || allocation.type() == null || allocation.allocatedAmount() == null) {
-                throw new IllegalArgumentException("Billing allocation type and amount are required");
+                throw new IllegalArgumentException("Informe o tipo e o valor da cobrança.");
             }
             if (allocation.allocatedAmount().stripTrailingZeros().scale() > 2) {
                 throw new IllegalArgumentException("O valor da cobrança deve ter no máximo duas casas decimais.");
@@ -189,7 +189,7 @@ public class BillingInstallmentManagementService {
                 }
             } else {
                 if (allocation.contractServiceId() != null || allocation.measurementContractCompositionId() != null) {
-                    throw new IllegalArgumentException("Contract discount allocation must not reference a contract service or measurement composition");
+                    throw new IllegalArgumentException("O desconto do contrato não pode apontar para um serviço nem para uma medição.");
                 }
                 BillingAllocation.createContractDiscount(companyId, UUID.randomUUID(), command.contractId(),
                         allocation.allocatedAmount());
@@ -207,13 +207,13 @@ public class BillingInstallmentManagementService {
                 .orElseThrow(() -> new TenantResourceNotFoundException("Measurement contract composition"));
         if (!contractId.equals(composition.getContractId())
                 || !allocation.contractServiceId().equals(composition.getContractServiceId())) {
-            throw new IllegalArgumentException("Measurement composition must belong to the allocated contract service");
+            throw new IllegalArgumentException("A composição da medição precisa ser do serviço cobrado.");
         }
         if (measurementContinuityRepository.isReversed(companyId, composition.getId())) {
-            throw new IllegalStateException("A reversed measurement composition cannot receive billing");
+            throw new IllegalStateException("Uma composição de medição estornada não pode ser cobrada.");
         }
         if (measurementContinuityRepository.hasUnreconciledReduction(companyId,composition.getId())) {
-            throw new IllegalStateException("Reconcile the accepted corrective origin before billing its contractual position");
+            throw new IllegalStateException("Faça a conciliação da revisão aceita antes de cobrar.");
         }
         BigDecimal alreadyAllocated = billingAllocationRepository
                 .findByMeasurementContractCompositionIdAndCompanyId(composition.getId(), companyId).stream()
@@ -222,7 +222,7 @@ public class BillingInstallmentManagementService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (alreadyAllocated.add(amountAlreadyRequestedInThisInstallment).add(allocation.allocatedAmount().setScale(2,RoundingMode.HALF_UP))
                 .compareTo(composition.getNetAmount()) > 0) {
-            throw new IllegalStateException("Billing allocation exceeds the available accepted measurement composition amount");
+            throw new IllegalStateException("A cobrança passa do valor disponível da medição aceita.");
         }
     }
 

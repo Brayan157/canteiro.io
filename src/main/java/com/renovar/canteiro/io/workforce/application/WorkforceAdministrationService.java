@@ -83,7 +83,7 @@ public class WorkforceAdministrationService {
         if (type == null || endedOn != null || operationId == null
                 || type == ContractType.FIXED_TERM && plannedEndOn == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
-                    "A new typed employment requires an operation ID, an open employment and a dated fixed term");
+                    "O novo vínculo exige ID da operação, um vínculo em aberto e prazo determinado com data.");
         }
         lockEmployee(tenant.companyId(), employeeId);
         // Scope the client retry key to this company. The actual ID is still a UUID across tenants.
@@ -94,14 +94,14 @@ public class WorkforceAdministrationService {
             var employment = existing.get();
             if (!employment.employeeId().equals(employeeId) || !employment.startedOn().equals(startedOn)
                     || !contractTerms.matchesInitial(tenant, employmentId, type, plannedEndOn)) {
-                throw conflict("Employment operation ID has already been used");
+                throw conflict("Esta operação de vínculo já foi enviada.");
             }
             return employment;
         }
         try {
             insertEmployment(tenant, employmentId, employeeId, startedOn, null);
         } catch (DuplicateKeyException exception) {
-            throw conflict("Employment operation ID has already been used");
+            throw conflict("Esta operação de vínculo já foi enviada.");
         }
         contractTerms.record(employmentId, 0, Operation.RECORD, type, plannedEndOn);
         return new EmployeeEmployment(employmentId, employeeId, startedOn, null, 1);
@@ -110,7 +110,7 @@ public class WorkforceAdministrationService {
     private EmployeeEmployment insertEmployment(TenantContext tenant, UUID id, UUID employeeId,
                                                  LocalDate startedOn, LocalDate endedOn) {
         if (workforce.hasEmploymentOverlap(tenant.companyId(), employeeId, startedOn, endedOn)) {
-            throw conflict("Employment periods cannot overlap");
+            throw conflict("Os vínculos não podem ter datas coincidentes.");
         }
         var employment = new EmployeeEmployment(id, employeeId, startedOn, endedOn, 0);
         workforce.insertEmployment(tenant.companyId(), employment, tenant.userId(), clock.instant());
@@ -131,7 +131,7 @@ public class WorkforceAdministrationService {
                 || workforce.hasRecordedTimeAfter(companyId, employmentId, null, endedOn)
                 || periods.preventsEnding(companyId, employmentId, endedOn)
                 || !workforce.endEmployment(companyId, employmentId, endedOn, expectedVersion)) {
-            throw conflict("Employment has a conflicting assignment or administrative period, has ended, or its version has changed");
+            throw conflict("O vínculo tem alocação ou período nessas datas, já terminou ou foi alterado por outra pessoa.");
         }
         audit.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.UPDATE, "EmployeeEmployment", employmentId,
                 Map.of("version", expectedVersion), Map.of("version", expectedVersion + 1), null);
@@ -179,7 +179,7 @@ public class WorkforceAdministrationService {
         EmployeeEmployment employment = workforce.findEmployment(companyId, position.employmentId()).orElseThrow();
         if (!employment.covers(startedOn, null)) {
             throw assignmentConflict("OPEN_EMPLOYMENT_REQUIRED", employeeId,
-                    "An open assignment requires an employment without an end date");
+                    "Uma alocação em aberto exige um vínculo sem data de término.");
         }
         return insertAssignment(tenant, workId, employment, startedOn, null);
     }
@@ -190,7 +190,7 @@ public class WorkforceAdministrationService {
         if (!current.covers(startedOn, endedOn)
                 || workforce.hasAssignmentOverlap(companyId, current.employeeId(), startedOn, endedOn)) {
             throw assignmentConflict("ASSIGNMENT_PERIOD_CONFLICT", current.employeeId(),
-                    "Assignment must fit employment dates and cannot overlap another assignment");
+                    "A alocação precisa ficar dentro do vínculo e não pode coincidir com outra.");
         }
         var assignment = new WorkAssignment(UUID.randomUUID(), workId, current.employeeId(), current.id(),
                 startedOn, endedOn, 0);
@@ -216,7 +216,7 @@ public class WorkforceAdministrationService {
         requireDates(current.startedOn(), endedOn);
         if (endedOn == null || workforce.hasRecordedTimeAfter(companyId, current.employmentId(), assignmentId, endedOn)
                 || !workforce.endAssignment(companyId, assignmentId, endedOn, expectedVersion)) {
-            throw conflict("Assignment has ended or its version has changed");
+            throw conflict("A alocação terminou ou foi alterada por outra pessoa.");
         }
         audit.recordDirectAction(AuditModule.WORKS, AuditAction.UPDATE, "WorkAssignment", assignmentId,
                 Map.of("version", expectedVersion), Map.of("version", expectedVersion + 1), null);
@@ -231,11 +231,11 @@ public class WorkforceAdministrationService {
             throw notFound();
         }
         if (operation == null || startsAt == null || endsAt != null && !endsAt.isAfter(startsAt)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "Invalid access grant window");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "Período de liberação inválido.");
         }
         var grant = new WorkAccessGrant(UUID.randomUUID(), workId, userId, operation, startsAt, endsAt, null);
         if (workforce.hasGrantOverlap(tenant.companyId(), grant)) {
-            throw conflict("Grants for the same work, user and operation cannot overlap");
+            throw conflict("Já existe uma liberação para essa obra, usuário e operação nessas datas.");
         }
         workforce.insertGrant(tenant.companyId(), grant, tenant.userId(), clock.instant());
         audit.recordDirectAction(AuditModule.WORKS, AuditAction.CREATE, "WorkAccessGrant", grant.id(),
@@ -275,12 +275,12 @@ public class WorkforceAdministrationService {
 
     private static void requireDates(LocalDate startedOn, LocalDate endedOn) {
         if (startedOn == null || endedOn != null && endedOn.isBefore(startedOn)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "Invalid workforce dates");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "Datas inválidas.");
         }
     }
 
     private static ApiException notFound() {
-        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Workforce record not found");
+        return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Registro não encontrado.");
     }
 
     private static ApiException conflict(String reason) {

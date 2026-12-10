@@ -18,7 +18,7 @@ public class JpaPlatformUserRepository implements PlatformUserRepository {
     @Override
     public PlatformUser save(PlatformUser platformUser) {
         if (platformUser.getId() != null) {
-            throw new IllegalStateException("Platform user links are immutable");
+            throw new IllegalStateException("O vínculo do usuário da plataforma não pode ser alterado.");
         }
         return platformUserPersistenceMapper.toDomain(
                 platformUserJpaRepository.save(platformUserPersistenceMapper.toJpaEntity(platformUser))

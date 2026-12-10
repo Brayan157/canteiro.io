@@ -18,7 +18,7 @@ public class JpaSubscriptionItemRepository implements SubscriptionItemRepository
     @Override
     public SubscriptionItem save(SubscriptionItem subscriptionItem) {
         if (subscriptionItem.getId() != null) {
-            throw new IllegalStateException("A subscription item snapshot cannot be replaced");
+            throw new IllegalStateException("O registro do item da assinatura não pode ser substituído.");
         }
         return subscriptionItemPersistenceMapper.toDomain(
                 subscriptionItemJpaRepository.save(subscriptionItemPersistenceMapper.toJpaEntity(subscriptionItem))

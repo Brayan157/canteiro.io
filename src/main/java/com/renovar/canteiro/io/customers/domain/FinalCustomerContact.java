@@ -28,7 +28,7 @@ public final class FinalCustomerContact {
         this.email = normalize(email);
         this.phone = normalize(phone);
         if (this.email == null && this.phone == null) {
-            throw new IllegalArgumentException("Final customer contact requires email or phone");
+            throw new IllegalArgumentException("Informe e-mail ou telefone do contato.");
         }
         this.primaryContact = primaryContact;
         this.active = active;

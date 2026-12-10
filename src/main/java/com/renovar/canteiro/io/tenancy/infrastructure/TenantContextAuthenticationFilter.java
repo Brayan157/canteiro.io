@@ -63,7 +63,7 @@ public class TenantContextAuthenticationFilter extends OncePerRequestFilter {
     private void writeUnauthenticatedProblem(HttpServletResponse response, HttpServletRequest request) throws IOException {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.UNAUTHORIZED,
-                "The authenticated user does not have a valid tenant context."
+                "Seu usuário não está ligado a uma empresa válida."
         );
         problem.setType(URI.create("urn:canteiro:problem:unauthenticated"));
         problem.setTitle(ErrorCode.UNAUTHENTICATED.name());
@@ -82,7 +82,7 @@ public class TenantContextAuthenticationFilter extends OncePerRequestFilter {
     private void writeAccessDeniedProblem(HttpServletResponse response, HttpServletRequest request) throws IOException {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.FORBIDDEN,
-                "A platform user cannot access a company route."
+                "Usuário da plataforma não pode acessar telas de empresa."
         );
         problem.setType(URI.create("urn:canteiro:problem:access_denied"));
         problem.setTitle(ErrorCode.ACCESS_DENIED.name());

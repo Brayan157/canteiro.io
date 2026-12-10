@@ -210,6 +210,132 @@ class AuditEventApiIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void namesChangeRequestsByWhatWasRequestedIncludingOlderPlaceholders() throws Exception {
+        Company company = createCompany("Request audit");
+        User owner = createCompanyUser(company, true);
+        User employee = createCompanyUser(company);
+        grantAuditRead(owner, company);
+        grant(employee, company, AccessModule.CUSTOMERS, AccessAction.REQUEST_CREATE);
+        mockMvc.perform(post("/api/v1/company/customers")
+                        .with(jwt().jwt(token -> token.subject(employee.getId().toString())))
+                        .contentType("application/json")
+                        .content("{\"name\":\"Cliente solicitado\",\"customerType\":\"LEGAL\",\"document\":\"01234567000139\",\"justification\":\"Novo cliente\"}"))
+                .andExpect(status().isAccepted());
+        var all = org.springframework.data.domain.Pageable.unpaged();
+        var request = auditEventRepository.findByCompanyId(company.getId(), all).stream()
+                .filter(e -> "ChangeRequest".equals(e.getEntityType())).findFirst().orElseThrow();
+        var placeholder = new AuditPresentation("Usuário da empresa", "Registro histórico indisponível",
+                null, "Evento anterior", "direct", null, null);
+        var older = auditEventRepository.append(AuditEvent.create(company.getId(), employee.getId(), AuditActorType.COMPANY_USER,
+                AuditModule.AUDIT, AuditAction.CREATE, "ChangeRequest", request.getEntityId(), null, null, null, Instant.now(), placeholder));
+
+        mockMvc.perform(get("/api/v1/company/audit-events").with(jwt().jwt(token -> token.subject(owner.getId().toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.id == '" + request.getId() + "')].entityDisplayName")
+                        .value(org.hamcrest.Matchers.contains("Solicitação para criar cliente")))
+                .andExpect(jsonPath("$.items[?(@.id == '" + older.getId() + "')].summary")
+                        .value(org.hamcrest.Matchers.contains("Usuário da empresa criou Solicitação para criar cliente.")));
+    }
+
+    @Test
+    void recordsAccessEventsAndFiltersTheHistory() throws Exception {
+        Company company = createCompany("Security audit");
+        User owner = createCompanyUser(company, true);
+        User employee = createCompanyUser(company);
+        linkEmployeeProfile(company, employee, "Bruno Acesso");
+        grantAuditRead(owner, company);
+        var ownerAuth = jwt().jwt(token -> token.subject(owner.getId().toString()));
+
+        var login = mockMvc.perform(post("/api/v1/auth/login").contentType("application/json")
+                        .content("{\"email\":\"" + employee.getEmail() + "\",\"password\":\"Canteiro#2026Seguro\"}"))
+                .andExpect(status().isOk()).andReturn();
+        mockMvc.perform(post("/api/v1/auth/login").contentType("application/json")
+                        .content("{\"email\":\"" + employee.getEmail() + "\",\"password\":\"Senha-Errada#1\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/company/access/roles")
+                        .with(jwt().jwt(token -> token.subject(employee.getId().toString())))
+                        .contentType("application/json").content("{\"name\":\"Quero ser admin\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/auth/logout").cookie(login.getResponse().getCookie("canteiro_refresh"))
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isNoContent());
+
+        // A senha errada é gravada fora da requisição, para não denunciar pelo tempo se o e-mail existe.
+        long deadline = System.currentTimeMillis() + 10_000;
+        while (auditEventRepository.findByCompanyId(company.getId(), org.springframework.data.domain.Pageable.unpaged()).stream()
+                .noneMatch(event -> event.getAction() == AuditAction.LOGIN_FAILED) && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100);
+        }
+
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth)
+                        .param("module", "SECURITY").param("actorUserId", employee.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(4))
+                .andExpect(jsonPath("$.items[*].action").value(org.hamcrest.Matchers.containsInAnyOrder(
+                        "LOGIN", "LOGIN_FAILED", "ACCESS_DENIED", "LOGOUT")))
+                .andExpect(jsonPath("$.items[?(@.action == 'LOGIN')].summary").value(org.hamcrest.Matchers.contains("Bruno Acesso entrou no sistema.")))
+                .andExpect(jsonPath("$.items[?(@.action == 'LOGIN_FAILED')].summary").value(org.hamcrest.Matchers.contains(
+                        "Tentativa de entrada recusada na conta de Bruno Acesso (senha incorreta).")))
+                .andExpect(jsonPath("$.items[?(@.action == 'ACCESS_DENIED')].summary").value(org.hamcrest.Matchers.contains(
+                        "Bruno Acesso tentou uma ação sem permissão (POST /api/v1/company/access/roles).")))
+                .andExpect(jsonPath("$.items[?(@.action == 'LOGOUT')].summary").value(org.hamcrest.Matchers.contains("Bruno Acesso saiu do sistema.")))
+                .andExpect(jsonPath("$.items[*].metadata.ip").doesNotExist());
+
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("action", "LOGIN"))
+                .andExpect(jsonPath("$.totalItems").value(1));
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString();
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("module", "SECURITY").param("from", today).param("to", today))
+                .andExpect(jsonPath("$.totalItems").value(4));
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("module", "SECURITY").param("to", "2020-01-01"))
+                .andExpect(jsonPath("$.totalItems").value(0));
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("from", "2026-02-01").param("to", "2026-01-01"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("module", "NAO_EXISTE"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void usesTheUserNameWhenThereIsNoEmployeeRecordAlsoInOlderEvents() throws Exception {
+        Company company = createCompany("User names");
+        User owner = createCompanyUser(company, true);
+        User user = createCompanyUser(company);
+        grantAuditRead(owner, company);
+        grant(owner, company, AccessModule.USERS, AccessAction.READ, AccessAction.MANAGE_USERS);
+        var ownerAuth = jwt().jwt(token -> token.subject(owner.getId().toString()));
+        var userAuth = jwt().jwt(token -> token.subject(user.getId().toString()));
+
+        mockMvc.perform(post("/api/v1/company/access/roles").with(userAuth)
+                        .contentType("application/json").content("{\"name\":\"Antes do nome\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("action", "ACCESS_DENIED"))
+                .andExpect(jsonPath("$.items[0].actorDisplayName").value("Usuário da empresa"));
+
+        mockMvc.perform(put("/api/v1/company/access/users/" + owner.getId() + "/name").with(userAuth)
+                        .contentType("application/json").content("{\"name\":\"Outra Pessoa\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/company/access/users/" + user.getId() + "/name").with(userAuth)
+                        .contentType("application/json").content("{\"name\":\"ana@exemplo.com\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/v1/company/access/users/" + user.getId() + "/name").with(userAuth)
+                        .contentType("application/json").content("{\"name\":\"  Carla   Compras \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Carla Compras"));
+        mockMvc.perform(put("/api/v1/company/access/users/" + owner.getId() + "/name").with(ownerAuth)
+                        .contentType("application/json").content("{\"name\":\"Diego Dono\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("action", "ACCESS_DENIED"))
+                .andExpect(jsonPath("$.totalItems").value(2))
+                .andExpect(jsonPath("$.items[*].actorDisplayName").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("Carla Compras"))))
+                .andExpect(jsonPath("$.items[*].summary").value(org.hamcrest.Matchers.hasItem(
+                        "Carla Compras tentou uma ação sem permissão (POST /api/v1/company/access/roles).")));
+        mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("module", "USERS").param("action", "UPDATE"))
+                .andExpect(jsonPath("$.items[?(@.actorDisplayName == 'Diego Dono')]").isNotEmpty());
+        mockMvc.perform(get("/api/v1/company/access/users").with(ownerAuth))
+                .andExpect(jsonPath("$.items[?(@.id == '" + user.getId() + "')].displayName").value(org.hamcrest.Matchers.contains("Carla Compras")));
+    }
+
+    @Test
     void deniesAuditHistoryWithoutAuditReadPermission() throws Exception {
         Company company = createCompany("Unauthorized audit");
         User user = createCompanyUser(company);

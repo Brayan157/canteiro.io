@@ -9,13 +9,13 @@ public record SubscriptionDunningAssessment(
 
     public SubscriptionDunningAssessment {
         if (accessLevel == null) {
-            throw new IllegalArgumentException("Subscription dunning access level is required");
+            throw new IllegalArgumentException("Informe o nível de acesso da inadimplência.");
         }
         if (accessLevel == SubscriptionAccessLevel.FULL && restrictionChargeId != null) {
-            throw new IllegalArgumentException("Full dunning assessment cannot identify a restriction charge");
+            throw new IllegalArgumentException("Avaliação sem restrição não pode ter cobrança de restrição.");
         }
         if (accessLevel != SubscriptionAccessLevel.FULL && restrictionChargeId == null) {
-            throw new IllegalArgumentException("Restricted dunning assessment requires a charge");
+            throw new IllegalArgumentException("A avaliação com restrição precisa de uma cobrança.");
         }
     }
 

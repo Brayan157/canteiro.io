@@ -59,7 +59,7 @@ public class CompanyAccessController {
     @Operation(summary = "Creates a company system user and sends an activation email")
     public AccessUserResponse createEmployee(@Valid @RequestBody CreateCompanyEmployeeRequest request) {
         return companyAccessApiMapper.toResponse(
-                companyAccessManagementService.createEmployee(new CreateCompanyEmployeeCommand(request.email()))
+                companyAccessManagementService.createEmployee(new CreateCompanyEmployeeCommand(request.email(), request.name()))
         );
     }
 
@@ -89,6 +89,15 @@ public class CompanyAccessController {
     public void reactivateEmployee(@PathVariable UUID userId) {
         companyAccessManagementService.reactivateEmployee(userId);
     }
+
+    @PutMapping("/users/{userId}/name")
+    @Operation(summary = "Sets the display name of a company user",
+            description = "Requires USERS management, except for changing your own name. The name (2 to 120 characters, never an e-mail) is shown in the user list and the audit history when the user has no linked employee record. Empty clears it. Audited.")
+    public AccessUserResponse renameUser(@PathVariable UUID userId, @RequestBody RenameUserRequest request) {
+        return companyAccessApiMapper.toResponse(companyAccessManagementService.renameUser(userId, request.name()));
+    }
+
+    public record RenameUserRequest(String name) { }
 
     @PutMapping({"/users/{userId}/roles", "/employees/{userId}/roles"})
     @Operation(summary = "Replaces the active roles assigned to an employee; the initial company owner is protected")

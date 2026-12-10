@@ -24,7 +24,7 @@ public class JwtAccessTokenIssuer implements AccessTokenIssuer {
     private final Clock clock;
 
     @Override
-    public String issue(User user) {
+    public String issue(User user, UUID sessionId) {
         Instant currentInstant = clock.instant();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(authenticationProperties.issuer())
@@ -33,6 +33,7 @@ public class JwtAccessTokenIssuer implements AccessTokenIssuer {
                 .expiresAt(currentInstant.plus(authenticationProperties.accessTokenTtl()))
                 .id(UUID.randomUUID().toString())
                 .claim("email", user.getEmail())
+                .claim(SESSION_CLAIM, sessionId.toString())
                 .claim("user_type", user.getUserType().name())
                 .claim(com.renovar.canteiro.io.identity.application.CredentialVersion.CLAIM,
                         com.renovar.canteiro.io.identity.application.CredentialVersion.of(user))

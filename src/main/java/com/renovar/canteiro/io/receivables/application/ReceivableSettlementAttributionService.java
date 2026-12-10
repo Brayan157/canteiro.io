@@ -47,7 +47,7 @@ public class ReceivableSettlementAttributionService {
         if(remaining.values().stream().anyMatch(value->value.signum()<0))
             throw new com.renovar.canteiro.io.shared.api.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
                 com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION,
-                "Historical receipt attribution requires reconciliation before another settlement");
+                "Os recebimentos antigos precisam de conciliação antes de um novo recebimento.");
         Map<UUID,BigDecimal> adjustments=ProportionalMoneyAllocation.allocate(withheld.add(credited).setScale(2),remaining);
         remaining.replaceAll((id,value)->value.subtract(adjustments.get(id)));
         ProportionalMoneyAllocation.allocate(settlement.getAmount(),remaining)

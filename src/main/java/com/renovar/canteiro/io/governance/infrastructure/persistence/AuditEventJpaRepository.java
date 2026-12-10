@@ -8,7 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.Optional;
 import java.util.UUID;
 
-interface AuditEventJpaRepository extends JpaRepository<AuditEventJpaEntity, UUID> {
+interface AuditEventJpaRepository extends JpaRepository<AuditEventJpaEntity, UUID>,
+        org.springframework.data.jpa.repository.JpaSpecificationExecutor<AuditEventJpaEntity> {
 
     Optional<AuditEventJpaEntity> findByIdAndCompanyId(UUID auditEventId, UUID companyId);
 

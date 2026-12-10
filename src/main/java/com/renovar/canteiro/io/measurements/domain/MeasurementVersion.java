@@ -32,13 +32,13 @@ public final class MeasurementVersion {
         this.companyId = require(companyId, "Measurement version company is required");
         this.measurementId = require(measurementId, "Measurement version measurement is required");
         if (versionNumber < 1) {
-            throw new IllegalArgumentException("Measurement version number must be positive");
+            throw new IllegalArgumentException("O número da versão precisa ser positivo.");
         }
         this.versionNumber = versionNumber;
         this.previousVersionId = previousVersionId;
         this.status = require(status, "Measurement version status is required");
         if (lockVersion < 0) {
-            throw new IllegalArgumentException("Measurement version lock version must not be negative");
+            throw new IllegalArgumentException("Versão de controle inválida.");
         }
         this.lockVersion = lockVersion;
         this.externalAcceptanceOn = externalAcceptanceOn;
@@ -46,7 +46,7 @@ public final class MeasurementVersion {
         this.correctionItemIds = normalizeCorrectionItemIds(correctionItemIds);
         if ((status == MeasurementVersionStatus.ACCEPTED || status == MeasurementVersionStatus.REJECTED)
                 && externalAcceptanceOn == null) {
-            throw new IllegalArgumentException("An external acceptance date is required for a decided measurement version");
+            throw new IllegalArgumentException("Informe a data do aceite da medição.");
         }
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -103,7 +103,7 @@ public final class MeasurementVersion {
      */
     public void correctExternalAcceptance(LocalDate acceptedOn, String notes) {
         if (status != MeasurementVersionStatus.ACCEPTED) {
-            throw new IllegalStateException("Only an accepted measurement version can have its acceptance corrected");
+            throw new IllegalStateException("Só uma versão aceita pode ter o aceite corrigido.");
         }
         this.externalAcceptanceOn = require(acceptedOn, "Measurement version external acceptance date is required");
         this.externalAcceptanceNotes = normalize(notes);
@@ -116,7 +116,7 @@ public final class MeasurementVersion {
 
     private void transition(MeasurementVersionStatus expected, MeasurementVersionStatus target) {
         if (status != expected) {
-            throw new IllegalStateException("Measurement version must be " + expected + " before changing to " + target);
+            throw new IllegalStateException("A versão da medição precisa estar em " + expected + " para passar para " + target);
         }
         status = target;
     }

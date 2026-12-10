@@ -13,7 +13,7 @@ public record SupportTargetContext(
 
     public SupportTargetContext {
         if (operatorUserId == null || platformUserId == null || globalRole == null || targetCompanyId == null) {
-            throw new IllegalArgumentException("Support target context is incomplete");
+            throw new IllegalArgumentException("Informe a empresa atendida pelo suporte.");
         }
     }
 }

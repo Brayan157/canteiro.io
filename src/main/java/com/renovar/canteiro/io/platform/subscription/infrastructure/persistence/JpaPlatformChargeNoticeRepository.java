@@ -48,7 +48,7 @@ public class JpaPlatformChargeNoticeRepository implements PlatformChargeNoticeRe
     @Override
     public List<PlatformChargeNotice> claimPendingDeliveries(Instant attemptedAt, Instant staleBefore, int limit) {
         if (attemptedAt == null || staleBefore == null || limit < 1) {
-            throw new IllegalArgumentException("Platform charge notice delivery claim is invalid");
+            throw new IllegalArgumentException("Reserva de envio do aviso inválida.");
         }
         List<PlatformChargeNoticeJpaEntity> notices = repository.findClaimableForUpdate(
                 PlatformChargeNoticeStatus.PENDING_DELIVERY,
@@ -69,7 +69,7 @@ public class JpaPlatformChargeNoticeRepository implements PlatformChargeNoticeRe
     @Override
     public PlatformChargeNotice save(PlatformChargeNotice notice) {
         PlatformChargeNoticeJpaEntity entity = repository.findById(notice.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Platform charge notice was not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Aviso de cobrança não encontrado."));
         entity.applyDeliveryState(
                 notice.getStatus(), notice.getDeliveryAttempts(), notice.getLastAttemptAt(), notice.getDeliveredAt(),
                 notice.getFailureReason()

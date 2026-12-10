@@ -21,13 +21,13 @@ public record PageQuery(Integer page, Integer size, List<String> sort) {
         int resolvedSize = size == null ? DEFAULT_SIZE : size;
 
         if (resolvedPage < 0) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page must be zero or greater.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "A página não pode ser negativa.");
         }
         if (resolvedSize < 1 || resolvedSize > MAX_SIZE) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.INVALID_PAGINATION,
-                    "Size must be between 1 and " + MAX_SIZE + "."
+                    "O tamanho da página precisa ser de 1 a " + MAX_SIZE + "."
             );
         }
 
@@ -64,7 +64,7 @@ public record PageQuery(Integer page, Integer size, List<String> sort) {
             throw invalidSortFormat();
         }
         if (!allowedSortFields.contains(parts[0])) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Sort field is not allowed.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Este campo não pode ser usado na ordenação.");
         }
 
         try {
@@ -73,7 +73,7 @@ public record PageQuery(Integer page, Integer size, List<String> sort) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.INVALID_PAGINATION,
-                    "Sort direction must be asc or desc."
+                    "A direção da ordenação precisa ser asc ou desc."
             );
         }
     }
@@ -82,7 +82,7 @@ public record PageQuery(Integer page, Integer size, List<String> sort) {
         return new ApiException(
                 HttpStatus.BAD_REQUEST,
                 ErrorCode.INVALID_PAGINATION,
-                "Sort must use the format field,asc or field,desc."
+                "A ordenação precisa estar no formato campo,asc ou campo,desc."
         );
     }
 }

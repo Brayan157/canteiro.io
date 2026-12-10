@@ -25,7 +25,8 @@ public record CreateInvoiceSettlementRequest(@NotNull UUID operationId,
         @JsonDeserialize(using = StrictDecimalStringDeserializer.class)
         @Schema(type = "string", format = "decimal", example = "100.00") String amount,
         @NotNull ReceivableSettlementPaymentMethod paymentMethod, @Size(max = 1000) String note,
-        @Size(max = 1000) String justification, @NotEmpty @Size(max = 100) List<@NotNull @Valid Line> items) {
+        @Size(max = 1000) String justification, @NotEmpty @Size(max = 100) List<@NotNull @Valid Line> items,
+        @Schema(types = {"string", "null"}, format = "uuid", description = "Optional active company bank account where the money arrived.") UUID destinationAccountId) {
     @Schema(name = "InvoiceSettlementLineRequest")
     public record Line(@NotNull UUID invoiceId, @NotNull UUID invoiceItemId, @NotNull UUID billingAllocationId,
             @Schema(types = {"string", "null"}, format = "uuid", description = "Exact composition from options; null only when the allocation has no measurement origin.") UUID measurementContractCompositionId,
@@ -35,6 +36,6 @@ public record CreateInvoiceSettlementRequest(@NotNull UUID operationId,
     public CreateInvoiceSettlementCommand toCommand(UUID receivableId) {
         return new CreateInvoiceSettlementCommand(operationId, receivableId, receivedOn, new BigDecimal(amount), paymentMethod, note, justification,
                 items.stream().map(line -> new CreateInvoiceSettlementCommand.Line(line.invoiceId(), line.invoiceItemId(), line.billingAllocationId(),
-                        line.measurementContractCompositionId(), new BigDecimal(line.amount()))).toList());
+                        line.measurementContractCompositionId(), new BigDecimal(line.amount()))).toList(), destinationAccountId);
     }
 }

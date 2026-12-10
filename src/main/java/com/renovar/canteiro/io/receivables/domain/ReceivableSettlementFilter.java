@@ -7,7 +7,7 @@ public record ReceivableSettlementFilter(ReceivableSettlementEntryType entryType
         LocalDate receivedFrom, LocalDate receivedTo) {
     public ReceivableSettlementFilter {
         if (receivedFrom != null && receivedTo != null && receivedFrom.isAfter(receivedTo)) {
-            throw new IllegalArgumentException("Settlement date range is invalid");
+            throw new IllegalArgumentException("O período de recebimento é inválido.");
         }
     }
 }

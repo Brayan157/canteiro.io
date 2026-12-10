@@ -23,13 +23,13 @@ public class SupportTargetContextResolver {
     @Transactional(readOnly = true)
     public SupportTargetContext resolve(UUID targetCompanyId) {
         PlatformOperatorContext operator = platformOperatorContextHolder.currentOperator()
-                .orElseThrow(() -> new AccessDeniedException("A platform support operator is required"));
+                .orElseThrow(() -> new AccessDeniedException("É preciso ser operador de suporte da plataforma."));
         companyRepository.findById(targetCompanyId)
                 .filter(company -> company.isActive())
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND,
                         ErrorCode.RESOURCE_NOT_FOUND,
-                        "Target company does not exist"
+                        "A empresa escolhida não existe."
                 ));
         return new SupportTargetContext(
                 operator.userId(),

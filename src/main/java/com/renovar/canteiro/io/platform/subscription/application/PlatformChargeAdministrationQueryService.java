@@ -68,7 +68,7 @@ public class PlatformChargeAdministrationQueryService {
 
     private PlatformCharge requireCharge(UUID chargeId) {
         return charges.findById(chargeId).orElseThrow(() ->
-                new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Platform charge was not found"));
+                new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Cobrança da plataforma não encontrada."));
     }
 
     private PlatformChargeSummaryResponse toResponse(PlatformCharge charge, LocalDate today) {
@@ -87,7 +87,7 @@ public class PlatformChargeAdministrationQueryService {
         if (operatorContext.currentOperator().filter(
                 operator -> operator.globalRole() == PlatformUserRole.PLATFORM_OWNER
         ).isEmpty()) {
-            throw new AccessDeniedException("A platform owner is required");
+            throw new AccessDeniedException("É preciso ser dono da plataforma.");
         }
     }
 }

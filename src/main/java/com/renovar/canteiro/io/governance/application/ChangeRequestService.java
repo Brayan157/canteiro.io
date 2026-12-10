@@ -60,7 +60,7 @@ public class ChangeRequestService {
         if (!delegable || !accessAuthorizationService.hasPermission(AccessModule.CONTRACTS,
                 com.renovar.canteiro.io.access.domain.AccessAction.REQUEST_UPDATE)) {
             throw new org.springframework.security.access.AccessDeniedException(
-                    "The authenticated user does not have the required permission");
+                    "Você não tem permissão para esta ação.");
         }
         return persist(command);
     }
@@ -101,7 +101,7 @@ public class ChangeRequestService {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "A change with effective direct authority must be applied by its module use case"
+                    "Uma alteração com alçada direta precisa ser aplicada pelo próprio módulo."
             );
         }
     }
@@ -128,7 +128,7 @@ public class ChangeRequestService {
             case COSTS_EXPENSES -> AccessModule.COSTS_EXPENSES;
             case REPORTING -> AccessModule.REPORTING;
             case AUDIT -> AccessModule.AUDIT;
-            case PLATFORM -> throw new IllegalArgumentException("Platform change requests are not supported");
+            case PLATFORM, SECURITY -> throw new IllegalArgumentException("Solicitações deste módulo não são aceitas.");
         };
     }
 

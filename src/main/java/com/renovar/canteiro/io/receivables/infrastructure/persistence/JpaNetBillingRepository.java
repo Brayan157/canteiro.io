@@ -42,7 +42,7 @@ public class JpaNetBillingRepository implements NetBillingRepository {
                 + "where company_id=:company and operation_id=:operation and change_request_id=:request and billing_installment_id is null")
                 .setParameter("company", company).setParameter("operation", operation).setParameter("request", request)
                 .setParameter("installment", installment).executeUpdate();
-        if (changed != 1) throw new IllegalStateException("Net billing operation is already completed or does not match its approval");
+        if (changed != 1) throw new IllegalStateException("Esta cobrança já foi concluída ou não bate com a aprovação.");
     }
 
     @Override public Set<UUID> legacyConvertedServiceIds(UUID company, UUID contract) {

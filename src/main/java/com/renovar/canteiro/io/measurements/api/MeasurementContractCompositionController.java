@@ -46,7 +46,7 @@ public class MeasurementContractCompositionController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Composition applied", content = @Content(schema = @Schema(implementation = MeasurementContractCompositionResponse.class))),
             @ApiResponse(responseCode = "200", description = "Existing idempotent composition returned", content = @Content(schema = @Schema(implementation = MeasurementContractCompositionResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Composition submitted for approval", content = @Content(schema = @Schema(implementation = MeasurementContractCompositionResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Composição enviada para aprovação.", content = @Content(schema = @Schema(implementation = MeasurementContractCompositionResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"), @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"), @ApiResponse(responseCode = "409", ref = "#/components/responses/ProblemDetail")})
     public ResponseEntity<MeasurementContractCompositionResponse> compose(@PathVariable UUID measurementId, @PathVariable UUID versionId,

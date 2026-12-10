@@ -42,7 +42,7 @@ public class CatalogPricingService {
                 .filter(bundle -> planBundlePriceRepository.findPriceEffectiveOn(bundle.getId(), priceDate).isPresent())
                 .toList();
         if (matchingBundles.size() > 1) {
-            throw new IllegalStateException("More than one active plan bundle matches the requested plan combination");
+            throw new IllegalStateException("Mais de um pacote ativo combina com esses planos.");
         }
         if (matchingBundles.size() == 1) {
             PlanBundle bundle = matchingBundles.getFirst();
@@ -59,18 +59,18 @@ public class CatalogPricingService {
 
     private Set<UUID> requirePlanIds(Collection<UUID> requestedPlanIds) {
         if (requestedPlanIds == null || requestedPlanIds.isEmpty() || requestedPlanIds.stream().anyMatch(java.util.Objects::isNull)) {
-            throw new IllegalArgumentException("At least one plan id is required");
+            throw new IllegalArgumentException("Informe pelo menos um plano.");
         }
         Set<UUID> planIds = Set.copyOf(requestedPlanIds);
         if (planIds.size() != requestedPlanIds.size()) {
-            throw new IllegalArgumentException("A plan can be selected only once in a price quote");
+            throw new IllegalArgumentException("Cada plano só pode ser escolhido uma vez na cotação.");
         }
         return planIds;
     }
 
     private LocalDate requireEffectiveDate(LocalDate effectiveDate) {
         if (effectiveDate == null) {
-            throw new IllegalArgumentException("A price quote effective date is required");
+            throw new IllegalArgumentException("Informe a data de vigência da cotação.");
         }
         return effectiveDate;
     }
@@ -78,9 +78,9 @@ public class CatalogPricingService {
     private void requireActivePlans(Set<UUID> planIds) {
         for (UUID planId : planIds) {
             Plan plan = planRepository.findById(planId)
-                    .orElseThrow(() -> new IllegalArgumentException("Requested plan does not exist"));
+                    .orElseThrow(() -> new IllegalArgumentException("O plano pedido não existe."));
             if (!plan.isActive()) {
-                throw new IllegalArgumentException("Requested plan is inactive");
+                throw new IllegalArgumentException("O plano pedido está inativo.");
             }
         }
     }

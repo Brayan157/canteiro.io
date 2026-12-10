@@ -81,13 +81,14 @@ public class InvoiceSettlementService {
     private final Clock clock;
     private final com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
     private final tools.jackson.databind.ObjectMapper json;
+    private final ReceivableReceiptDocumentService receiptDocuments;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Options options(UUID receivableId, Pageable pageable) {
         UUID company = tenants.requireCurrentTenant().companyId();
         authorization.requirePermission(AccessModule.RECEIVABLES, AccessAction.READ);
         authorization.requirePermission(AccessModule.INVOICES, AccessAction.READ);
-        if (pageable.getOffset() > Integer.MAX_VALUE) throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+        if (pageable.getOffset() > Integer.MAX_VALUE) throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         var title = title(company, receivableId);
         var balance = balances.calculate(company, receivableId);
         String reason = unavailable(company, title, balance);
@@ -165,10 +166,10 @@ public class InvoiceSettlementService {
         if (existing.isPresent()) {
             var intent = existing.get();
             if (!intent.receivableId().equals(command.receivableId()) || !intent.fingerprint().equals(fingerprint))
-                throw conflict("SETTLEMENT_OPERATION_CONFLICT", "Operation ID already used with different receipt inputs.");
+                throw conflict("SETTLEMENT_OPERATION_CONFLICT", "Esta operação já foi enviada com outros dados de recebimento.");
             if (intent.settlementId() != null) return result(company, intent.settlementId(), true);
             var request = requests.findByIdAndCompanyId(intent.requestId(), company).orElseThrow();
-            if (request.getStatus() != ChangeRequestStatus.PENDING) throw conflict("SETTLEMENT_PROPOSAL_DECIDED", "Use a new operation ID after a rejected or decided proposal.");
+            if (request.getStatus() != ChangeRequestStatus.PENDING) throw conflict("SETTLEMENT_PROPOSAL_DECIDED", "Esta proposta já foi decidida. Envie de novo como uma operação nova.");
             return new Result(null, null, List.of(), request, ChangeAuthorizationMode.REQUEST_APPROVAL, true);
         }
         var title = lock(company, command);
@@ -207,7 +208,7 @@ public class InvoiceSettlementService {
         for (UUID invoiceId : command.items().stream().map(CreateInvoiceSettlementCommand.Line::invoiceId).distinct().sorted().toList()) {
             var invoice = invoices.findByIdAndCompanyIdWithLock(invoiceId, company).filter(value -> source.getContractId().equals(value.getContractId()))
                     .orElseThrow(() -> new TenantResourceNotFoundException("Invoice"));
-            if (invoice.getStatus() != InvoiceStatus.REGISTERED) throw conflict("SETTLEMENT_INVOICE_NOT_REGISTERED", "Only a registered invoice can receive a new linked receipt.");
+            if (invoice.getStatus() != InvoiceStatus.REGISTERED) throw conflict("SETTLEMENT_INVOICE_NOT_REGISTERED", "Só uma NF registrada pode receber um novo recebimento.");
         }
         origins.lockInstallment(company, source.getBillingInstallmentId());
         return titles.findByIdAndCompanyIdWithCancellationCheckLock(source.getId(), company).orElseThrow();
@@ -217,9 +218,9 @@ public class InvoiceSettlementService {
         validateDate(company, command.receivedOn());
         var balance = balances.calculate(company, title.getId());
         String reason = unavailable(company, title, balance);
-        if (reason != null) throw conflict(reason, "This title is not eligible for an explicitly linked receipt.");
-        if (title.getIssuedOn() != null && command.receivedOn().isBefore(title.getIssuedOn())) throw invalid("receivedOn", "Must not precede the title issue date.");
-        if (command.amount().compareTo(balance.outstandingAmount()) > 0) throw conflict("SETTLEMENT_AMOUNT_EXCEEDS_TITLE", "Receipt exceeds the official title balance.");
+        if (reason != null) throw conflict(reason, "Este título não aceita recebimento vinculado.");
+        if (title.getIssuedOn() != null && command.receivedOn().isBefore(title.getIssuedOn())) throw invalid("receivedOn", "Não pode ser antes da emissão do título.");
+        if (command.amount().compareTo(balance.outstandingAmount()) > 0) throw conflict("SETTLEMENT_AMOUNT_EXCEEDS_TITLE", "O recebimento passa do saldo do título.");
         Map<UUID, BigDecimal> perInvoice = new HashMap<>();
         Map<UUID, BigDecimal> invoiceLimits = new HashMap<>();
         var eligibleOrigins = eligibleOrigins(company, title.getContractId());
@@ -230,17 +231,17 @@ public class InvoiceSettlementService {
                     || !Objects.equals(candidate.measurementContractCompositionId(), line.measurementContractCompositionId()))
                 throw new TenantResourceNotFoundException("Invoice item origin");
             if (line.measurementContractCompositionId() != null && !eligibleOrigins.contains(line.measurementContractCompositionId()))
-                throw conflict("SETTLEMENT_ORIGIN_NOT_ACCEPTED", "Only an effective accepted measurement origin can receive cash.");
-            if (ledger.hasUnprovenInvoiceHistory(company, line.invoiceId())) throw conflict("INVOICE_HISTORY_REQUIRES_RECONCILIATION", "Invoice history requires reconciliation.");
+                throw conflict("SETTLEMENT_ORIGIN_NOT_ACCEPTED", "Só uma medição aceita pode receber pagamento.");
+            if (ledger.hasUnprovenInvoiceHistory(company, line.invoiceId())) throw conflict("INVOICE_HISTORY_REQUIRES_RECONCILIATION", "O histórico de NFs precisa de conciliação.");
             var itemCapacity = capacity(capacities, candidate);
-            if (itemCapacity.unavailableReason() != null) throw conflict(itemCapacity.unavailableReason(), "Invoice withholding requires reconciliation before another receipt.");
+            if (itemCapacity.unavailableReason() != null) throw conflict(itemCapacity.unavailableReason(), "As retenções da NF precisam de conciliação antes de um novo recebimento.");
             if (line.amount().compareTo(itemCapacity.availableAmount()) > 0)
-                throw conflict("SETTLEMENT_AMOUNT_EXCEEDS_ITEM", "Receipt exceeds the official invoice item capacity.");
+                throw conflict("SETTLEMENT_AMOUNT_EXCEEDS_ITEM", "O recebimento passa do valor disponível do item da NF.");
             perInvoice.merge(line.invoiceId(), line.amount(), BigDecimal::add);
             invoiceLimits.put(line.invoiceId(), candidate.invoiceNetAmount().subtract(candidate.invoiceReceivedAmount()));
         }
         perInvoice.forEach((id, amount) -> { if (amount.compareTo(invoiceLimits.get(id)) > 0)
-            throw conflict("SETTLEMENT_AMOUNT_EXCEEDS_INVOICE", "Receipt exceeds the official invoice net balance."); });
+            throw conflict("SETTLEMENT_AMOUNT_EXCEEDS_INVOICE", "O recebimento passa do saldo líquido da NF."); });
     }
 
     private Map<UUID, InvoiceWithholdingCapacity> capacities(UUID company, UUID receivable, List<UUID> invoiceIds) {
@@ -262,6 +263,7 @@ public class InvoiceSettlementService {
 
     private ReceivableSettlement persist(UUID company, Receivable title, CreateInvoiceSettlementCommand command, UUID requestId) {
         var settlement = settlements.save(ReceivableSettlement.confirm(company, title.getId(), title.getContractId(), command.receivedOn(), command.amount(), command.paymentMethod(), command.note()));
+        receiptDocuments.linkDestination(company, settlement.getId(), command.destinationAccountId());
         Map<UUID, BigDecimal> perAllocation = new LinkedHashMap<>();
         for (var line : command.items()) {
             ledger.append(new InvoiceSettlementRepository.Line(UUID.randomUUID(), company, title.getContractId(), title.getId(), settlement.getId(),
@@ -276,6 +278,7 @@ public class InvoiceSettlementService {
         metadata.put("origin", requestId == null ? "direct" : "approved-change-request");
         metadata.put("operationId", command.operationId().toString());
         if (requestId != null) metadata.put("changeRequestId", requestId.toString());
+        if (command.destinationAccountId() != null) metadata.put("destinationAccountId", command.destinationAccountId().toString());
         audits.recordDirectAction(AuditModule.RECEIVABLES, AuditAction.CREATE, "ReceivableSettlement", settlement.getId(), null,
                 Map.of("receivableId", title.getId().toString(), "contractId", title.getContractId().toString(), "amount", command.amount().toPlainString(),
                         "items", command.items().stream().map(line -> Map.of("invoiceId", line.invoiceId().toString(), "invoiceItemId", line.invoiceItemId().toString(),
@@ -316,21 +319,22 @@ public class InvoiceSettlementService {
     private void validateDate(UUID company, LocalDate date) { if (date.isAfter(today(company))) throw invalid("receivedOn", "A data do recebimento não pode ser posterior à data de hoje no fuso da empresa."); }
     private void validateInput(UUID company, CreateInvoiceSettlementCommand command) {
         if (command == null || command.operationId() == null || command.receivableId() == null || command.receivedOn() == null || command.paymentMethod() == null
-                || command.items() == null || command.items().isEmpty() || command.items().size() > 100) throw invalid("items", "Required receipt identity and 1 to 100 manual lines.");
+                || command.items() == null || command.items().isEmpty() || command.items().size() > 100) throw invalid("items", "Informe o recebimento e de 1 a 100 linhas.");
         validateDate(company, command.receivedOn()); money(command.amount(), "amount");
         if (command.note() != null && command.note().length() > 1000) throw invalid("note", "Maximum 1000 characters.");
         if (command.justification() != null && command.justification().length() > 1000) throw invalid("justification", "Maximum 1000 characters.");
         var ids = new HashSet<UUID>(); BigDecimal sum = BigDecimal.ZERO;
         for (var line : command.items()) {
             if (line == null || line.invoiceId() == null || line.invoiceItemId() == null || line.billingAllocationId() == null || !ids.add(line.invoiceItemId()))
-                throw invalid("items", "Each exact invoice item must occur once.");
+                throw invalid("items", "Cada item da NF pode aparecer só uma vez.");
             money(line.amount(), "items.amount"); sum = sum.add(line.amount());
         }
-        if (sum.compareTo(command.amount()) != 0) throw invalid("amount", "Must equal the sum of the manual item amounts.");
+        if (sum.compareTo(command.amount()) != 0) throw invalid("amount", "Precisa ser igual à soma dos itens.");
+        receiptDocuments.requireActiveDestination(company, command.destinationAccountId());
     }
     private void money(BigDecimal value, String field) {
-        try { if (value == null || value.signum() <= 0 || value.setScale(2, RoundingMode.UNNECESSARY).precision() > 19) throw invalid(field, "Positive money with at most 17 integer and two decimal places is required."); }
-        catch (ArithmeticException invalidScale) { throw invalid(field, "At most two decimal places are allowed."); }
+        try { if (value == null || value.signum() <= 0 || value.setScale(2, RoundingMode.UNNECESSARY).precision() > 19) throw invalid(field, "Informe um valor positivo, com até 17 dígitos inteiros e duas casas decimais."); }
+        catch (ArithmeticException invalidScale) { throw invalid(field, "Use no máximo duas casas decimais."); }
     }
     private Map<String, Object> proposal(CreateInvoiceSettlementCommand command) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -341,6 +345,7 @@ public class InvoiceSettlementService {
             row.put("billingAllocationId", line.billingAllocationId().toString()); row.put("measurementContractCompositionId", line.measurementContractCompositionId() == null ? null : line.measurementContractCompositionId().toString());
             row.put("amount", line.amount().setScale(2).toPlainString()); return row;
         }).toList());
+        if (command.destinationAccountId() != null) result.put("destinationAccountId", command.destinationAccountId().toString());
         return result;
     }
     private String fingerprint(CreateInvoiceSettlementCommand command) {
@@ -353,7 +358,8 @@ public class InvoiceSettlementService {
         for (var row : (List<Map<String, Object>>) data.get("items")) lines.add(new CreateInvoiceSettlementCommand.Line(UUID.fromString((String) row.get("invoiceId")), UUID.fromString((String) row.get("invoiceItemId")),
                 UUID.fromString((String) row.get("billingAllocationId")), row.get("measurementContractCompositionId") == null ? null : UUID.fromString((String) row.get("measurementContractCompositionId")), new BigDecimal((String) row.get("amount"))));
         return new CreateInvoiceSettlementCommand(UUID.fromString((String) data.get("operationId")), UUID.fromString((String) data.get("receivableId")), LocalDate.parse((String) data.get("receivedOn")),
-                new BigDecimal((String) data.get("amount")), ReceivableSettlementPaymentMethod.valueOf((String) data.get("paymentMethod")), (String) data.get("note"), (String) data.get("justification"), lines);
+                new BigDecimal((String) data.get("amount")), ReceivableSettlementPaymentMethod.valueOf((String) data.get("paymentMethod")), (String) data.get("note"), (String) data.get("justification"), lines,
+                data.get("destinationAccountId") == null ? null : UUID.fromString((String) data.get("destinationAccountId")));
     }
     private ApiException invalid(String field, String message) { return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, message, List.of(new FieldViolation(field, message))); }
     private ApiException conflict(String reason, String message) { return new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, message, List.of(), reason); }

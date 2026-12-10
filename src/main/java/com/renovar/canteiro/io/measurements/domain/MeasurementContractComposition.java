@@ -45,10 +45,10 @@ public final class MeasurementContractComposition {
         this.grossAmount = money(grossAmount, "Measurement composition gross amount is required");
         this.netAmount = money(netAmount, "Measurement composition net amount is required");
         this.totalWeightKg = totalWeightKg == null ? null : totalWeightKg.setScale(4, RoundingMode.HALF_UP);
-        if (itemCount < 1) throw new IllegalArgumentException("Measurement composition must contain items");
+        if (itemCount < 1) throw new IllegalArgumentException("A composição da medição precisa ter itens.");
         this.itemCount = itemCount;
         this.measurementItemIds = List.copyOf(measurementItemIds == null ? List.of() : measurementItemIds);
-        if (this.measurementItemIds.size() != itemCount) throw new IllegalArgumentException("Measurement composition items are inconsistent");
+        if (this.measurementItemIds.size() != itemCount) throw new IllegalArgumentException("Os itens da composição da medição estão inconsistentes.");
         this.justification = justification == null || justification.isBlank() ? null : justification.trim();
         this.createdByUserId = createdByUserId;
         this.createdAt = createdAt;

@@ -25,7 +25,7 @@ public class JpaCompanyRepository implements CompanyRepository {
         }
 
         CompanyJpaEntity entity = companyJpaRepository.findById(company.getId())
-                .orElseThrow(() -> new IllegalStateException("Company must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("A empresa não existe."));
         companyPersistenceMapper.updateJpaEntity(entity, company);
         return companyPersistenceMapper.toDomain(companyJpaRepository.save(entity));
     }

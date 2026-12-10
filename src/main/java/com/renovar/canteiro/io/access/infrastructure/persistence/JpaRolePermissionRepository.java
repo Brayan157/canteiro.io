@@ -24,7 +24,7 @@ public class JpaRolePermissionRepository implements RolePermissionRepository {
             );
         }
         RolePermissionJpaEntity entity = rolePermissionJpaRepository.findById(rolePermission.getId())
-                .orElseThrow(() -> new IllegalStateException("Role permission must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("A permissão do papel não existe."));
         rolePermissionPersistenceMapper.updateJpaEntity(entity, rolePermission);
         return rolePermissionPersistenceMapper.toDomain(rolePermissionJpaRepository.save(entity));
     }

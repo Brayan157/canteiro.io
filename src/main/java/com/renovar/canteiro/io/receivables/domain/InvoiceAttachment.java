@@ -28,9 +28,9 @@ public final class InvoiceAttachment {
         this.invoiceId = require(invoiceId, "Invoice attachment invoice is required");
         this.contractId = require(contractId, "Invoice attachment contract is required");
         this.attachmentType = require(attachmentType, "Invoice attachment type is required");
-        this.originalFilename = text(originalFilename, "Invoice attachment filename is required");
+        this.originalFilename = text(originalFilename, "Informe o nome do arquivo da NF.");
         this.contentType = text(contentType, "Invoice attachment content type is required");
-        if (contentSize <= 0) throw new IllegalArgumentException("Invoice attachment content size must be positive");
+        if (contentSize <= 0) throw new IllegalArgumentException("O arquivo da NF está vazio.");
         this.contentSize = contentSize;
         this.sha256 = text(sha256, "Invoice attachment hash is required");
         this.storageKey = text(storageKey, "Invoice attachment storage key is required");

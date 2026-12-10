@@ -4,7 +4,7 @@ public record ChangeRequestSnapshot(AuditPayload beforeData, AuditPayload propos
 
     public ChangeRequestSnapshot {
         if (proposedData == null) {
-            throw new IllegalArgumentException("Proposed data is required");
+            throw new IllegalArgumentException("Informe os dados propostos.");
         }
     }
 }

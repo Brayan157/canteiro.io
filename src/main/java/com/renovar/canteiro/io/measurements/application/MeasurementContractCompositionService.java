@@ -114,7 +114,7 @@ public class MeasurementContractCompositionService {
         if(p.get("destinationVersion")!=null&&c.destination().lockVersion()!=((Number)p.get("destinationVersion")).intValue()
                 && !(cmd.action()==MeasurementContractCompositionAction.CREATE_NEW_SERVICE
                 && "CREATE_NEW_SERVICE".equals(c.destination().destinationAction()) && c.destination().contractServiceId()!=null))
-            conflict("The destination changed after the composition proposal");
+            conflict("O destino mudou depois da proposta de composição.");
         persist(request.getCompanyId(),cmd,"approval",request.getId());
     }
     private MeasurementContractCompositionResult persist(UUID company,ComposeMeasurementServiceCommand cmd,String origin,UUID request) {
@@ -123,7 +123,7 @@ public class MeasurementContractCompositionService {
         if(existing.isPresent()) return new MeasurementContractCompositionResult(target(company,existing.get().getContractServiceId()),existing.get(),null,ChangeAuthorizationMode.DIRECT,true);
         List<MeasurementItemRecognition> rows=continuity.recognitionsForVersion(company,c.version().getId()).stream()
             .filter(r->r.continuousServiceId().equals(c.destination().id())).toList();
-        if(rows.isEmpty()) conflict("The accepted service has no recognized origin");
+        if(rows.isEmpty()) conflict("O serviço aceito não tem origem reconhecida.");
         Set<UUID> roots=rows.stream().map(MeasurementItemRecognition::rootItemId).collect(java.util.stream.Collectors.toSet());
         for(MeasurementVersion historical:versions.findByMeasurementIdAndCompanyIdOrderByVersionNumberDesc(c.measurement().getId(),company)) {
             if(legacyConversions.findByMeasurementVersionIdAndCompanyId(historical.getId(),company).stream()
@@ -141,7 +141,7 @@ public class MeasurementContractCompositionService {
         if(netIncrement.signum()<0) {
             for(MeasurementContractComposition previous:predecessors) {
                 if(allocations.findByMeasurementContractCompositionIdAndCompanyId(previous.getId(),company).stream().anyMatch(a->a.getStatus()==BillingAllocationStatus.ACTIVE))
-                    conflict("Reverse the active billing before reducing a composition");
+                    conflict("Estorne a cobrança ativa antes de reduzir a composição.");
                 ContractService oldTarget=target(company,previous.getContractServiceId());
                 contractServices.save(oldTarget.withReversedMeasurementComposition(previous.getNetAmount()));
                 continuity.reverseComposition(company,previous.getId(),c.version().getId(),previous.getNetAmount(),
@@ -158,7 +158,7 @@ public class MeasurementContractCompositionService {
         else target=contractServices.save(ContractService.create(company,c.contract().getId(),c.destination().serviceTitle(),
             "Accepted measurement "+c.measurement().getTitle(),ContractServiceStatus.ACTIVE,BigDecimal.ONE,BigDecimal.ZERO));
         if(!c.contract().getId().equals(target.getContractId())||target.getStatus()!=ContractServiceStatus.ACTIVE)
-            conflict("The destination service must be active in the same contract");
+            conflict("O serviço de destino precisa estar ativo no mesmo contrato.");
         BigDecimal gross=desiredGross.subtract(priorGross).max(BigDecimal.ZERO).setScale(2),net=netIncrement.setScale(2);
         BigDecimal weight=rows.stream().map(MeasurementItemRecognition::totalWeightKg).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add).subtract(priorWeight);
         boolean hasWeight=rows.stream().anyMatch(r->r.totalWeightKg()!=null)||predecessors.stream().anyMatch(p->p.getTotalWeightKg()!=null);
@@ -178,30 +178,30 @@ public class MeasurementContractCompositionService {
     }
     private Context context(UUID company,ComposeMeasurementServiceCommand cmd) {
         if(cmd==null||cmd.measurementId()==null||cmd.measurementVersionId()==null||cmd.measurementServiceId()==null||cmd.contractId()==null||cmd.action()==null)
-            throw new IllegalArgumentException("Measurement, accepted version, group and compatible contract are required");
+            throw new IllegalArgumentException("Informe a medição, a versão aceita, o grupo e um contrato compatível.");
         continuity.lockMeasurement(company,cmd.measurementId());
         Measurement m=measurement(company,cmd.measurementId());
         MeasurementVersion v=version(company,m.getId(),cmd.measurementVersionId());
-        if(v.getStatus()!=MeasurementVersionStatus.ACCEPTED) conflict("Only ACCEPTED origins can compose a contract");
-        if(m.getContractId()==null||m.getWorkId()==null||!m.getContractId().equals(cmd.contractId())) conflict("Link the measurement to the selected contract first");
+        if(v.getStatus()!=MeasurementVersionStatus.ACCEPTED) conflict("Só itens aceitos podem compor o contrato.");
+        if(m.getContractId()==null||m.getWorkId()==null||!m.getContractId().equals(cmd.contractId())) conflict("Vincule a medição ao contrato escolhido antes.");
         Contract contract=contracts.findByIdAndCompanyIdWithBillingLock(cmd.contractId(),company).orElseThrow(()->new TenantResourceNotFoundException("Contract"));
         com.renovar.canteiro.io.contracts.application.ContractLifecycleService.requireOpen(contract);
         m.getCurrency().requireSame(contract.getCurrency());
-        if(!m.getWorkId().equals(contract.getWorkId())) conflict("The measurement and contract must have the same work");
+        if(!m.getWorkId().equals(contract.getWorkId())) conflict("A medição e o contrato precisam ser da mesma obra.");
         MeasurementService group=groups.findByIdAndCompanyId(cmd.measurementServiceId(),company)
             .filter(g->v.getId().equals(g.getMeasurementVersionId())).orElseThrow(()->new TenantResourceNotFoundException("Measurement service group"));
         UUID sid=continuity.serviceForGroup(company,group.getId()).orElseThrow(()->new IllegalStateException("Measurement group lacks a continuous origin"));
         MeasurementContinuousService destination=continuity.findService(company,sid).orElseThrow();
         if(cmd.action()==MeasurementContractCompositionAction.ADD_TO_EXISTING_SERVICE&&cmd.contractServiceId()==null)
-            throw new IllegalArgumentException("An existing destination requires contractServiceId");
+            throw new IllegalArgumentException("Para um destino existente, informe contractServiceId.");
         if(cmd.action()==MeasurementContractCompositionAction.CREATE_NEW_SERVICE&&cmd.contractServiceId()!=null)
-            throw new IllegalArgumentException("A new destination must not provide contractServiceId");
+            throw new IllegalArgumentException("Um destino novo não deve informar contractServiceId.");
         if(destination.contractServiceId()!=null&&cmd.contractServiceId()!=null&&!destination.contractServiceId().equals(cmd.contractServiceId()))
-            conflict("The accepted service is already associated with another destination");
+            conflict("O serviço aceito já está ligado a outro destino.");
         if(cmd.contractServiceId()!=null) {
             ContractService t=target(company,cmd.contractServiceId());
             if(!contract.getId().equals(t.getContractId())) throw new TenantResourceNotFoundException("Contract service");
-            if(t.getStatus()!=ContractServiceStatus.ACTIVE) conflict("The destination service is not active");
+            if(t.getStatus()!=ContractServiceStatus.ACTIVE) conflict("O serviço de destino não está ativo.");
         }
         return new Context(m,v,group,contract,destination);
     }

@@ -23,7 +23,7 @@ public class JpaPlanBundlePriceRepository implements PlanBundlePriceRepository {
             );
         }
         PlanBundlePriceJpaEntity entity = planBundlePriceJpaRepository.findById(planBundlePrice.getId())
-                .orElseThrow(() -> new IllegalStateException("Plan bundle price must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O preço do pacote não existe."));
         planBundlePricePersistenceMapper.updateJpaEntity(entity, planBundlePrice);
         return planBundlePricePersistenceMapper.toDomain(planBundlePriceJpaRepository.save(entity));
     }

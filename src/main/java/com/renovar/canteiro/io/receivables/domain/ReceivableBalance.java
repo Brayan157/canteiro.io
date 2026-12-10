@@ -27,13 +27,13 @@ public record ReceivableBalance(
         confirmedSettlementAmount = nonNegative(confirmedSettlementAmount, "Confirmed settlement amount is required");
         creditedAmount = nonNegative(creditedAmount, "Credited amount is required");
         if (withheldAmount.compareTo(originalAmount) > 0) {
-            throw new IllegalArgumentException("Withheld amount must not exceed receivable original amount");
+            throw new IllegalArgumentException("A retenção não pode passar do valor original do título.");
         }
         if (creditedAmount.add(withheldAmount).compareTo(originalAmount)>0) {
-            throw new IllegalArgumentException("Credits and withholding exceed the original receivable");
+            throw new IllegalArgumentException("Créditos e retenções passam do valor original do título.");
         }
         if (confirmedSettlementAmount.compareTo(originalAmount.subtract(withheldAmount).subtract(creditedAmount)) > 0) {
-            throw new IllegalArgumentException("Confirmed settlement amount must not exceed receivable net amount");
+            throw new IllegalArgumentException("O valor recebido não pode passar do valor líquido do título.");
         }
     }
 
@@ -52,7 +52,7 @@ public record ReceivableBalance(
 
     public ReceivableBalance afterSettlement(BigDecimal amount) {
         if (!canSettle(amount)) {
-            throw new IllegalArgumentException("Receivable settlement exceeds the outstanding amount");
+            throw new IllegalArgumentException("O recebimento passa do saldo em aberto.");
         }
         return new ReceivableBalance(receivableId, originalAmount, withheldAmount, confirmedSettlementAmount.add(amount),creditedAmount);
     }

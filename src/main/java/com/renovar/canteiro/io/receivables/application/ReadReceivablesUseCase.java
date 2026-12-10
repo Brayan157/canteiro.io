@@ -30,7 +30,7 @@ public class ReadReceivablesUseCase {
     public Page<ReceivableReadProjection> find(ReceivableFilter filter, Pageable pageable) {
         UUID company = requireRead();
         if (pageable.getOffset() > Integer.MAX_VALUE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         }
         return receivables.findByCompanyId(company, filter, pageable);
     }

@@ -56,7 +56,7 @@ public final class Payable {
         this.originalAmount = positiveAmount(originalAmount);
         this.status = require(status, "Payable status is required");
         if (taxObligationId != null && (financialScope != PayableFinancialScope.WORK || contractId == null)) {
-            throw new IllegalArgumentException("Tax payable must have WORK financial scope");
+            throw new IllegalArgumentException("O imposto a pagar precisa estar ligado à obra.");
         }
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -65,7 +65,7 @@ public final class Payable {
         this.financialCategoryId=financialCategoryId;
         this.issuedOn=issuedOn;
         this.currency=require(currency,"Payable currency is required");
-        if(version<0)throw new IllegalArgumentException("Payable version must be non-negative");
+        if(version<0)throw new IllegalArgumentException("Versão da conta a pagar inválida.");
         this.version=version;
     }
 
@@ -94,16 +94,16 @@ public final class Payable {
 
     public static void validateScope(PayableFinancialScope scope, UUID workId, UUID contractId) {
         require(scope,"Payable financial scope is required");
-        if(scope==PayableFinancialScope.WORK && workId==null)throw new IllegalArgumentException("WORK requires workId");
-        if(scope==PayableFinancialScope.COMPANY && (workId!=null||contractId!=null))throw new IllegalArgumentException("COMPANY forbids workId and contractId");
+        if(scope==PayableFinancialScope.WORK && workId==null)throw new IllegalArgumentException("Informe a obra.");
+        if(scope==PayableFinancialScope.COMPANY && (workId!=null||contractId!=null))throw new IllegalArgumentException("No escopo de empresa, não informe obra nem contrato.");
     }
 
     private static BigDecimal exactPositiveAmount(BigDecimal amount) {
         try {
             BigDecimal value=require(amount,"Payable amount is required").setScale(2,RoundingMode.UNNECESSARY);
-            if(value.signum()<=0||value.precision()>19)throw new IllegalArgumentException("Amount must be positive with up to 17 integer and two decimal places");
+            if(value.signum()<=0||value.precision()>19)throw new IllegalArgumentException("O valor precisa ser positivo, com até 17 dígitos inteiros e duas casas decimais.");
             return value;
-        } catch(ArithmeticException e){throw new IllegalArgumentException("Amount must have at most two decimal places");}
+        } catch(ArithmeticException e){throw new IllegalArgumentException("O valor pode ter no máximo duas casas decimais.");}
     }
 
     public static Payable createTaxPayable(UUID companyId, UUID workId, UUID contractId, UUID taxObligationId,
@@ -122,7 +122,7 @@ public final class Payable {
 
     public Payable cancel() {
         if (status == PayableStatus.PAID || status == PayableStatus.PARTIALLY_PAID) {
-            throw new IllegalStateException("Tax payable must have its payments reversed before cancellation");
+            throw new IllegalStateException("Estorne os pagamentos do imposto antes de cancelá-lo.");
         }
         if (status == PayableStatus.CANCELLED) return this;
         return new Payable(id, companyId, financialScope, workId, contractId, taxObligationId, reference, description,
@@ -137,7 +137,7 @@ public final class Payable {
 
     public Payable withSettlementBalance(BigDecimal paid, LocalDate today) {
         if (!acceptsSettlements() || paid.signum() < 0 || paid.compareTo(originalAmount) > 0) {
-            throw new IllegalStateException("Invalid payable settlement balance");
+            throw new IllegalStateException("Saldo do pagamento inválido.");
         }
         PayableStatus newStatus = paid.compareTo(originalAmount) == 0 ? PayableStatus.PAID
                 : paid.signum() > 0 ? PayableStatus.PARTIALLY_PAID
@@ -150,7 +150,7 @@ public final class Payable {
     private static BigDecimal positiveAmount(BigDecimal value) {
         BigDecimal normalized = require(value, "Payable original amount is required").setScale(2, RoundingMode.HALF_UP);
         if (normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Payable original amount must be positive");
+            throw new IllegalArgumentException("O valor da conta a pagar precisa ser positivo.");
         }
         return normalized;
     }

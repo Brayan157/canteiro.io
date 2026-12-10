@@ -16,19 +16,19 @@ public record CatalogPriceQuote(
     public CatalogPriceQuote {
         planIds = Set.copyOf(planIds);
         if (planIds.isEmpty()) {
-            throw new IllegalArgumentException("A price quote requires at least one plan");
+            throw new IllegalArgumentException("A cotação precisa de pelo menos um plano.");
         }
         if (amount == null || amount.signum() < 0) {
-            throw new IllegalArgumentException("A price quote amount must be greater than or equal to zero");
+            throw new IllegalArgumentException("O valor da cotação não pode ser negativo.");
         }
         if (effectiveDate == null || source == null) {
-            throw new IllegalArgumentException("A price quote effective date and source are required");
+            throw new IllegalArgumentException("Informe a data de vigência e a origem da cotação.");
         }
         if (source == CatalogPricingSource.PLAN_BUNDLE && planBundleId == null) {
-            throw new IllegalArgumentException("A bundle quote must identify its plan bundle");
+            throw new IllegalArgumentException("A cotação de pacote precisa identificar o pacote de planos.");
         }
         if (source == CatalogPricingSource.INDIVIDUAL_PLANS && planBundleId != null) {
-            throw new IllegalArgumentException("An individual plan quote cannot identify a plan bundle");
+            throw new IllegalArgumentException("Uma cotação de plano avulso não pode ter pacote.");
         }
     }
 }

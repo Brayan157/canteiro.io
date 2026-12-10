@@ -22,7 +22,7 @@ public class JpaPermissionRepository implements PermissionRepository {
     @Override
     public Permission save(Permission permission) {
         if (permission.getId() != null) {
-            throw new IllegalStateException("Permission updates are not implemented yet");
+            throw new IllegalStateException("Ainda não é possível alterar permissões.");
         }
         return permissionPersistenceMapper.toDomain(
                 permissionJpaRepository.save(permissionPersistenceMapper.toJpaEntity(permission))

@@ -200,7 +200,7 @@ class HistoricalReceiptLinkMaintenanceIntegrationTest extends AbstractPostgresIn
         var result=new ArrayList<Map<String,Object>>();
         var tables=new ArrayList<>(List.of("contract","contract_service","contract_discount","billing_installment","billing_allocation","receivable","receivable_settlement","invoice","invoice_item"));
         if(includeNew)tables.addAll(List.of("invoice_settlement_line","audit_event"));
-        for(String table:tables)result.addAll(jdbc.queryForList("select '"+table+"' kind,to_jsonb(t)::text data from "+table+" t where company_id=? order by id",p.companyId()));
+        for(String table:tables)result.addAll(jdbc.queryForList("select '"+table+"' kind,to_jsonb(t)::text data from "+table+" t where company_id=?"+("audit_event".equals(table)?" and module<>'SECURITY'":"")+" order by id",p.companyId()));
         result.addAll(jdbc.queryForList("select 'attribution' kind,to_jsonb(sa)::text data from receivable_settlement_allocation sa where company_id=? order by settlement_id,billing_allocation_id",p.companyId()));
         return result;
     }

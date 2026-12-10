@@ -82,7 +82,7 @@ public class WorkController {
     @Operation(summary = "Creates a work directly or submits it for approval")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Work created", content = @Content(schema = @Schema(implementation = WorkChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Work creation submitted for approval", content = @Content(schema = @Schema(implementation = WorkChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Criação de obra enviada para aprovação.", content = @Content(schema = @Schema(implementation = WorkChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
@@ -117,7 +117,7 @@ public class WorkController {
     @Operation(summary = "Updates a work while preserving its final customer relationship")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Work updated", content = @Content(schema = @Schema(implementation = WorkChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Work update submitted for approval", content = @Content(schema = @Schema(implementation = WorkChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Alteração de obra enviada para aprovação.", content = @Content(schema = @Schema(implementation = WorkChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")

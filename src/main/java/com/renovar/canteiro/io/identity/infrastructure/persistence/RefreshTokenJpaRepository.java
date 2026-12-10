@@ -11,4 +11,6 @@ interface RefreshTokenJpaRepository extends JpaRepository<RefreshTokenJpaEntity,
     Optional<RefreshTokenJpaEntity> findByTokenHash(String tokenHash);
 
     List<RefreshTokenJpaEntity> findByUserId(UUID userId);
+
+    boolean existsBySessionIdAndRevokedAtIsNullAndExpiresAtAfter(UUID sessionId, java.time.Instant instant);
 }

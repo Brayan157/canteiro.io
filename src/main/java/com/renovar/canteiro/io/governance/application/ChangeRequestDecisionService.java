@@ -85,7 +85,7 @@ public class ChangeRequestDecisionService {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Only pending change requests can be decided"
+                    "Esta solicitação já foi decidida."
             );
         }
         return changeRequest;
@@ -120,13 +120,13 @@ public class ChangeRequestDecisionService {
             case COSTS_EXPENSES -> AccessModule.COSTS_EXPENSES;
             case REPORTING -> AccessModule.REPORTING;
             case AUDIT -> AccessModule.AUDIT;
-            case PLATFORM -> throw new AccessDeniedException("Platform change requests cannot be decided by a company user");
+            case PLATFORM, SECURITY -> throw new AccessDeniedException("Usuário de empresa não pode decidir solicitações deste módulo.");
         };
     }
 
     private void preventSelfApproval(ChangeRequest changeRequest, UUID approverUserId) {
         if (changeRequest.getRequesterUserId().equals(approverUserId)) {
-            throw new AccessDeniedException("A requester cannot decide their own change request");
+            throw new AccessDeniedException("Quem fez a solicitação não pode aprová-la nem recusá-la.");
         }
     }
 

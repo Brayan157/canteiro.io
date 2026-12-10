@@ -49,7 +49,7 @@ public class InvoiceAttachmentUploadService {
         var tenant = tenantContextHolder.requireCurrentTenant();
         if (authorizationService.requireChangeAuthorization(AccessModule.INVOICES, ChangeOperation.CREATE)
                 != ChangeAuthorizationMode.DIRECT) {
-            throw new AccessDeniedException("Uploading an invoice attachment requires direct authority");
+            throw new AccessDeniedException("Enviar arquivo da NF exige permissão direta.");
         }
         Invoice invoice = invoiceRepository.findByIdAndCompanyIdWithLock(command.invoiceId(), tenant.companyId())
                 .orElseThrow(() -> new TenantResourceNotFoundException("Invoice"));
@@ -57,7 +57,7 @@ public class InvoiceAttachmentUploadService {
         if (attachmentRepository.existsByInvoiceIdAndCompanyIdAndContractIdAndAttachmentType(
                 invoice.getId(), tenant.companyId(), invoice.getContractId(), InvoiceAttachmentType.PDF)) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "This invoice already has a PDF attachment.", List.of(), "INVOICE_PDF_ALREADY_ATTACHED");
+                    "Esta NF já tem PDF anexado.", List.of(), "INVOICE_PDF_ALREADY_ATTACHED");
         }
         String storageKey = "invoices/" + tenant.companyId() + "/" + invoice.getId() + "/"
                 + UUID.randomUUID() + "-" + file.filename();
@@ -82,7 +82,7 @@ public class InvoiceAttachmentUploadService {
         if (command.attachmentType() != InvoiceAttachmentType.PDF) throw pdfRequired();
         if (command.content() == null || command.content().length == 0
                 || command.content().length > MAX_SIZE_BYTES) {
-            throw new IllegalArgumentException("Invoice attachment content must be between 1 byte and 10 MB");
+            throw new IllegalArgumentException("O arquivo da NF precisa ter até 10 MB.");
         }
         String filename = sanitizeFilename(command.filename());
         String extension = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
@@ -98,12 +98,12 @@ public class InvoiceAttachmentUploadService {
     }
 
     private String sanitizeFilename(String value) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException("Invoice attachment filename is required");
+        if (value == null || value.isBlank()) throw new IllegalArgumentException("Informe o nome do arquivo da NF.");
         String filename = value.replace('\\', '/');
         filename = filename.substring(filename.lastIndexOf('/') + 1).trim();
         if (filename.isEmpty() || !filename.contains(".") || filename.length() > 255
                 || filename.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("Invalid invoice attachment filename");
+            throw new IllegalArgumentException("Nome do arquivo da NF inválido.");
         }
         return filename;
     }
@@ -112,7 +112,7 @@ public class InvoiceAttachmentUploadService {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
         } catch (java.security.NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
+            throw new IllegalStateException("SHA-256 não está disponível.", exception);
         }
     }
 

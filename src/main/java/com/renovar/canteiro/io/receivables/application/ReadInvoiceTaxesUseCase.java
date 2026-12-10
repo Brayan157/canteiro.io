@@ -47,7 +47,7 @@ public class ReadInvoiceTaxesUseCase {
         var contract = contracts.findByIdAndCompanyId(invoice.getContractId(), company)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract"));
         if (pageable.getOffset() > Integer.MAX_VALUE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         }
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Order.desc("createdAt"));
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id")));

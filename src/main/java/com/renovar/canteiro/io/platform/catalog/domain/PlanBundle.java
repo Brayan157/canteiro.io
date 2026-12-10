@@ -65,14 +65,14 @@ public final class PlanBundle {
 
     private static String requireCode(String code) {
         if (code == null || !CODE_PATTERN.matcher(code.trim().toUpperCase(Locale.ROOT)).matches()) {
-            throw new IllegalArgumentException("Plan bundle code must contain uppercase letters, numbers, or underscores");
+            throw new IllegalArgumentException("O código do pacote só aceita letras maiúsculas, números e _.");
         }
         return code.trim().toUpperCase(Locale.ROOT);
     }
 
     private static String requireName(String name) {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Plan bundle name is required");
+            throw new IllegalArgumentException("Informe o nome do pacote.");
         }
         return name.trim();
     }

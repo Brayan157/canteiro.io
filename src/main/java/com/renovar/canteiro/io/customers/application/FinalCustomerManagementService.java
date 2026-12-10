@@ -50,6 +50,8 @@ public class FinalCustomerManagementService {
     public FinalCustomerChangeResult create(CreateFinalCustomerCommand command) {
         var tenant = tenantContextHolder.requireCurrentTenant();
         ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(AccessModule.CUSTOMERS, ChangeOperation.CREATE);
+        ensureDocumentAvailable(tenant.companyId(),
+                FinalCustomer.create(tenant.companyId(), command.customerType(), command.name(), command.document()).getDocument(), null);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
             ChangeRequest request = changeRequestService.create(new CreateChangeRequestCommand(AuditModule.CUSTOMERS,
                     ChangeRequestOperation.CREATE, "FinalCustomer", null, 0,
@@ -395,7 +397,9 @@ public class FinalCustomerManagementService {
     }
 
     private FinalCustomer persist(UUID companyId, CreateFinalCustomerCommand command) {
-        FinalCustomer customer = customerRepository.save(FinalCustomer.create(companyId, command.customerType(), command.name(), command.document()));
+        FinalCustomer candidate = FinalCustomer.create(companyId, command.customerType(), command.name(), command.document());
+        ensureDocumentAvailable(companyId, candidate.getDocument(), null);
+        FinalCustomer customer = customerRepository.save(candidate);
         for (CreateFinalCustomerCommand.Contact contact : command.contacts() == null ? List.<CreateFinalCustomerCommand.Contact>of() : command.contacts()) {
             persistContact(companyId, customer.getId(), new FinalCustomerContactCommand(contact.name(), contact.email(),
                     contact.phone(), contact.primaryContact(), null));
@@ -532,7 +536,7 @@ public class FinalCustomerManagementService {
     private UUID proposalCustomerId(Map<String, Object> proposal) {
         Object value = proposal.get("customerId");
         if (!(value instanceof String customerId)) {
-            throw new IllegalStateException("Final customer change request must identify its customer");
+            throw new IllegalStateException("A solicitação precisa identificar o cliente.");
         }
         return UUID.fromString(customerId);
     }
@@ -610,10 +614,10 @@ public class FinalCustomerManagementService {
 
     private void ensureDocumentAvailable(UUID companyId, String document, UUID currentCustomerId) {
         customerRepository.findByCompanyIdAndDocument(companyId, document)
-                .filter(existing -> !existing.getId().equals(currentCustomerId))
+                .filter(existing -> currentCustomerId == null || !existing.getId().equals(currentCustomerId))
                 .ifPresent(existing -> {
                     throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                            "Final customer document is already in use");
+                            "Já existe um cliente com esse CPF/CNPJ nesta empresa.", List.of(), "CUSTOMER_DOCUMENT_ALREADY_EXISTS");
                 });
     }
 

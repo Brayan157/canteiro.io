@@ -45,6 +45,9 @@ public class ContractLifecycleService {
     public void requireServiceStatus(Contract contract, ContractService current, ContractService proposed) {
         if (current == null || pending(proposed.getStatus())) requireOpen(contract);
         if (proposed.getStatus() != ContractServiceStatus.COMPLETED && proposed.getStatus() != ContractServiceStatus.CANCELLED) return;
+        // Serviço novo pode ser lançado já concluído (ex.: serviço executado antes do cadastro). Ainda não há
+        // cobrança nem recebimento ligados a ele, então não há posição financeira a conferir.
+        if (current == null && proposed.getStatus() == ContractServiceStatus.COMPLETED) return;
         if (current != null && current.getStatus() == ContractServiceStatus.CANCELLED && proposed.getStatus() == ContractServiceStatus.COMPLETED)
             reject("SERVICE_REOPEN_REQUIRED");
         var projected = new ArrayList<>(services.findByContractIdAndCompanyId(contract.getId(), contract.getCompanyId()));

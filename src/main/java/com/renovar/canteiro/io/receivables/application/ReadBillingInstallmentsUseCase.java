@@ -48,7 +48,7 @@ public class ReadBillingInstallmentsUseCase {
     public Page<Summary> find(BillingInstallmentFilter filter, Pageable pageable) {
         UUID company = requireBillingRead();
         if (pageable.getOffset() > Integer.MAX_VALUE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         }
         var page = installments.findByCompanyId(company, filter, pageable);
         var positions = originalPositions(page.stream().map(BillingInstallmentSummary::id).toList(), company);

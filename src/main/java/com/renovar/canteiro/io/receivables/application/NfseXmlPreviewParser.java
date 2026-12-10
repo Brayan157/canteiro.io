@@ -53,7 +53,7 @@ public class NfseXmlPreviewParser {
     }
 
     private Parsed parse(byte[] bytes, boolean includeFiscalFacts){
-        if(bytes==null||bytes.length==0||bytes.length>10*1024*1024)throw new IllegalArgumentException("XML must contain 1 byte to 10 MiB");
+        if(bytes==null||bytes.length==0||bytes.length>10*1024*1024)throw new IllegalArgumentException("O XML precisa ter até 10 MB.");
         InvoiceAttachmentContentValidator.validate(InvoiceAttachmentType.XML,bytes);
         try{
             var factory=DocumentBuilderFactory.newInstance();factory.setNamespaceAware(true);factory.setXIncludeAware(false);factory.setExpandEntityReferences(false);
@@ -65,7 +65,7 @@ public class NfseXmlPreviewParser {
             var builder=factory.newDocumentBuilder();builder.setEntityResolver((publicId,systemId)->{throw new org.xml.sax.SAXException("External reference rejected");});
             Document doc=builder.parse(new ByteArrayInputStream(bytes));var root=doc.getDocumentElement();
             if(!"NFSe".equals(root.getLocalName())||!NS.equals(root.getNamespaceURI())||!"1.01".equals(root.getAttribute("versao")))
-                throw new IllegalArgumentException("Only the national NFSe XML 1.01 preview profile is supported");
+                throw new IllegalArgumentException("Só é aceito o XML da NFS-e nacional, versão 1.01.");
             Reader r=new Reader(doc);List<Issue> issues=new ArrayList<>();
             issues.add(new Issue("FISCAL_VALIDATION_NOT_PERFORMED","source","XML schema, signature, authorization and current fiscal status have not been verified",false));
             issues.add(new Issue("NF_SERIES_REQUIRES_CONFIRMATION","header.series","DPS series is not automatically the NF series",false));
@@ -73,7 +73,7 @@ public class NfseXmlPreviewParser {
             if(unsupported)issues.add(new Issue("UNSUPPORTED_TAX_STRUCTURE","source","IBS/CBS monetary reconciliation is outside this preview profile",true));
             boolean substitution=r.exists(DPS+"/subst");
             if(substitution)issues.add(new Issue("SUBSTITUTION_REQUIRES_REVIEW","source","Review the reported substitution; extraction remains available and no existing NF will be cancelled or replaced",false));
-            Field number=r.text(NF+"/nNFSe",100);if(number==null)throw new IllegalArgumentException("NFSe number is missing");
+            Field number=r.text(NF+"/nNFSe",100);if(number==null)throw new IllegalArgumentException("Falta o número da NFS-e.");
             Field key=r.text(NF+"/@Id",100);if(key!=null&&key.value().matches("NFS[0-9]{50}"))key=new Field(key.value().substring(3),key.sourcePath());
             else {key=null;issues.add(new Issue("NF_KEY_REQUIRES_CONFIRMATION","header.accessKey","A supported NF access key was not proven",false));}
             Field processedAt = includeFiscalFacts ? r.text(ISSUED_AT_PATH, 40) : r.optionalTimestampText(ISSUED_AT_PATH);
@@ -138,7 +138,7 @@ public class NfseXmlPreviewParser {
                     doc.getElementsByTagNameNS("http://www.w3.org/2000/09/xmldsig#","Signature").getLength()>0,substitution,
                     Map.copyOf(fiscalFacts),substitutedKey);
         }catch(IllegalArgumentException e){throw e;}
-        catch(Exception e){throw new IllegalArgumentException("XML cannot be read by the supported preview profile");}
+        catch(Exception e){throw new IllegalArgumentException("Não foi possível ler este XML.");}
     }
 
     private static Field localIssueDate(Field timestamp) {
@@ -167,12 +167,12 @@ public class NfseXmlPreviewParser {
         private org.w3c.dom.Node node(String path)throws Exception{
             String expression=path.replaceAll("/([A-Za-z][A-Za-z0-9_]*)","/n:$1");
             var nodes=(org.w3c.dom.NodeList)xpath.evaluate(expression,doc,XPathConstants.NODESET);
-            if(nodes.getLength()>1)throw new IllegalArgumentException("XML has ambiguous repeated preview fields");return nodes.getLength()==0?null:nodes.item(0);
+            if(nodes.getLength()>1)throw new IllegalArgumentException("O XML tem campos repetidos.");return nodes.getLength()==0?null:nodes.item(0);
         }
         boolean exists(String path)throws Exception{return node(path)!=null;}
         Field text(String path,int max)throws Exception{
             var node=node(path);if(node==null)return null;String value=node.getTextContent().trim();if(value.isEmpty())return null;
-            if(value.length()>max||value.chars().anyMatch(c->Character.isISOControl(c)&&c!='\n'&&c!='\r'&&c!='\t'))throw new IllegalArgumentException("XML preview field exceeds its safe format or size");
+            if(value.length()>max||value.chars().anyMatch(c->Character.isISOControl(c)&&c!='\n'&&c!='\r'&&c!='\t'))throw new IllegalArgumentException("Um campo do XML tem formato ou tamanho inválido.");
             return new Field(value.replaceAll("[\\p{Cntrl}]"," "),path);
         }
         Field optionalTimestampText(String path)throws Exception {
@@ -183,13 +183,13 @@ public class NfseXmlPreviewParser {
         }
         Field decimal(String path,int scale)throws Exception{
             Field field=text(path,30);if(field==null)return null;
-            if(!field.value().matches("[0-9]{1,17}(\\.[0-9]{1,4})?"))throw new IllegalArgumentException("Invalid XML decimal field");
+            if(!field.value().matches("[0-9]{1,17}(\\.[0-9]{1,4})?"))throw new IllegalArgumentException("Campo decimal inválido no XML.");
             try{BigDecimal value=new BigDecimal(field.value()).setScale(scale,RoundingMode.UNNECESSARY);return new Field(value.toPlainString(),path);}
-            catch(ArithmeticException e){throw new IllegalArgumentException("XML decimal precision is unsupported");}
+            catch(ArithmeticException e){throw new IllegalArgumentException("O XML tem casas decimais demais.");}
         }
         Field code(String path,int max)throws Exception{
             Field field=text(path,max);
-            if(field!=null&&!field.value().matches("[0-9]+"))throw new IllegalArgumentException("Invalid XML fiscal code");
+            if(field!=null&&!field.value().matches("[0-9]+"))throw new IllegalArgumentException("Código fiscal inválido no XML.");
             return field;
         }
         String party(String path)throws Exception{Field cnpj=text(path+"/CNPJ",14),cpf=text(path+"/CPF",11);

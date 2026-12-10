@@ -109,7 +109,7 @@ public class MeasurementSpreadsheetImportService {
         ImportContext context = prepare(request.getCompanyId(), command.measurementId(), command.versionId(),
                 command.originalFilename(), command.rows());
         if (context.version().getLockVersion() != request.getEntityVersion()) {
-            conflict("Measurement version changed while the spreadsheet import awaited approval");
+            conflict("A medição foi alterada enquanto a importação da planilha aguardava aprovação.");
         }
         apply(request.getCompanyId(), context, request.getId(), "approved-change-request", ChangeAuthorizationMode.DIRECT);
     }
@@ -131,7 +131,7 @@ public class MeasurementSpreadsheetImportService {
         } else {
             measurement.getCurrency().requireSame(parsed.identity().currency());
             if (!measurementId.equals(parsed.identity().measurementId()) || !versionId.equals(parsed.identity().versionId()))
-                conflict("Spreadsheet origin differs from the selected measurement/version");
+                conflict("A planilha é de outra medição ou versão.");
         }
         return prepare(companyId, measurementId, versionId, safeFilename(originalFilename), hash(spreadsheet), parsed.rows(),
                 new ArrayList<>(parsed.lineErrors()), lock);
@@ -315,7 +315,7 @@ public class MeasurementSpreadsheetImportService {
         int largest = active.stream().mapToInt(MeasurementItem::getItemNumber).max().orElse(0);
         long base = (long) largest + active.size() + 1L;
         if (base + active.size() > Integer.MAX_VALUE) {
-            conflict("Measurement item numbering capacity was reached");
+            conflict("Esta versão chegou ao limite de itens.");
         }
         return (int) base;
     }
@@ -333,7 +333,7 @@ public class MeasurementSpreadsheetImportService {
 
     private ImportCommand commandFrom(Map<String, Object> values) {
         Object rawRows = values.get("rows");
-        if (!(rawRows instanceof List<?> list)) throw new IllegalArgumentException("Spreadsheet import proposal is invalid");
+        if (!(rawRows instanceof List<?> list)) throw new IllegalArgumentException("A importação da planilha é inválida.");
         @SuppressWarnings("unchecked")
         List<MeasurementSpreadsheetImportRow> rows = list.stream().map(value -> rowFrom((Map<String, Object>) value)).toList();
         return new ImportCommand(UUID.fromString((String) values.get("measurementId")),
@@ -405,7 +405,7 @@ public class MeasurementSpreadsheetImportService {
             for (byte value : digest) result.append(String.format("%02x", value));
             return result.toString();
         } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is unavailable", ex);
+            throw new IllegalStateException("SHA-256 não está disponível.", ex);
         }
     }
 

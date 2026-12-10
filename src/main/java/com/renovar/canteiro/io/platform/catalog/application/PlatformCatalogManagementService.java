@@ -55,7 +55,7 @@ public class PlatformCatalogManagementService {
     public Plan createPlan(String code, String name, String description) {
         requireOwner();
         if (planRepository.findByCode(code).isPresent()) {
-            throw conflict("Plan code is already in use");
+            throw conflict("Já existe um plano com esse código.");
         }
         Plan plan = planRepository.save(Plan.create(code, name, description));
         record(AuditAction.CREATE, "Plan", plan.getId(), null, planData(plan));
@@ -87,7 +87,7 @@ public class PlatformCatalogManagementService {
     public PlanFeature createFeature(String code, PlanFeatureType type, String name, String description) {
         requireOwner();
         if (planFeatureRepository.findByCode(code).isPresent()) {
-            throw conflict("Plan feature code is already in use");
+            throw conflict("Já existe um recurso com esse código.");
         }
         PlanFeature feature = planFeatureRepository.save(PlanFeature.create(code, type, name, description));
         record(AuditAction.CREATE, "PlanFeature", feature.getId(), null, featureData(feature));
@@ -140,7 +140,7 @@ public class PlatformCatalogManagementService {
     public PlanBundle createBundle(String code, String name, String description) {
         requireOwner();
         if (planBundleRepository.findByCode(code).isPresent()) {
-            throw conflict("Plan bundle code is already in use");
+            throw conflict("Já existe um pacote com esse código.");
         }
         PlanBundle bundle = planBundleRepository.save(PlanBundle.create(code, name, description));
         record(AuditAction.CREATE, "PlanBundle", bundle.getId(), null, bundleData(bundle));
@@ -174,7 +174,7 @@ public class PlatformCatalogManagementService {
         requireBundle(bundleId);
         requirePlan(planId);
         if (planBundleItemRepository.findActivePlanIdsByPlanBundleId(bundleId).contains(planId)) {
-            throw conflict("Plan is already active in the bundle");
+            throw conflict("Este plano já está ativo no pacote.");
         }
         PlanBundleItem item = planBundleItemRepository.save(PlanBundleItem.create(bundleId, planId));
         record(AuditAction.CREATE, "PlanBundleItem", item.getId(), null, bundleItemData(item));
@@ -232,22 +232,22 @@ public class PlatformCatalogManagementService {
 
     private void requireOwner() {
         PlatformOperatorContext operator = platformOperatorContextHolder.currentOperator()
-                .orElseThrow(() -> new AccessDeniedException("A platform owner is required"));
+                .orElseThrow(() -> new AccessDeniedException("É preciso ser dono da plataforma."));
         if (operator.globalRole() != PlatformUserRole.PLATFORM_OWNER) {
-            throw new AccessDeniedException("A platform owner is required");
+            throw new AccessDeniedException("É preciso ser dono da plataforma.");
         }
     }
 
     private Plan requirePlan(UUID planId) {
-        return planRepository.findById(planId).orElseThrow(() -> notFound("Plan was not found"));
+        return planRepository.findById(planId).orElseThrow(() -> notFound("Plano não encontrado."));
     }
 
     private PlanFeature requireFeature(UUID featureId) {
-        return planFeatureRepository.findById(featureId).orElseThrow(() -> notFound("Plan feature was not found"));
+        return planFeatureRepository.findById(featureId).orElseThrow(() -> notFound("Recurso não encontrado."));
     }
 
     private PlanBundle requireBundle(UUID bundleId) {
-        return planBundleRepository.findById(bundleId).orElseThrow(() -> notFound("Plan bundle was not found"));
+        return planBundleRepository.findById(bundleId).orElseThrow(() -> notFound("Pacote não encontrado."));
     }
 
     private void rejectPlanPriceOverlap(UUID planId, LocalDate validFrom, LocalDate validUntil) {

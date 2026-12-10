@@ -93,7 +93,7 @@ public class MeasurementContinuousServiceManagementService {
         MeasurementContinuousService s=service(company,mid,sid);
         if(item.getSourceItemId()!=null && continuity.recognitionForItem(company,item.getSourceItemId()).isPresent()
                 && !continuity.serviceForItem(company,item.getSourceItemId()).orElseThrow().equals(sid))
-            conflict("An accepted source cannot be reassociated by an ordinary draft operation");
+            conflict("Uma origem aceita não pode ser revinculada por uma alteração de rascunho.");
         ChangeAuthorizationMode mode=auth.requireChangeAuthorization(AccessModule.MEASUREMENTS,ChangeOperation.UPDATE);
         Map<String,Object> p=proposal(mid,sid,s.serviceTitle(),s.destinationAction(),s.contractServiceId(),s.lockVersion(),itemId);
         p.put("previousServiceId",continuity.serviceForItem(company,itemId).map(UUID::toString).orElse(null));
@@ -115,15 +115,15 @@ public class MeasurementContinuousServiceManagementService {
         } else if("ASSIGN".equals(kind)) {
             draft(company,mid,id(p,"versionId")); service(company,mid,id(p,"serviceId"));
             if(!Objects.equals(id(p,"previousServiceId"),continuity.serviceForItem(company,id(p,"itemId")).orElse(null)))
-                conflict("The item service changed after the assignment was submitted");
+                conflict("O serviço do item mudou depois do envio.");
             MeasurementItem item=items.findByIdAndCompanyId(id(p,"itemId"),company).filter(i->i.isActive()&&id(p,"versionId").equals(i.getMeasurementVersionId())).orElseThrow();
             if(item.getSourceItemId()!=null&&continuity.recognitionForItem(company,item.getSourceItemId()).isPresent()
                     &&!continuity.serviceForItem(company,item.getSourceItemId()).orElseThrow().equals(id(p,"serviceId")))
-                conflict("Accepted origin reassociation requires a formal operation");
+                conflict("Para trocar o destino de uma origem aceita, use a operação própria.");
             persistAssign(company,p,"approval",request.getId());
         } else {
             MeasurementContinuousService old=service(company,mid,id(p,"serviceId"));
-            if(old.lockVersion()!=((Number)p.get("expectedVersion")).intValue()) conflict("Service destination changed after submission");
+            if(old.lockVersion()!=((Number)p.get("expectedVersion")).intValue()) conflict("O destino do serviço mudou depois do envio.");
             validateDestination(company,measurement(company,mid),(String)p.get("action"),id(p,"targetId"));
             immutableDestination(company,mid,old,(String)p.get("action"),id(p,"targetId"));
             persistDestination(old.destination((String)p.get("action"),id(p,"targetId")),"approval",request.getId());
@@ -166,25 +166,25 @@ public class MeasurementContinuousServiceManagementService {
     private void immutableDestination(UUID company,UUID mid,MeasurementContinuousService old,String action,UUID target) {
         boolean accepted=continuity.effectiveRecognitions(company,mid).stream().anyMatch(r->r.continuousServiceId().equals(old.id()));
         if(accepted && old.destinationAction()!=null && (!Objects.equals(action,old.destinationAction())||!Objects.equals(target,old.contractServiceId())))
-            conflict("An accepted service destination cannot be replaced by an ordinary update");
+            conflict("O destino de um serviço aceito não pode ser trocado por uma alteração comum.");
     }
     private void validateDestination(UUID company,Measurement m,String action,UUID target) {
-        if(action==null) { if(target!=null) throw new IllegalArgumentException("Destination action is required"); return; }
-        if(!action.equals("CREATE_NEW_SERVICE")&&!action.equals("ADD_TO_EXISTING_SERVICE")) throw new IllegalArgumentException("Invalid destination action");
-        if(action.equals("CREATE_NEW_SERVICE")) { if(target!=null) throw new IllegalArgumentException("A new destination must not specify contractServiceId"); return; }
-        if(m.getContractId()==null) conflict("Link a contract before selecting an existing contract service");
+        if(action==null) { if(target!=null) throw new IllegalArgumentException("Informe o que fazer com o destino."); return; }
+        if(!action.equals("CREATE_NEW_SERVICE")&&!action.equals("ADD_TO_EXISTING_SERVICE")) throw new IllegalArgumentException("Ação de destino inválida.");
+        if(action.equals("CREATE_NEW_SERVICE")) { if(target!=null) throw new IllegalArgumentException("Um destino novo não deve informar contractServiceId."); return; }
+        if(m.getContractId()==null) conflict("Vincule um contrato antes de escolher um serviço dele.");
         auth.requirePermission(AccessModule.SERVICES,AccessAction.READ);
         ContractService s=contractServices.findByIdAndCompanyId(target,company)
             .filter(t->m.getContractId().equals(t.getContractId())).orElseThrow(()->new TenantResourceNotFoundException("Contract service"));
-        if(s.getStatus()!=ContractServiceStatus.ACTIVE) conflict("The selected contract service is not active");
+        if(s.getStatus()!=ContractServiceStatus.ACTIVE) conflict("O serviço escolhido não está ativo.");
     }
     private void draft(UUID company,UUID mid,UUID versionId) {
         Measurement m=measurement(company,mid); writable(m);
         MeasurementVersion v=versions.findByIdAndCompanyId(versionId,company).filter(t->mid.equals(t.getMeasurementId())).orElseThrow(()->new TenantResourceNotFoundException("Measurement version"));
         if(v.getStatus()!=MeasurementVersionStatus.DRAFT||!versions.findLatestByMeasurementIdAndCompanyId(mid,company).orElseThrow().getId().equals(versionId))
-            conflict("Only the current DRAFT version is editable");
+            conflict("Só a versão atual em rascunho pode ser editada.");
     }
-    private void writable(Measurement m) { if(m.getStatus()==MeasurementStatus.CANCELLED||m.getStatus()==MeasurementStatus.FINALIZED) conflict("The measurement is closed"); }
+    private void writable(Measurement m) { if(m.getStatus()==MeasurementStatus.CANCELLED||m.getStatus()==MeasurementStatus.FINALIZED) conflict("A medição está encerrada."); }
     private UUID company() { return tenants.requireCurrentTenant().companyId(); }
     private Measurement measurement(UUID company,UUID mid) { return measurements.findByIdAndCompanyId(mid,company).orElseThrow(()->new TenantResourceNotFoundException("Measurement")); }
     private MeasurementContinuousService service(UUID company,UUID mid,UUID sid) { return continuity.findService(company,sid).filter(s->mid.equals(s.measurementId())).orElseThrow(()->new TenantResourceNotFoundException("Measurement continuous service")); }

@@ -11,4 +11,7 @@ public interface RefreshTokenRepository {
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
     List<RefreshToken> findByUserId(UUID userId);
+
+    /** Sessão viva = algum refresh token dela ainda não revogado nem vencido. */
+    boolean isSessionActive(UUID sessionId, java.time.Instant instant);
 }

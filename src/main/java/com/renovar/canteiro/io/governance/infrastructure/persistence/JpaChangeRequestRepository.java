@@ -30,7 +30,7 @@ public class JpaChangeRequestRepository implements ChangeRequestRepository {
             );
         }
         ChangeRequestJpaEntity entity = changeRequestJpaRepository.findById(changeRequest.getId())
-                .orElseThrow(() -> new IllegalStateException("Change request must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("A solicitação não existe."));
         changeRequestPersistenceMapper.updateJpaEntity(entity, changeRequest);
         return changeRequestPersistenceMapper.toDomain(
                 changeRequestJpaRepository.save(entity)

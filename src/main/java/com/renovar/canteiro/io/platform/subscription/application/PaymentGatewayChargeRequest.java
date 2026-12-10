@@ -16,25 +16,25 @@ public record PaymentGatewayChargeRequest(
 
     public PaymentGatewayChargeRequest {
         if (subscriptionId == null) {
-            throw new IllegalArgumentException("A payment gateway charge requires a subscription");
+            throw new IllegalArgumentException("A cobrança no gateway exige uma assinatura.");
         }
         if (externalCustomerId == null || externalCustomerId.isBlank()) {
-            throw new IllegalArgumentException("A payment gateway charge requires an external customer id");
+            throw new IllegalArgumentException("A cobrança no gateway exige o ID externo do cliente.");
         }
         externalCustomerId = externalCustomerId.trim();
         if (amount == null || amount.signum() < 0) {
-            throw new IllegalArgumentException("A payment gateway charge amount must be greater than or equal to zero");
+            throw new IllegalArgumentException("O valor da cobrança no gateway não pode ser negativo.");
         }
         try {
             amount = amount.setScale(2, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException("A payment gateway charge amount must have at most two decimal places", exception);
+            throw new IllegalArgumentException("O valor da cobrança no gateway pode ter no máximo duas casas decimais.", exception);
         }
         if (dueDate == null || billingMethod == null) {
-            throw new IllegalArgumentException("A payment gateway charge due date and billing method are required");
+            throw new IllegalArgumentException("Informe o vencimento e a forma de cobrança no gateway.");
         }
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            throw new IllegalArgumentException("A payment gateway charge idempotency key is required");
+            throw new IllegalArgumentException("A cobrança no gateway exige chave de idempotência.");
         }
         idempotencyKey = idempotencyKey.trim();
     }

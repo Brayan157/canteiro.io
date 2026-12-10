@@ -60,7 +60,7 @@ public final class InvoiceItem {
     private static BigDecimal nonZeroAmount(BigDecimal value) {
         BigDecimal normalized = require(value, "Invoice item amount is required").setScale(2, RoundingMode.HALF_UP);
         if (normalized.signum() == 0) {
-            throw new IllegalArgumentException("Invoice item amount must not be zero");
+            throw new IllegalArgumentException("O valor do item da NF não pode ser zero.");
         }
         return normalized;
     }

@@ -52,7 +52,7 @@ public final class Invoice {
     }
 
     public Invoice cancel() {
-        if (status == InvoiceStatus.CANCELLED) throw new IllegalStateException("Invoice is already cancelled");
+        if (status == InvoiceStatus.CANCELLED) throw new IllegalStateException("Esta NF já está cancelada.");
         return new Invoice(id, companyId, contractId, number, series, accessKey, issuedOn, totalAmount,
                 InvoiceStatus.CANCELLED, createdAt, updatedAt);
     }
@@ -60,7 +60,7 @@ public final class Invoice {
     private static BigDecimal positiveAmount(BigDecimal value) {
         BigDecimal normalized = require(value, "Invoice total amount is required").setScale(2, RoundingMode.HALF_UP);
         if (normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Invoice total amount must be positive");
+            throw new IllegalArgumentException("O total da NF precisa ser positivo.");
         }
         return normalized;
     }

@@ -21,11 +21,11 @@ public class SmtpAccountActivationEmailSender implements AccountActivationEmailS
     @Override
     public void send(String email, String rawActivationToken, Instant expiresAt) {
         if (accountActivationProperties.emailFrom() == null || accountActivationProperties.emailFrom().isBlank()) {
-            throw new IllegalStateException("Account activation email sender is not configured");
+            throw new IllegalStateException("O envio do e-mail de ativação não está configurado.");
         }
         JavaMailSender javaMailSender = javaMailSenderProvider.getIfAvailable();
         if (javaMailSender == null) {
-            throw new IllegalStateException("SMTP is not configured");
+            throw new IllegalStateException("O envio de e-mail (SMTP) não está configurado.");
         }
 
         String activationUrl = accountActivationProperties.frontendActivationUrl()
@@ -51,7 +51,7 @@ public class SmtpAccountActivationEmailSender implements AccountActivationEmailS
             );
             javaMailSender.send(message.getMimeMessage());
         } catch (jakarta.mail.MessagingException exception) {
-            throw new IllegalStateException("Could not create account activation email", exception);
+            throw new IllegalStateException("Não foi possível montar o e-mail de ativação.", exception);
         }
     }
 }

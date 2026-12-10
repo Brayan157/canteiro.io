@@ -79,16 +79,16 @@ public class EmployeeComplianceService {
             var renewal = existing.orElseThrow();
             if (!renewal.title().equals(newTitle) || !Objects.equals(renewal.issuer(), newIssuer)
                     || !renewal.recordedOn().equals(issuedOn) || !Objects.equals(renewal.validUntil(), validUntil)) {
-                throw conflict("Training record already has a different renewal");
+                throw conflict("Este treinamento já tem outra renovação.");
             }
             return new Renewal(renewal, false);
         }
         if (previous.inactiveAt() != null || previous.validUntil() == null
                 || !previous.validUntil().isBefore(LocalDate.now(clock))) {
-            throw conflict("Training renewal requires a current record whose validity has expired");
+            throw conflict("Só é possível renovar um treinamento vencido.");
         }
         if (!issuedOn.isAfter(previous.recordedOn())) {
-            throw new IllegalArgumentException("Renewal issuance must follow the previous issuance");
+            throw new IllegalArgumentException("A renovação precisa ser depois da emissão anterior.");
         }
         var renewal = new EmployeeComplianceRecord(UUID.randomUUID(), newTitle, newIssuer, null, issuedOn,
                 validUntil, null, previousId);
@@ -109,11 +109,11 @@ public class EmployeeComplianceService {
         if (!issuedOn.equals(current.recordedOn())) {
             if (current.renewsRecordId() != null && !records.lockRecord(company, employeeId, Category.TRAINING,
                     current.renewsRecordId()).orElseThrow().recordedOn().isBefore(issuedOn)) {
-                throw conflict("Training issuance must follow the previous issuance");
+                throw conflict("O treinamento precisa ser depois da emissão anterior.");
             }
             if (records.findTrainingRenewal(company, employeeId, id)
                     .filter(renewal -> !renewal.recordedOn().isAfter(issuedOn)).isPresent()) {
-                throw conflict("Training issuance must precede the renewal issuance");
+                throw conflict("O treinamento precisa ser antes da renovação.");
             }
         }
         var corrected = new EmployeeComplianceRecord(id, title.trim(), optionalText(issuer), null, issuedOn,
@@ -136,7 +136,7 @@ public class EmployeeComplianceService {
         var current = records.lockRecord(company, employee, category, id)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Employee record"));
         if (!current.version().equals(expectedVersion)) {
-            throw conflict("Employee record changed. Reload it before saving");
+            throw conflict("O cadastro do funcionário foi alterado por outra pessoa. Recarregue antes de salvar.");
         }
         return current;
     }
@@ -172,7 +172,7 @@ public class EmployeeComplianceService {
 
     private void validateValidity(EmployeeComplianceRecord record) {
         if (record.validUntil() != null && record.validUntil().isBefore(record.recordedOn())) {
-            throw new IllegalArgumentException("Validity cannot precede the recorded date");
+            throw new IllegalArgumentException("A validade não pode ser antes da data do registro.");
         }
     }
 

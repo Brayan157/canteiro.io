@@ -75,7 +75,7 @@ public class DiaryPlanService {
         if (stored.isPresent()) {
             var prior = stored.orElseThrow();
             if (!prior.date().equals(day) || !prior.actorId().equals(tenant.userId()) || !prior.payload().equals(payload)) {
-                throw conflict("Plan operation ID already used");
+                throw conflict("Esta operação de planejamento já foi enviada.");
             }
             return response(prior.version(), prior.requestId(), true, company);
         }
@@ -114,7 +114,7 @@ public class DiaryPlanService {
         lockWork(company, work);
         requireScope(new TenantContext(request.getRequesterUserId(), company), work, WorkOperation.PLAN);
         if (!authorization.canRequestForTenantUser(AccessModule.WORK_DIARY, ChangeOperation.UPDATE, request.getRequesterUserId())) {
-            throw new AccessDeniedException("The requester no longer has the plan request permission");
+            throw new AccessDeniedException("Quem pediu não tem mais permissão para solicitar planejamento.");
         }
         var plan = plans.findOperation(company, work, operation)
                 .filter(row -> request.getId().equals(row.requestId()) && row.version() == null)
@@ -123,7 +123,7 @@ public class DiaryPlanService {
         long current = verifyVersion(company, work, plan.date(), content);
         ZoneId zone = zone(company, work);
         if (!zone.getId().equals(plan.zoneId())) {
-            throw conflict("Work time zone changed after plan submission");
+            throw conflict("O fuso da obra mudou depois do envio do planejamento.");
         }
         validate(company, work, plan.date(), zone, content);
         plans.publish(company, work, plan.id(), current + 1, clock.instant());
@@ -180,7 +180,7 @@ public class DiaryPlanService {
         try {
             day = WorkDay.of(date, zone);
         } catch (DateTimeException | IllegalArgumentException exception) {
-            throw invalid("Invalid plan date");
+            throw invalid("Data do planejamento inválida.");
         }
         var services = new HashSet<UUID>();
         var milestones = new HashSet<UUID>();
@@ -206,7 +206,7 @@ public class DiaryPlanService {
             }
             for (var milestone : row.milestones()) {
                 if (!milestones.add(milestone.id())) {
-                    throw invalid("Milestone IDs must be unique within the plan");
+                    throw invalid("Os marcos do planejamento não podem se repetir.");
                 }
                 validateEvidence(company, work, row.serviceId(), milestone);
             }
@@ -217,13 +217,13 @@ public class DiaryPlanService {
         LocalDate observedOn = milestone.completionDiaryDate();
         Long observedRevision = milestone.completionDiaryRevision();
         if ((observedOn == null) != (observedRevision == null)) {
-            throw invalid("Milestone completion requires a diary date and revision");
+            throw invalid("Informe a data e a revisão do diário para concluir o marco.");
         }
         if (observedOn != null) {
             var current = diaries.findCurrent(company, work, observedOn).orElseThrow(DiaryPlanService::notFound);
             var evidence = diaries.findRevision(company, work, current.id(), observedRevision).orElseThrow(DiaryPlanService::notFound);
             if (!evidence.closed() || evidence.activities().stream().noneMatch(activity -> Objects.equals(service, activity.serviceId()))) {
-                throw invalid("Milestone completion must reference a closed revision with the matching activity");
+                throw invalid("A conclusão do marco precisa apontar para um diário fechado com a atividade certa.");
             }
         }
     }
@@ -237,7 +237,7 @@ public class DiaryPlanService {
     private long verifyVersion(UUID company, UUID work, LocalDate day, DiaryPlanUpdateRequest content) {
         long current = plans.findOfficial(company, work, day, null).map(DiaryPlanRepository.Plan::version).orElse(0L);
         if (content.expectedVersion() != current) {
-            throw conflict("Current official plan version is required");
+            throw conflict("Informe a versão oficial atual do planejamento.");
         }
         return current;
     }
@@ -259,7 +259,7 @@ public class DiaryPlanService {
     }
 
     private ZoneId zone(UUID company, UUID work) {
-        return diaries.findZone(company, work).orElseThrow(() -> conflict("Configure the work time zone first"));
+        return diaries.findZone(company, work).orElseThrow(() -> conflict("Configure o fuso horário da obra antes."));
     }
 
     private void lockWork(UUID company, UUID work) {

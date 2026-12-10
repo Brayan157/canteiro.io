@@ -57,7 +57,7 @@ public final class ReceivableSettlement {
         require(original, "Original receivable settlement is required");
         if (original.entryType != ReceivableSettlementEntryType.SETTLEMENT
                 || original.status != ReceivableSettlementStatus.CONFIRMED) {
-            throw new IllegalStateException("Only a confirmed settlement can be reversed");
+            throw new IllegalStateException("Só um recebimento confirmado pode ser estornado.");
         }
         return new ReceivableSettlement(null, original.companyId, original.receivableId, original.contractId, reversedOn,
                 original.amount.negate(), ReceivableSettlementEntryType.REVERSAL, original.id, original.paymentMethod,
@@ -77,7 +77,7 @@ public final class ReceivableSettlement {
         BigDecimal normalized = require(value, "Receivable settlement amount is required").setScale(2, RoundingMode.HALF_UP);
         if ((entryType == ReceivableSettlementEntryType.SETTLEMENT && normalized.signum() <= 0)
                 || (entryType == ReceivableSettlementEntryType.REVERSAL && normalized.signum() >= 0)) {
-            throw new IllegalArgumentException("Receivable settlement amount has an invalid sign for its entry type");
+            throw new IllegalArgumentException("O sinal do valor não combina com o tipo de lançamento.");
         }
         return normalized;
     }
@@ -85,7 +85,7 @@ public final class ReceivableSettlement {
     private void validateReversalLink() {
         if ((entryType == ReceivableSettlementEntryType.SETTLEMENT && reversalOfSettlementId != null)
                 || (entryType == ReceivableSettlementEntryType.REVERSAL && reversalOfSettlementId == null)) {
-            throw new IllegalArgumentException("Receivable settlement reversal link is inconsistent");
+            throw new IllegalArgumentException("O estorno não bate com o recebimento.");
         }
     }
 

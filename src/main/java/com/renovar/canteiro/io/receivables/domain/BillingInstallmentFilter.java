@@ -7,9 +7,9 @@ public record BillingInstallmentFilter(UUID contractId, String reference, Billin
                                       LocalDate dueFrom, LocalDate dueTo) {
     public BillingInstallmentFilter {
         reference = reference == null || reference.isBlank() ? null : reference.trim();
-        if (reference != null && reference.length() > 100) throw new IllegalArgumentException("Reference filter must have at most 100 characters");
+        if (reference != null && reference.length() > 100) throw new IllegalArgumentException("O filtro de referência pode ter no máximo 100 caracteres.");
         if (dueFrom != null && dueTo != null && dueFrom.isAfter(dueTo)) {
-            throw new IllegalArgumentException("Due date range is invalid");
+            throw new IllegalArgumentException("O período de vencimento é inválido.");
         }
     }
 }

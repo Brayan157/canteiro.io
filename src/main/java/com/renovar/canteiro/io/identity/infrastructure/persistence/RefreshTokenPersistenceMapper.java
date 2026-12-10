@@ -9,6 +9,7 @@ public class RefreshTokenPersistenceMapper {
     public RefreshTokenJpaEntity toJpaEntity(RefreshToken refreshToken) {
         RefreshTokenJpaEntity entity = new RefreshTokenJpaEntity(
                 refreshToken.getUserId(),
+                refreshToken.getSessionId(),
                 refreshToken.getTokenHash(),
                 refreshToken.getExpiresAt(),
                 refreshToken.isRememberAccess()
@@ -29,6 +30,7 @@ public class RefreshTokenPersistenceMapper {
         return RefreshToken.rehydrate(
                 entity.getId(),
                 entity.getUserId(),
+                entity.getSessionId(),
                 entity.getTokenHash(),
                 entity.getExpiresAt(),
                 entity.isRememberAccess(),

@@ -88,18 +88,18 @@ public class EmploymentContractTermService {
                         && matches(term, tenant, operation, contractType, plannedEndOn)) {
                     return term;
                 }
-                throw conflict("Contract term operation ID has already been used");
+                throw conflict("Esta operação de vínculo já foi enviada.");
             }
         }
         if (employment.version() != expectedVersion) {
-            throw conflict("Employment version has changed");
+            throw conflict("O vínculo foi alterado por outra pessoa. Recarregue a página.");
         }
         var previous = terms.history(companyId, employmentId, 0, 1).stream().findFirst();
         if (plannedEndOn != null && plannedEndOn.isBefore(employment.startedOn())
                 || contractType == ContractType.PROBATION && plannedEndOn == null
                 || contractType == ContractType.INDEFINITE && plannedEndOn != null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
-                    "Planned end is incompatible with the contract type or employment start");
+                    "O fim previsto não combina com o tipo de contrato ou com o início do vínculo.");
         }
         validateCommonTermDuration(employment.startedOn(), plannedEndOn, contractType);
         boolean valid = switch (operation) {
@@ -112,10 +112,10 @@ public class EmploymentContractTermService {
                     && previous.filter(term -> term.contractType() != ContractType.INDEFINITE).isPresent();
         };
         if (!valid) {
-            throw conflict("Contract operation is incompatible with the recorded employment terms");
+            throw conflict("A operação não combina com o tipo de vínculo registrado.");
         }
         if (!terms.advanceVersion(companyId, employmentId, expectedVersion)) {
-            throw conflict("Employment version has changed");
+            throw conflict("O vínculo foi alterado por outra pessoa. Recarregue a página.");
         }
         var revision = new EmploymentContractTerm(expectedVersion + 1, operation, contractType, plannedEndOn,
                 tenant.userId(), clock.instant());
@@ -139,7 +139,7 @@ public class EmploymentContractTermService {
                 : startedOn.plusYears(2).minusDays(1);
         if (plannedEndOn.isAfter(maximumEnd)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
-                    "Planned end exceeds the maximum for the common employment contract type");
+                    "O fim previsto passa do prazo máximo desse tipo de contrato.");
         }
     }
 

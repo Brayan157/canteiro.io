@@ -313,7 +313,7 @@ class ReceivableSettlementHistoryApiIntegrationTest extends AbstractPostgresInte
                 union all select 'attribution',settlement_id::text||billing_allocation_id::text,to_jsonb(s)::text from receivable_settlement_allocation s where company_id=?
                 union all select 'allocation',id::text,to_jsonb(a)::text from billing_allocation a where company_id=?
                 union all select 'installment',id::text,to_jsonb(b)::text from billing_installment b where company_id=?
-                union all select 'audit',id::text,to_jsonb(a)::text from audit_event a where company_id=?
+                union all select 'audit',id::text,to_jsonb(a)::text from audit_event a where company_id=? and module<>'SECURITY'
                 union all select 'request',id::text,to_jsonb(c)::text from change_request c where company_id=? order by 1,2
                 """, f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId());
     }

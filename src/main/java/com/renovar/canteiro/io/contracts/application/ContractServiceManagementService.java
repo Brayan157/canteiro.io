@@ -190,7 +190,7 @@ public class ContractServiceManagementService {
         ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(AccessModule.DISCOUNTS, ChangeOperation.CANCEL);
         lockDirectChange(companyId, contractId, mode);
         ContractDiscount current = contractDiscountRepository.findActiveByContractIdAndCompanyId(contractId, companyId)
-                .orElseThrow(() -> new IllegalStateException("Contract has no active discount to reverse"));
+                .orElseThrow(() -> new IllegalStateException("O contrato não tem desconto ativo para estornar."));
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
             Map<String, Object> proposal = new HashMap<>();
             proposal.put("reversal", true);
@@ -285,7 +285,7 @@ public class ContractServiceManagementService {
         UUID contractId = request.getEntityId();
         lockContract(request.getCompanyId(), contractId);
         ContractDiscount current = contractDiscountRepository.findActiveByContractIdAndCompanyId(contractId, request.getCompanyId())
-                .orElseThrow(() -> new IllegalStateException("Contract has no active discount to reverse"));
+                .orElseThrow(() -> new IllegalStateException("O contrato não tem desconto ativo para estornar."));
         ContractDiscount reversed = reverseContractDiscountDirect(request.getCompanyId(), contractId, current);
         auditEventRecorder.recordDirectAction(AuditModule.DISCOUNTS, AuditAction.CANCEL, "ContractDiscount", contractId,
                 discountAuditData(current), discountAuditData(reversed),
@@ -299,13 +299,13 @@ public class ContractServiceManagementService {
 
     private ContractService updateProfilePreservingDiscount(ContractService current, ContractServiceCommand command) {
         if ((command.discountType() == null) != (command.discountValue() == null)) {
-            throw new IllegalArgumentException("Contract service discount type and value must be provided together");
+            throw new IllegalArgumentException("Informe o tipo e o valor do desconto do serviço juntos.");
         }
         if (command.discountType() != null && (command.discountType() != current.getDiscountType()
                 || current.getDiscountValue() == null || command.discountValue().compareTo(current.getDiscountValue()) != 0)) {
             throw new com.renovar.canteiro.io.shared.api.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
                     com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Use the dedicated service discount operation to change the current discount", List.of(),
+                    "Para mudar o desconto atual, use a opção de desconto do serviço.", List.of(),
                     "SERVICE_DISCOUNT_CHANGE_REQUIRES_DEDICATED_OPERATION");
         }
         // Missing/null fields are not a reversal. Approval preserves the current discount, not the proposal snapshot.
@@ -319,7 +319,7 @@ public class ContractServiceManagementService {
                 discount, measurementAdjustmentAmountProvider.approvedAmount(companyId, contractId));
         requireDiscountRestriction(companyId, contractId, proposed.netAmount(), true);
         if (proposed.netAmount().compareTo(approvedContractBillingAmountProvider.approvedNetAmount(companyId, contractId)) < 0) {
-            throw new IllegalStateException("Contract net amount must not be lower than its approved billing amount");
+            throw new IllegalStateException("O valor líquido do contrato não pode ficar abaixo do que já foi cobrado.");
         }
         requireDiscountBacking(companyId, contractId, proposed.contractDiscountAmount());
         return contractDiscountRepository.save(discount);
@@ -370,7 +370,7 @@ public class ContractServiceManagementService {
                         com.renovar.canteiro.io.access.domain.AccessAction.REQUEST_UPDATE)
                         ? java.util.Optional.of(ChangeAuthorizationMode.REQUEST_APPROVAL) : java.util.Optional.empty())
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException(
-                        "The authenticated user does not have the required permission"));
+                        "Você não tem permissão para esta ação."));
     }
 
     private void requireCreatableService(UUID companyId, UUID contractId, ContractService proposed) {
@@ -429,7 +429,7 @@ public class ContractServiceManagementService {
     private void requireUnchangedSourceTemplate(ContractService current, UUID sourceServiceTemplateId, UUID companyId) {
         if (sourceServiceTemplateId != null && !sourceServiceTemplateId.equals(current.getSourceServiceTemplateId())) {
             requireSourceTemplate(sourceServiceTemplateId, companyId);
-            throw new IllegalArgumentException("Contract service source template cannot be changed");
+            throw new IllegalArgumentException("O modelo de origem do serviço não pode ser trocado.");
         }
     }
 
@@ -457,7 +457,7 @@ public class ContractServiceManagementService {
         contractRepository.findByIdAndCompanyIdWithBillingLock(contractId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract"));
         if (proposed.getStatus() == ContractServiceStatus.CANCELLED && proposed.getMeasurementCompositionAmount().signum() != 0) {
-            throw new IllegalStateException("Reverse accepted measurement compositions before cancelling their contract service");
+            throw new IllegalStateException("Estorne as medições aceitas antes de cancelar o serviço.");
         }
         if (proposed.getStatus() == ContractServiceStatus.DRAFT && proposed.getMeasurementCompositionAmount().signum() != 0) {
             throw new IllegalStateException("Serviço com medição aceita composta não pode voltar para rascunho.");
@@ -466,12 +466,12 @@ public class ContractServiceManagementService {
         BigDecimal committed = replacingId == null ? BigDecimal.ZERO : approvedContractBillingAmountProvider.approvedServiceAmounts(companyId, contractId)
                 .getOrDefault(proposed.getId(), BigDecimal.ZERO);
         if (available.compareTo(committed) < 0) {
-            throw new IllegalStateException("Service net amount must not be lower than its approved service billing amount");
+            throw new IllegalStateException("O valor líquido do serviço não pode ficar abaixo do que já foi cobrado.");
         }
         BigDecimal baseCommitted = replacingId == null ? BigDecimal.ZERO : approvedContractBillingAmountProvider.approvedBaseServiceAmounts(companyId, contractId)
                 .getOrDefault(proposed.getId(), BigDecimal.ZERO);
         if (proposed.getNetAmount().compareTo(baseCommitted) < 0) {
-            throw new IllegalStateException("Negotiated service base must cover active billing allocations without measurement origin");
+            throw new IllegalStateException("A base negociada do serviço precisa cobrir as cobranças sem medição.");
         }
         List<ContractService> services = new ArrayList<>(contractServiceRepository.findByContractIdAndCompanyId(contractId, companyId));
         if (replacingId == null) services.add(proposed); else services.replaceAll(service -> service.getId().equals(replacingId) ? proposed : service);
@@ -480,14 +480,14 @@ public class ContractServiceManagementService {
                 measurementAdjustmentAmountProvider.approvedAmount(companyId, contractId));
         requireDiscountRestriction(companyId, contractId, amount.netAmount(), false);
         if (amount.netAmount().compareTo(approvedContractBillingAmountProvider.approvedNetAmount(companyId, contractId)) < 0) {
-            throw new IllegalStateException("Contract net amount must not be lower than its approved billing amount");
+            throw new IllegalStateException("O valor líquido do contrato não pode ficar abaixo do que já foi cobrado.");
         }
         requireDiscountBacking(companyId, contractId, amount.contractDiscountAmount());
     }
 
     private void requireDiscountBacking(UUID companyId, UUID contractId, BigDecimal discount) {
         if (discount.compareTo(approvedContractBillingAmountProvider.approvedDiscountAmount(companyId, contractId)) < 0) {
-            throw new IllegalStateException("Reverse active contract discount allocations before reducing or reversing their backing discount");
+            throw new IllegalStateException("Estorne os descontos já cobrados antes de reduzir ou estornar o desconto do contrato.");
         }
     }
 
@@ -530,7 +530,7 @@ public class ContractServiceManagementService {
 
     private void requireActiveServiceDiscount(ContractService service) {
         if (service.getDiscountType() == null) {
-            throw new IllegalStateException("Contract service has no active discount to reverse");
+            throw new IllegalStateException("O serviço não tem desconto ativo para estornar.");
         }
     }
 }

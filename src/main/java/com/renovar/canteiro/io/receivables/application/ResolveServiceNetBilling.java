@@ -15,11 +15,11 @@ public final class ResolveServiceNetBilling {
         return p.eligible() && (p.origin() == null || p.origin().acceptedOn() != null);
     }
     public static List<CreateNetBillingCommand.Line> resolve(NetBillingCapacityService.State state, List<CreateNetBillingCommand.ServiceLine> intent) {
-        if (intent == null || intent.isEmpty() || intent.size() > 100) throw new IllegalArgumentException("Provide 1 to 100 services");
+        if (intent == null || intent.isEmpty() || intent.size() > 100) throw new IllegalArgumentException("Informe de 1 a 100 serviços.");
         var ids = new HashSet<UUID>();
         List<CreateNetBillingCommand.Line> result = new ArrayList<>();
         for (var line : intent) {
-            if (line == null || line.contractServiceId() == null || line.mode() == null || !ids.add(line.contractServiceId())) throw new IllegalArgumentException("Each service must appear exactly once with an amount mode");
+            if (line == null || line.contractServiceId() == null || line.mode() == null || !ids.add(line.contractServiceId())) throw new IllegalArgumentException("Cada serviço precisa aparecer uma vez, com o modo de valor.");
             if (line.mode() == CreateNetBillingCommand.ServiceAmountMode.ALL_AVAILABLE && line.netAmount() != null
                     || line.mode() == CreateNetBillingCommand.ServiceAmountMode.PARTIAL && (line.netAmount() == null || line.netAmount().signum() <= 0 || line.netAmount().stripTrailingZeros().scale() > 2)) {
                 throw new IllegalArgumentException("PARTIAL requires positive canonical money; ALL_AVAILABLE forbids an amount");
@@ -34,14 +34,14 @@ public final class ResolveServiceNetBilling {
                     .thenComparing(p -> p.origin() == null ? "" : p.origin().id().toString())).toList();
             BigDecimal available = positions.stream().map(NetBillingCapacityService.Position::netAvailableAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal remaining = line.mode() == CreateNetBillingCommand.ServiceAmountMode.ALL_AVAILABLE ? available : line.netAmount();
-            if (remaining.signum() <= 0 || remaining.compareTo(available) > 0) throw new IllegalStateException("Service has insufficient usable net capacity");
+            if (remaining.signum() <= 0 || remaining.compareTo(available) > 0) throw new IllegalStateException("O serviço não tem saldo suficiente.");
             for (var p : positions) {
                 BigDecimal take = remaining.min(p.netAvailableAmount()).setScale(2);
                 if (take.signum() > 0) result.add(new CreateNetBillingCommand.Line(p.contractServiceId(), p.origin() == null ? null : p.origin().id(), take));
                 remaining = remaining.subtract(take);
             }
         }
-        if (result.size() > 10000) throw new IllegalStateException("Resolved billing exceeds 10000 exact origins");
+        if (result.size() > 10000) throw new IllegalStateException("A cobrança passa de 10.000 origens.");
         return List.copyOf(result);
     }
 }

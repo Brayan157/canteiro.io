@@ -77,15 +77,15 @@ public class ReceivableCreditService {
         persist(cr.getCompanyId(),r,cid,value,p.get("reason").toString(),"approval",cr.getId());
     }
     private BigDecimal validate(UUID company,Receivable r,UUID reversal,BigDecimal amount,String reason){
-        if(reason==null||reason.isBlank()||reason.length()>1000)throw new IllegalArgumentException("A credit reason of 1 to 1000 characters is required");
-        if(r.getStatus()==ReceivableStatus.CANCELLED||r.getStatus()==ReceivableStatus.RENEGOTIATED)conflict("This receivable cannot be adjusted");
+        if(reason==null||reason.isBlank()||reason.length()>1000)throw new IllegalArgumentException("Informe o motivo do crédito, com 1 a 1.000 caracteres.");
+        if(r.getStatus()==ReceivableStatus.CANCELLED||r.getStatus()==ReceivableStatus.RENEGOTIATED)conflict("Este título não pode ser ajustado.");
         if(reversal!=null){
             ReceivableCredit old=origins.findCredit(company,reversal).filter(c->r.getId().equals(c.receivableId())).orElseThrow(()->new TenantResourceNotFoundException("Receivable credit"));
-            if(old.reversalOfCreditId()!=null||origins.hasCreditReversal(company,old.id()))conflict("Credit already reversed");
+            if(old.reversalOfCreditId()!=null||origins.hasCreditReversal(company,old.id()))conflict("Este crédito já foi estornado.");
             return old.amount();
         }
-        if(amount==null||amount.signum()<=0||amount.scale()>2)throw new IllegalArgumentException("A positive two-place decimal credit is required");
-        if(amount.compareTo(balances.calculate(company,r.getId()).outstandingAmount())>0)conflict("The credit exceeds the unpaid receivable balance");
+        if(amount==null||amount.signum()<=0||amount.scale()>2)throw new IllegalArgumentException("Informe um crédito positivo com até duas casas decimais.");
+        if(amount.compareTo(balances.calculate(company,r.getId()).outstandingAmount())>0)conflict("O crédito passa do saldo em aberto do título.");
         return amount.setScale(2);
     }
     private ReceivableCreditResponse persist(UUID company,Receivable r,UUID reversal,BigDecimal amount,String reason,String origin,UUID request){

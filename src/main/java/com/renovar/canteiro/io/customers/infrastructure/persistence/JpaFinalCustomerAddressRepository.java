@@ -20,7 +20,7 @@ public class JpaFinalCustomerAddressRepository implements FinalCustomerAddressRe
     public FinalCustomerAddress save(FinalCustomerAddress address) {
         if (address.getId() != null) {
             FinalCustomerAddressJpaEntity entity = finalCustomerAddressJpaRepository.findById(address.getId())
-                    .orElseThrow(() -> new IllegalStateException("Final customer address must exist before it can be updated"));
+                    .orElseThrow(() -> new IllegalStateException("O endereço do cliente não existe."));
             finalCustomerAddressPersistenceMapper.updateJpaEntity(entity, address);
             return finalCustomerAddressPersistenceMapper.toDomain(finalCustomerAddressJpaRepository.save(entity));
         }

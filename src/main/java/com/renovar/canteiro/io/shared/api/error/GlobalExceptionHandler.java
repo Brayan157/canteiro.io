@@ -31,6 +31,17 @@ public class GlobalExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    // Opcional: testes de fatia web podem subir o handler sem a camada de auditoria.
+    private final org.springframework.beans.factory.ObjectProvider<com.renovar.canteiro.io.governance.application.SecurityAuditRecorder> securityAudit;
+
+    public GlobalExceptionHandler(org.springframework.beans.factory.ObjectProvider<com.renovar.canteiro.io.governance.application.SecurityAuditRecorder> securityAudit) {
+        this.securityAudit = securityAudit;
+    }
+
+    private void auditDenied(HttpServletRequest request) {
+        securityAudit.ifAvailable(recorder -> recorder.recordAccessDenied(request.getMethod(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(LoginRateLimitException.class)
     ResponseEntity<ProblemDetail> handleLoginRateLimit(LoginRateLimitException exception, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -41,6 +52,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ProblemDetail handleApiException(ApiException exception, HttpServletRequest request) {
+        if (exception.getStatus() == HttpStatus.FORBIDDEN) auditDenied(request);
         ProblemDetail result = problem(exception.getStatus(), exception.getErrorCode(), exception.getMessage(), request);
         if (!exception.getViolations().isEmpty()) result.setProperty("violations", exception.getViolations());
         if (exception.getReason() != null) result.setProperty("reason", exception.getReason());
@@ -90,6 +102,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     ProblemDetail handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
+        auditDenied(request);
         return problem(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "Acesso negado.", request);
     }
 

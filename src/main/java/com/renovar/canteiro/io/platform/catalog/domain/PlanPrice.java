@@ -59,32 +59,32 @@ public final class PlanPrice {
 
     private static UUID requirePlanId(UUID planId) {
         if (planId == null) {
-            throw new IllegalArgumentException("Plan price plan is required");
+            throw new IllegalArgumentException("Informe o plano do preço.");
         }
         return planId;
     }
 
     private static BigDecimal requireAmount(BigDecimal amount) {
         if (amount == null || amount.signum() < 0) {
-            throw new IllegalArgumentException("Plan price amount must be greater than or equal to zero");
+            throw new IllegalArgumentException("O preço do plano não pode ser negativo.");
         }
         try {
             return amount.setScale(2, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException("Plan price amount must have at most two decimal places", exception);
+            throw new IllegalArgumentException("O preço do plano pode ter no máximo duas casas decimais.", exception);
         }
     }
 
     private static LocalDate requireValidFrom(LocalDate validFrom) {
         if (validFrom == null) {
-            throw new IllegalArgumentException("Plan price valid from date is required");
+            throw new IllegalArgumentException("Informe o início da vigência do preço.");
         }
         return validFrom;
     }
 
     private static LocalDate requireValidUntil(LocalDate validFrom, LocalDate validUntil) {
         if (validUntil != null && validUntil.isBefore(validFrom)) {
-            throw new IllegalArgumentException("Plan price valid until date cannot be before the valid from date");
+            throw new IllegalArgumentException("O fim da vigência não pode ser antes do início.");
         }
         return validUntil;
     }

@@ -24,7 +24,7 @@ record DiaryPhotoContent(byte[] bytes, String contentType, String sha256) {
             byte[] bytes = stream.readNBytes(MAX_BYTES + 1);
             if (bytes.length > MAX_BYTES) {
                 throw new ApiException(HttpStatus.valueOf(413), ErrorCode.BUSINESS_RULE_VIOLATION,
-                        "Diary photo exceeds the 8 MiB limit");
+                        "A foto passa do limite de 8 MB.");
             }
             try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
                 var readers = ImageIO.getImageReaders(input);
@@ -44,7 +44,7 @@ record DiaryPhotoContent(byte[] bytes, String contentType, String sha256) {
                     if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE
                             || (long) width * height > MAX_PIXELS) {
                         throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION,
-                                "Diary photo exceeds the supported image dimensions");
+                                "A foto passa do tamanho máximo de imagem.");
                     }
                     if (reader.read(0) == null) {
                         throw invalid();
@@ -69,6 +69,6 @@ record DiaryPhotoContent(byte[] bytes, String contentType, String sha256) {
 
     private static ApiException invalid() {
         return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION,
-                "A valid JPEG or PNG photo is required");
+                "Envie uma foto JPEG ou PNG válida.");
     }
 }

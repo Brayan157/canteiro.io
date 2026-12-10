@@ -10,6 +10,6 @@ public record PayableFilter(PayableFinancialScope financialScope, UUID workId, U
     public PayableFilter {
         reference=PayableCatalogValues.text(reference,100,false);
         if(dueFrom!=null&&dueTo!=null&&dueFrom.isAfter(dueTo))throw new IllegalArgumentException("dueFrom must not exceed dueTo");
-        if(financialScope==PayableFinancialScope.COMPANY&&(workId!=null||contractId!=null))throw new IllegalArgumentException("COMPANY filter forbids workId and contractId");
+        if(financialScope==PayableFinancialScope.COMPANY&&(workId!=null||contractId!=null))throw new IllegalArgumentException("No filtro por empresa, não informe obra nem contrato.");
     }
 }

@@ -48,7 +48,7 @@ public final class MeasurementVersionAmountCalculator {
                 ? discount.getDiscountValue()
                 : grossAmount.multiply(discount.getDiscountValue()).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         if (amount.compareTo(grossAmount) > 0) {
-            throw new IllegalArgumentException("Measurement discount must not exceed gross amount");
+            throw new IllegalArgumentException("O desconto da medição não pode passar do valor bruto.");
         }
         return amount.setScale(2, RoundingMode.HALF_UP);
     }

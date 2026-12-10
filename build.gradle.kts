@@ -73,6 +73,8 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	// Muitos contextos Spring em cache (propriedades de teste diferentes) passam do heap padrão.
+	maxHeapSize = "3g"
 	jvmArgs("-Djdk.attach.allowAttachSelf=true")
 }
 

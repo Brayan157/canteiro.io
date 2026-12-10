@@ -129,7 +129,7 @@ public class ChangeRequestQueryService {
                 );
                 case "module" -> Comparator.comparing(item -> item.changeRequest().getModule().name());
                 case "operation" -> Comparator.comparing(item -> item.changeRequest().getOperation().name());
-                default -> throw new IllegalArgumentException("Unsupported change request sort field");
+                default -> throw new IllegalArgumentException("Campo de ordenação não permitido.");
             };
             Comparator<ChangeRequestListItem> ordered = order.isAscending() ? next : next.reversed();
             comparator = comparator == null ? ordered : comparator.thenComparing(ordered);

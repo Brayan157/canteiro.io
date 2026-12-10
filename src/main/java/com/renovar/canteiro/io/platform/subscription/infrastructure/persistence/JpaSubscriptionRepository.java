@@ -25,7 +25,7 @@ public class JpaSubscriptionRepository implements SubscriptionRepository {
             );
         }
         SubscriptionJpaEntity entity = subscriptionJpaRepository.findById(subscription.getId())
-                .orElseThrow(() -> new IllegalStateException("Subscription must exist before its lifecycle can change"));
+                .orElseThrow(() -> new IllegalStateException("A assinatura não existe."));
         subscriptionPersistenceMapper.updateJpaEntity(entity, subscription);
         return subscriptionPersistenceMapper.toDomain(subscriptionJpaRepository.save(entity));
     }

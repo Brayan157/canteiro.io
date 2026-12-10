@@ -273,7 +273,7 @@ class InvoiceTaxReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
         }
         assertEquals(beforeInvoice.getStatus(), invoices.findByIdAndCompanyId(f.invoiceId(), f.companyId()).orElseThrow().getStatus());
         assertEquals(new BigDecimal("20.00"), balances.calculate(f.companyId(), f.receivableId()).confirmedSettlementAmount());
-        assertEquals(0, jdbc.queryForObject("select count(*) from audit_event where company_id=?", Integer.class, f.companyId()));
+        assertEquals(0, jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'", Integer.class, f.companyId()));
         assertEquals(0, jdbc.queryForObject("select count(*) from change_request where company_id=?", Integer.class, f.companyId()));
         var problem = call(f, post(cancellationPath(f)), Map.of("reason", "Nova consulta após conflito"), 409);
         assertEquals("INVOICE_CANCELLATION_HAS_ACTIVE_RECEIPTS", problem.path("reason").asText(), problem.toString());
@@ -572,7 +572,7 @@ class InvoiceTaxReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 union all select 'receivable',id::text,to_jsonb(r)::text from receivable r where company_id=?
                 union all select 'settlement',id::text,to_jsonb(s)::text from receivable_settlement s where company_id=?
                 union all select 'payable',id::text,to_jsonb(p)::text from payable p where company_id=?
-                union all select 'audit',id::text,to_jsonb(a)::text from audit_event a where company_id=?
+                union all select 'audit',id::text,to_jsonb(a)::text from audit_event a where company_id=? and module<>'SECURITY'
                 union all select 'request',id::text,to_jsonb(c)::text from change_request c where company_id=? order by 1,2
                 """, f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId());
     }

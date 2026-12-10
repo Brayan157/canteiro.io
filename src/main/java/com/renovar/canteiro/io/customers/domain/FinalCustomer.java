@@ -72,33 +72,33 @@ public final class FinalCustomer {
 
     private static UUID requireCompanyId(UUID companyId) {
         if (companyId == null) {
-            throw new IllegalArgumentException("Final customer company is required");
+            throw new IllegalArgumentException("O cliente precisa estar ligado a uma empresa.");
         }
         return companyId;
     }
 
     private static FinalCustomerType requireCustomerType(FinalCustomerType customerType) {
         if (customerType == null) {
-            throw new IllegalArgumentException("Final customer type is required");
+            throw new IllegalArgumentException("Informe o tipo de cliente.");
         }
         return customerType;
     }
 
     private static String requireName(String name) {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Final customer name is required");
+            throw new IllegalArgumentException("Informe o nome do cliente.");
         }
         return name.trim();
     }
 
     private static String requireDocument(String document, FinalCustomerType customerType) {
         if (document == null) {
-            throw new IllegalArgumentException("Final customer document is required");
+            throw new IllegalArgumentException("Informe o CPF ou CNPJ do cliente.");
         }
         String normalized = document.replaceAll("\\D", "");
         int expectedLength = customerType == FinalCustomerType.INDIVIDUAL ? 11 : 14;
         if (normalized.length() != expectedLength) {
-            throw new IllegalArgumentException("Final customer document does not match customer type");
+            throw new IllegalArgumentException("O documento não combina com o tipo de cliente (CPF para pessoa física, CNPJ para jurídica).");
         }
         return normalized;
     }

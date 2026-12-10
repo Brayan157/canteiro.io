@@ -21,11 +21,11 @@ public class SmtpPasswordResetEmailSender implements PasswordResetEmailSender {
     @Override
     public void send(String email, String rawPasswordResetToken, Instant expiresAt) {
         if (passwordResetProperties.emailFrom() == null || passwordResetProperties.emailFrom().isBlank()) {
-            throw new IllegalStateException("Password reset email sender is not configured");
+            throw new IllegalStateException("O envio do e-mail de troca de senha não está configurado.");
         }
         JavaMailSender javaMailSender = javaMailSenderProvider.getIfAvailable();
         if (javaMailSender == null) {
-            throw new IllegalStateException("SMTP is not configured");
+            throw new IllegalStateException("O envio de e-mail (SMTP) não está configurado.");
         }
 
         String passwordResetUrl = passwordResetProperties.frontendPasswordResetUrl()
@@ -51,7 +51,7 @@ public class SmtpPasswordResetEmailSender implements PasswordResetEmailSender {
             );
             javaMailSender.send(message.getMimeMessage());
         } catch (jakarta.mail.MessagingException exception) {
-            throw new IllegalStateException("Could not create password reset email", exception);
+            throw new IllegalStateException("Não foi possível montar o e-mail de troca de senha.", exception);
         }
     }
 }

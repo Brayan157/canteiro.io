@@ -25,7 +25,7 @@ public class JpaPlanBundleRepository implements PlanBundleRepository {
             );
         }
         PlanBundleJpaEntity entity = planBundleJpaRepository.findById(planBundle.getId())
-                .orElseThrow(() -> new IllegalStateException("Plan bundle must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O pacote não existe."));
         planBundlePersistenceMapper.updateJpaEntity(entity, planBundle);
         return planBundlePersistenceMapper.toDomain(planBundleJpaRepository.save(entity));
     }

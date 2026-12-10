@@ -32,7 +32,7 @@ public class JpaMeasurementRepository implements MeasurementRepository {
         }
         return measurementJpaRepository.findByIdAndCompanyId(measurement.getId(), measurement.getCompanyId())
                 .map(this::toDomain)
-                .orElseThrow(() -> new IllegalArgumentException("Measurement does not exist"));
+                .orElseThrow(() -> new IllegalArgumentException("A medição não existe."));
     }
 
     @Override

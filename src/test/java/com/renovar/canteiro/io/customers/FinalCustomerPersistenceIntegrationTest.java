@@ -9,7 +9,6 @@ import com.renovar.canteiro.io.platform.company.domain.Company;
 import com.renovar.canteiro.io.platform.company.domain.CompanyRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -50,9 +49,10 @@ class FinalCustomerPersistenceIntegrationTest extends AbstractPostgresIntegratio
                 company.getId(), FinalCustomerType.INDIVIDUAL, "Ana Silva", "123.456.789-01"
         ));
 
-        assertThrows(DataIntegrityViolationException.class, () -> finalCustomerRepository.save(FinalCustomer.create(
+        var duplicated = assertThrows(com.renovar.canteiro.io.shared.api.error.ApiException.class, () -> finalCustomerRepository.save(FinalCustomer.create(
                 company.getId(), FinalCustomerType.INDIVIDUAL, "Ana Souza", "12345678901"
         )));
+        org.junit.jupiter.api.Assertions.assertEquals(409, duplicated.getStatus().value());
     }
 
     @Test

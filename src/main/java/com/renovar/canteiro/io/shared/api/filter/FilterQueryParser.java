@@ -25,17 +25,17 @@ public class FilterQueryParser {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.INVALID_FILTER,
-                    "Filter must use the format field:operator:value."
+                    "O filtro precisa estar no formato campo:operador:valor."
             );
         }
         if (!allowedFields.contains(parts[0])) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "Filter field is not allowed.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "Este campo não pode ser usado no filtro.");
         }
 
         try {
             return new FilterCriterion(parts[0], FilterOperator.valueOf(parts[1].toUpperCase(Locale.ROOT)), parts[2]);
         } catch (IllegalArgumentException exception) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "Filter operator is not allowed.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "Operador de filtro não permitido.");
         }
     }
 }

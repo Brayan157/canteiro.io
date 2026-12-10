@@ -4,7 +4,7 @@ public record NotificationDeliveryRunResult(int claimed, int delivered, int fail
 
     public NotificationDeliveryRunResult {
         if (claimed < 0 || delivered < 0 || failed < 0 || cancelled < 0) {
-            throw new IllegalArgumentException("Notification delivery result cannot be negative");
+            throw new IllegalArgumentException("O resultado do envio não pode ser negativo.");
         }
     }
 }

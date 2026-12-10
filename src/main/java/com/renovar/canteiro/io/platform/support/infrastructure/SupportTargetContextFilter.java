@@ -49,13 +49,13 @@ public class SupportTargetContextFilter extends OncePerRequestFilter {
                 throw new ApiException(
                         HttpStatus.BAD_REQUEST,
                         ErrorCode.MALFORMED_REQUEST,
-                        "The target company header is required"
+                        "Informe a empresa atendida."
                 );
             }
             supportTargetContextHolder.setCurrentTarget(supportTargetContextResolver.resolve(UUID.fromString(targetCompanyId)));
             filterChain.doFilter(request, response);
         } catch (AccessDeniedException exception) {
-            writeProblem(response, request, HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "Access is denied.");
+            writeProblem(response, request, HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "Acesso negado.");
         } catch (IllegalArgumentException exception) {
             writeProblem(response, request, HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "Target company header is invalid.");
         } catch (ApiException exception) {

@@ -44,7 +44,7 @@ public class PlatformCompanyQueryService {
     public PlatformCompanyDetailsResponse findCompany(UUID companyId) {
         requireOwner();
         Company company = companyRepository.findById(companyId).orElseThrow(
-                () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Company was not found")
+                () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Empresa não encontrada.")
         );
         return new PlatformCompanyDetailsResponse(
                 company.getId(), company.getCorporateName(), company.getTradeName(), company.getDocument(),
@@ -90,9 +90,9 @@ public class PlatformCompanyQueryService {
 
     private void requireOwner() {
         PlatformOperatorContext operator = platformOperatorContextHolder.currentOperator()
-                .orElseThrow(() -> new AccessDeniedException("A platform owner is required"));
+                .orElseThrow(() -> new AccessDeniedException("É preciso ser dono da plataforma."));
         if (operator.globalRole() != PlatformUserRole.PLATFORM_OWNER) {
-            throw new AccessDeniedException("A platform owner is required");
+            throw new AccessDeniedException("É preciso ser dono da plataforma.");
         }
     }
 }

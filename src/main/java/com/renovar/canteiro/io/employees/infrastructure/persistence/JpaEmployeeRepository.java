@@ -24,7 +24,7 @@ public class JpaEmployeeRepository implements EmployeeRepository {
             return mapper.toDomain(jpaRepository.save(mapper.toJpaEntity(employee)));
         }
         EmployeeJpaEntity entity = jpaRepository.findById(employee.getId())
-                .orElseThrow(() -> new IllegalStateException("Employee must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O funcionário não existe."));
         mapper.updateJpaEntity(entity, employee);
         return mapper.toDomain(jpaRepository.save(entity));
     }

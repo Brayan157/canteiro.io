@@ -17,19 +17,19 @@ public record AsaasSandboxProperties(
     public AsaasSandboxProperties {
         if (baseUrl == null || !"https".equalsIgnoreCase(baseUrl.getScheme())
                 || !"api-sandbox.asaas.com".equalsIgnoreCase(baseUrl.getHost())) {
-            throw new IllegalArgumentException("Asaas sandbox base URL must use https://api-sandbox.asaas.com");
+            throw new IllegalArgumentException("O endereço do Asaas sandbox precisa ser https://api-sandbox.asaas.com.");
         }
         apiKey = requireSecret(apiKey, "Asaas sandbox API key");
         if (!apiKey.startsWith("$aact_hmlg_")) {
-            throw new IllegalArgumentException("Asaas sandbox API key must use the sandbox prefix");
+            throw new IllegalArgumentException("A chave do Asaas sandbox precisa ter o prefixo de sandbox.");
         }
         webhookToken = requireSecret(webhookToken, "Asaas webhook token");
         if (userAgent == null || userAgent.isBlank()) {
-            throw new IllegalArgumentException("Asaas User-Agent is required");
+            throw new IllegalArgumentException("Configure o User-Agent do Asaas.");
         }
         userAgent = userAgent.trim();
         if (webhookZone == null) {
-            throw new IllegalArgumentException("Asaas webhook time zone is required");
+            throw new IllegalArgumentException("Configure o fuso horário do webhook do Asaas.");
         }
     }
 

@@ -21,6 +21,9 @@ public class RefreshTokenJpaEntity extends BaseJpaEntity {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+    @Column(name = "session_id", nullable = false, updatable = false)
+    private UUID sessionId;
+
     @Column(name = "token_hash", nullable = false, length = 64)
     private String tokenHash;
 
@@ -40,8 +43,9 @@ public class RefreshTokenJpaEntity extends BaseJpaEntity {
     @Column(name = "version", nullable = false)
     private long version;
 
-    public RefreshTokenJpaEntity(UUID userId, String tokenHash, Instant expiresAt, boolean rememberAccess) {
+    public RefreshTokenJpaEntity(UUID userId, UUID sessionId, String tokenHash, Instant expiresAt, boolean rememberAccess) {
         this.userId = userId;
+        this.sessionId = sessionId;
         this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
         this.rememberAccess = rememberAccess;

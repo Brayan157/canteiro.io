@@ -35,7 +35,7 @@ class LocalStorageConfiguration {
         Path path = Path.of(directory);
         if (!path.isAbsolute() || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
                 || path.normalize().equals(Path.of(commonStorage.basePath()).toAbsolutePath().normalize())) {
-            throw new IllegalStateException("A separate private ASO storage directory is required");
+            throw new IllegalStateException("Configure uma pasta privada separada para os ASOs.");
         }
         return new LocalStorageProvider(new LocalStorageProperties(directory));
     }

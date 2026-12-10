@@ -20,7 +20,7 @@ public class JpaTrustUnlockRepository implements TrustUnlockRepository {
     @Override
     public TrustUnlock save(TrustUnlock trustUnlock) {
         if (trustUnlock.getId() != null) {
-            throw new IllegalStateException("Trust unlocks are immutable and can only be created");
+            throw new IllegalStateException("Desbloqueios não podem ser alterados.");
         }
         return mapper.toDomain(repository.saveAndFlush(mapper.toJpaEntity(trustUnlock)));
     }

@@ -28,7 +28,7 @@ public class JpaWorkRepository implements WorkRepository {
             return map(repository.save(created));
         }
         WorkJpaEntity existing = repository.findById(work.getId())
-                .orElseThrow(() -> new IllegalStateException("Work must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("A obra não existe."));
         existing.updateProfile(work.getName(), work.getReference(), work.getExecutionLocationType(), work.getExecutionAddress(),
                 work.getStatus(), work.getStartedOn(), work.getExpectedCompletionOn(), work.getCompletedOn());
         return map(repository.save(existing));

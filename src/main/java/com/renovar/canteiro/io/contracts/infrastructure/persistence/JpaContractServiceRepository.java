@@ -26,7 +26,7 @@ public class JpaContractServiceRepository implements ContractServiceRepository {
                     contractService.getDiscountAmount(), contractService.getNetAmount(), contractService.getMeasurementCompositionAmount());
         } else {
             entity = contractServiceJpaRepository.findByIdAndCompanyId(contractService.getId(), contractService.getCompanyId())
-                    .orElseThrow(() -> new IllegalArgumentException("Contract service does not exist"));
+                    .orElseThrow(() -> new IllegalArgumentException("O serviço do contrato não existe."));
             entity.update(contractService.getName(), contractService.getDescription(), contractService.getStatus(),
                     contractService.getQuantity(), contractService.getUnitPrice(), contractService.getGrossAmount(),
                     contractService.getDiscountType(), contractService.getDiscountValue(), contractService.getDiscountAmount(),

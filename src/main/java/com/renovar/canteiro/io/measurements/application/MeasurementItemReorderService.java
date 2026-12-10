@@ -86,7 +86,7 @@ public class MeasurementItemReorderService {
         ReorderMeasurementItemsCommand command = commandFrom(request.getSnapshot().proposedData().values());
         ReorderContext context = prepare(request.getCompanyId(), command);
         if (context.version().getLockVersion() != request.getEntityVersion()) {
-            conflict("Measurement version changed while the item reordering awaited approval");
+            conflict("A medição foi alterada enquanto a reordenação aguardava aprovação.");
         }
         persistPrepared(request.getCompanyId(), context, request.getId(), "approved-change-request",
                 ChangeAuthorizationMode.DIRECT);
@@ -122,7 +122,7 @@ public class MeasurementItemReorderService {
 
     private ReorderContext prepare(UUID companyId, ReorderMeasurementItemsCommand command) {
         if (command == null || command.items() == null) {
-            throw new IllegalArgumentException("Measurement item reorder request is required");
+            throw new IllegalArgumentException("Informe a nova ordem dos itens.");
         }
         continuity.lockMeasurement(companyId,command.measurementId());
         Measurement measurement = measurementRepository.findByIdAndCompanyId(command.measurementId(), companyId)
@@ -134,10 +134,10 @@ public class MeasurementItemReorderService {
             throw new TenantResourceNotFoundException("Measurement version");
         }
         if (measurement.getStatus() != MeasurementStatus.DRAFT || version.getStatus() != MeasurementVersionStatus.DRAFT) {
-            conflict("Measurement items can only be reordered while the current version is draft");
+            conflict("Só é possível reordenar itens enquanto a versão está em rascunho.");
         }
         if(!measurementVersionRepository.findLatestByMeasurementIdAndCompanyId(measurement.getId(),companyId).orElseThrow().getId().equals(version.getId()))
-            conflict("Only the latest DRAFT version is editable");
+            conflict("Só a última versão em rascunho pode ser editada.");
 
         List<MeasurementItem> active = measurementItemRepository
                 .findWithLockByMeasurementVersionIdAndCompanyId(version.getId(), companyId).stream()
@@ -154,10 +154,10 @@ public class MeasurementItemReorderService {
         Map<UUID,UUID> bindings=new LinkedHashMap<>();
         for (ReorderMeasurementItemsCommand.ReorderedMeasurementItem requested : command.items()) {
             if (requested == null || requested.itemId() == null) {
-                throw new IllegalArgumentException("Each reordered measurement item must identify an itemId");
+                throw new IllegalArgumentException("Cada item da reordenação precisa ter itemId.");
             }
             if (!receivedIds.add(requested.itemId())) {
-                throw new IllegalArgumentException("Measurement item ids must not be repeated in a reorder request");
+                throw new IllegalArgumentException("Não repita itens na reordenação.");
             }
             MeasurementItem item = activeById.get(requested.itemId());
             if (item == null) {
@@ -167,13 +167,13 @@ public class MeasurementItemReorderService {
                 continuousServices.validateItemService(companyId,command.measurementId(),requested.continuousServiceId());
                 if(item.getSourceItemId()!=null&&continuity.recognitionForItem(companyId,item.getSourceItemId()).isPresent()
                         &&!continuity.serviceForItem(companyId,item.getSourceItemId()).orElseThrow().equals(requested.continuousServiceId()))
-                    conflict("Accepted origins cannot be moved to a different service by ordinary reordering");
+                    conflict("Origens aceitas não podem mudar de serviço pela reordenação.");
                 bindings.put(item.getId(),requested.continuousServiceId());
             }
             requestedOrder.add(item.withServiceTitle(requested.serviceTitle()));
         }
         if (receivedIds.size() != active.size() || !receivedIds.equals(activeById.keySet())) {
-            throw new IllegalArgumentException("A reorder request must contain every active measurement item exactly once");
+            throw new IllegalArgumentException("A reordenação precisa conter cada item ativo da medição uma única vez.");
         }
         return new ReorderContext(version, active, requestedOrder, bindings);
     }
@@ -182,7 +182,7 @@ public class MeasurementItemReorderService {
         int largest = requestedOrder.stream().mapToInt(MeasurementItem::getItemNumber).max().orElse(0);
         long base = (long) largest + requestedOrder.size() + 1L;
         if (base + requestedOrder.size() > Integer.MAX_VALUE) {
-            conflict("Measurement item numbering capacity was reached");
+            conflict("Esta versão chegou ao limite de itens.");
         }
         List<MeasurementItem> result = new ArrayList<>();
         for (int index = 0; index < requestedOrder.size(); index++) {
@@ -206,7 +206,7 @@ public class MeasurementItemReorderService {
     private ReorderMeasurementItemsCommand commandFrom(Map<String, Object> values) {
         Object rawItems = values.get("items");
         if (!(rawItems instanceof List<?> itemList)) {
-            throw new IllegalArgumentException("Measurement item reorder proposal is invalid");
+            throw new IllegalArgumentException("A proposta de reordenação é inválida.");
         }
         List<ReorderMeasurementItemsCommand.ReorderedMeasurementItem> items = itemList.stream()
                 .map(value -> (Map<String, Object>) value)

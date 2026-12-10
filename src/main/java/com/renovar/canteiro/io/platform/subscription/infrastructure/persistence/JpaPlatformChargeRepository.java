@@ -36,7 +36,7 @@ public class JpaPlatformChargeRepository implements PlatformChargeRepository {
             return mapper.toDomain(repository.saveAndFlush(mapper.toJpaEntity(charge)));
         }
         PlatformChargeJpaEntity entity = repository.findById(charge.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Platform charge does not exist"));
+                .orElseThrow(() -> new IllegalArgumentException("A cobrança da plataforma não existe."));
         entity.updateLifecycle(charge.getStatus(), charge.getLastGatewayEventAt());
         return mapper.toDomain(repository.saveAndFlush(entity));
     }

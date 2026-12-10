@@ -115,7 +115,7 @@ class PayableApiIntegrationTest extends PayableCatalogApiIntegrationTest {
         call(other,get(PAYABLES+"/"+id),null,404);call(reader,get(PAYABLES+"/"+UUID.randomUUID()),null,404);
         assertEquals(0,call(other,get(PAYABLES).param("financialGroupId",created.path("financialGroupId").asText()),null,200).path("totalItems").asInt());
         assertEquals(0,call(other,get(PAYABLES).param("companyId",f.company().toString()),null,200).path("totalItems").asInt());
-        long events=jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company());
+        long events=jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company());
         var old=call(reader,get(PAYABLES+"/"+id),null,200);assertTrue(old.path("overdue").asBoolean());assertEquals("OPEN",old.path("status").asText());
         assertEquals(1,call(reader,get(PAYABLES).param("reference","%_"),null,200).path("totalItems").asInt());
         assertEquals(1,call(reader,get(PAYABLES).param("dueFrom","2030-01-01").param("dueTo","2030-01-01"),null,200).path("totalItems").asInt());
@@ -123,7 +123,7 @@ class PayableApiIntegrationTest extends PayableCatalogApiIntegrationTest {
         assertEquals(0,call(reader,get(PAYABLES).param("currency","USD"),null,200).path("totalItems").asInt());
         for(String[] p:new String[][]{{"page","-1"},{"size","101"},{"page","2147483647"},{"sort","supplierId,asc"},{"sort","dueOn,no"},{"financialScope","INVALID"},{"currency","GBP"},{"status","INVALID"},{"dueFrom","no-date"}})call(reader,get(PAYABLES).param(p[0],p[1]),null,400);
         call(reader,get(PAYABLES).param("dueFrom","2030-02-01").param("dueTo","2030-01-01"),null,400);
-        assertEquals(events,jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company()));
+        assertEquals(events,jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company()));
         assertEquals("OPEN",jdbc.queryForObject("select status from payable where id=?",String.class,UUID.fromString(id)));
     }
 
@@ -566,20 +566,20 @@ class PayableApiIntegrationTest extends PayableCatalogApiIntegrationTest {
         String query = "?from=2025-02-11&to=2025-02-20&currency=BRL&horizonDays=30";
         String company = downloadCashPdf(exporter, base + "/report/pdf" + query, "empresa");
         assertTrue(company.contains("Empresa  /  Empresa"));
-        assertTrue(company.contains("185.00"));
+        assertTrue(company.contains("R$ 185,00"));
         assertTrue(company.contains("Sem permissão de exportação"));
         assertTrue(company.contains("Exige acesso às duas fontes"));
-        assertTrue(company.contains("13.00"));
-        assertTrue(company.contains("21.00"));
+        assertTrue(company.contains("R$ 13,00"));
+        assertTrue(company.contains("R$ 21,00"));
         assertTrue(company.contains("Distribuição dos saldos apurados a pagar"));
-        assertTrue(company.contains("38.2%"));
-        assertTrue(company.contains("61.8%"));
-        assertTrue(company.contains("100.00"));
-        assertTrue(company.contains("85.00%"));
-        assertFalse(company.contains("800.00"));
-        assertFalse(company.contains("900.00"));
+        assertTrue(company.contains("38,2%"));
+        assertTrue(company.contains("61,8%"));
+        assertTrue(company.contains("R$ 100,00"));
+        assertTrue(company.contains("85,00%"));
+        assertFalse(company.contains("800,00"));
+        assertFalse(company.contains("900,00"));
         String workPdf = downloadCashPdf(exporter, base + "/works/" + work.getId() + "/report/pdf" + query, "obra");
-        assertTrue(workPdf.contains("150.00"));
+        assertTrue(workPdf.contains("R$ 150,00"));
         assertFalse(workPdf.contains("Pagamentos gerais"));
         call(exporter, get(base + "/works/" + work(owner()).getId() + "/report/pdf" + query), null, 404);
         call(owner, get(base + "/report/pdf" + query), null, 403);

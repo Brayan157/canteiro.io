@@ -54,7 +54,7 @@ public class ReadWorkManagerialResultUseCase {
         boolean projected = payables && canRead(AccessModule.BILLING) && canRead(AccessModule.INVOICES);
         boolean cash = payables && canRead(AccessModule.RECEIVABLES);
         if (!projected && !cash) {
-            throw new AccessDeniedException("Managerial result requires read access to the financial sources of a view.");
+            throw new AccessDeniedException("O resultado gerencial exige permissão de leitura das áreas financeiras da visão.");
         }
         if (from.isAfter(to) || to.isAfter(calendar.dateOf(tenant.companyId(), asOf)) || service != null && contract == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER,

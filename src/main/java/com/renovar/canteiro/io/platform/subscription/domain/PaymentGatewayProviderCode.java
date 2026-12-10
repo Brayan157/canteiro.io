@@ -6,11 +6,11 @@ public record PaymentGatewayProviderCode(String value) {
 
     public PaymentGatewayProviderCode {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Payment gateway provider code is required");
+            throw new IllegalArgumentException("Informe o código do gateway.");
         }
         value = value.trim().toUpperCase(Locale.ROOT);
         if (value.length() > 30 || !value.matches("[A-Z0-9_]+")) {
-            throw new IllegalArgumentException("Payment gateway provider code is invalid");
+            throw new IllegalArgumentException("Código do gateway inválido.");
         }
     }
 }

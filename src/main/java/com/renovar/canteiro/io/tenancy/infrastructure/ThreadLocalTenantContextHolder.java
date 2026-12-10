@@ -18,7 +18,7 @@ public class ThreadLocalTenantContextHolder implements TenantContextHolder {
 
     @Override
     public TenantContext requireCurrentTenant() {
-        return currentTenant().orElseThrow(() -> new IllegalStateException("A company tenant context is required"));
+        return currentTenant().orElseThrow(() -> new IllegalStateException("É preciso estar no contexto de uma empresa."));
     }
 
     @Override

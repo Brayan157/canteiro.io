@@ -29,7 +29,7 @@ public final class CredentialVersion {
                     .digest(("canteiro-credential:" + hash).getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, 12));
         } catch (NoSuchAlgorithmException error) {
-            throw new IllegalStateException("SHA-256 is unavailable", error);
+            throw new IllegalStateException("SHA-256 não está disponível.", error);
         }
     }
 }

@@ -36,6 +36,6 @@ public class SubscriptionSnapshotService {
 
     private Plan requirePlan(UUID planId) {
         return planRepository.findById(planId)
-                .orElseThrow(() -> new IllegalStateException("Quoted plan must exist before a subscription is created"));
+                .orElseThrow(() -> new IllegalStateException("O plano cotado não existe."));
     }
 }

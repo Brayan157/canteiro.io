@@ -48,6 +48,7 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
     private final PreviewInvoiceXmlUseCase xml;
     private final InvoiceXmlFiscalSnapshotRepository snapshots;
     private final AuditEventRecorder audit;
+    private final ReceivablePayerService payers;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -66,7 +67,7 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
         authorization.requirePermission(AccessModule.INVOICES, AccessAction.READ);
         if (authorization.requireChangeAuthorization(AccessModule.INVOICES, ChangeOperation.CREATE)
                 != ChangeAuthorizationMode.DIRECT) {
-            throw new AccessDeniedException("Fiscal evidence confirmation requires direct invoice creation authority");
+            throw new AccessDeniedException("Confirmar o XML fiscal exige permissão direta de criar NF.");
         }
         var tenant = tenants.requireCurrentTenant();
         UUID companyId = tenant.companyId();
@@ -77,20 +78,20 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
         if (existing.isPresent()) {
             var snapshot = existing.get();
             if (!attachmentId.equals(snapshot.attachmentId())) {
-                throw conflict("This invoice already has different immutable fiscal evidence.");
+                throw conflict("Esta NF já tem outro XML confirmado.");
             }
             return new View(invoice, snapshot, false);
         }
         if (invoice.getStatus() != InvoiceStatus.REGISTERED) {
-            throw conflict("Fiscal evidence can only be confirmed on a registered invoice.");
+            throw conflict("O XML fiscal só pode ser confirmado em uma NF registrada.");
         }
         if (attachment.getAttachmentType() != InvoiceAttachmentType.XML) {
-            throw new IllegalArgumentException("Fiscal evidence requires an XML attachment.");
+            throw new IllegalArgumentException("Anexe o XML da NF.");
         }
 
         var inspection = xml.inspectFiscal(companyId, invoice.getContractId(), attachments.verifiedContent(attachment));
         if (inspection.issues().stream().anyMatch(NfseXmlPreviewParser.Issue::blocking)) {
-            throw conflict("The XML fiscal data requires reconciliation against the registered invoice.");
+            throw conflict("Os dados do XML precisam ser conferidos com a NF registrada.");
         }
         var parsed = inspection.parsed();
         String key = requireMatchingIdentity(invoice, parsed);
@@ -98,10 +99,11 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
         var snapshot = new InvoiceXmlFiscalSnapshot(invoiceId, companyId, invoice.getContractId(), attachmentId,
                 PROFILE, "BRL", facts, tenant.userId(), clock.instant().truncatedTo(ChronoUnit.MICROS));
         if (!snapshots.insert(snapshot, digest(key))) {
-            throw conflict("This fiscal identity already has immutable evidence.");
+            throw conflict("Esta NF já tem XML confirmado.");
         }
         audit.recordDirectAction(AuditModule.INVOICES, AuditAction.CREATE, "InvoiceXmlFiscalSnapshot",
                 invoiceId, null, null, Map.of("origin", "direct", "operation", "confirm-invoice-xml"));
+        payers.followInvoice(companyId, invoice.getContractId(), invoiceId, parsed.customerDocument());
         return new View(invoice, snapshot, true);
     }
 
@@ -111,11 +113,11 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
                 || !invoice.getNumber().matches("[0-9]+")
                 || !new BigInteger(header.number().value()).equals(new BigInteger(invoice.getNumber()))
                 || new BigDecimal(parsed.sourceTotals().commercialAmountCandidate().value()).compareTo(invoice.getTotalAmount()) != 0) {
-            throw conflict("The XML identity or commercial total differs from the registered invoice.");
+            throw conflict("O XML é de outra NF ou tem outro valor.");
         }
         String key = header.accessKey().value();
         if (invoice.getAccessKey() != null && !invoice.getAccessKey().equals(key)) {
-            throw conflict("The XML identity differs from the registered invoice.");
+            throw conflict("O XML é de outra NF.");
         }
         return key;
     }
@@ -125,7 +127,7 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
         validateDates(parsed.header().processedAt(), dps);
         if (!digitsOrMissing(dps.number()) || !digitsOrMissing(dps.series())
                 || parsed.taxCandidates().stream().anyMatch(tax -> !digitsOrMissing(tax.withholdingIndicator()))) {
-            throw new IllegalArgumentException("Invalid XML fiscal identity or withholding code.");
+            throw new IllegalArgumentException("Identificação fiscal ou código de retenção inválido no XML.");
         }
         var fields = new LinkedHashMap<>(parsed.additionalTaxFields());
         fields.putAll(parsed.fiscalFacts());
@@ -153,7 +155,7 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
             if (dps.issuedAt() != null) OffsetDateTime.parse(dps.issuedAt().value());
             if (dps.competenceOn() != null) LocalDate.parse(dps.competenceOn().value());
         } catch (DateTimeParseException invalid) {
-            throw new IllegalArgumentException("Invalid XML fiscal date or timestamp.");
+            throw new IllegalArgumentException("Data fiscal inválida no XML.");
         }
     }
 
@@ -165,7 +167,7 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
+            throw new IllegalStateException("SHA-256 não está disponível.", exception);
         }
     }
 

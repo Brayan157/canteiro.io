@@ -66,7 +66,10 @@ public class JwtSecurityConfiguration {
     private final ProblemAccessDeniedHandler problemAccessDeniedHandler;
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity,
+            @org.springframework.beans.factory.annotation.Value("${security.api-docs.public:false}") boolean apiDocsPublic) throws Exception {
+        // Documentação da API só é pública quando ligada explicitamente (testes); fora disso exige login.
+        String[] apiDocs = {"/swagger/**", "/swagger-ui/**", "/api-docs/**", "/v3/api-docs/**"};
         return httpSecurity
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
@@ -81,11 +84,11 @@ public class JwtSecurityConfiguration {
                                 "/api/v1/auth/password-reset/**",
                                 "/api/v1/catalog",
                                 "/api/v1/onboarding/**",
-                                "/api/v1/webhooks/payments",
-                                "/swagger/**",
-                                "/api-docs/**",
-                                "/v3/api-docs/**"
+                                "/api/v1/webhooks/payments"
                         ).permitAll()
+                        .requestMatchers(apiDocs).access(apiDocsPublic
+                                ? (authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(true)
+                                : org.springframework.security.authorization.AuthenticatedAuthorizationManager.authenticated())
                         // Platform routes also check the operator role in each service; this keeps any
                         // non-platform token out even if a future endpoint forgets that check.
                         .requestMatchers("/api/v1/platform/**").access(platformUserOnly())
@@ -148,13 +151,15 @@ public class JwtSecurityConfiguration {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtSecretKey, com.renovar.canteiro.io.identity.domain.UserRepository userRepository) {
+    JwtDecoder jwtDecoder(SecretKey jwtSecretKey, com.renovar.canteiro.io.identity.domain.UserRepository userRepository,
+                          com.renovar.canteiro.io.identity.domain.RefreshTokenRepository refreshTokenRepository, java.time.Clock clock) {
         NimbusJwtDecoder jwtDecoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
         jwtDecoder.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(authenticationProperties.issuer()),
-                new CredentialVersionJwtValidator(userRepository)));
+                new CredentialVersionJwtValidator(userRepository),
+                new SessionJwtValidator(refreshTokenRepository, clock)));
         return jwtDecoder;
     }
 

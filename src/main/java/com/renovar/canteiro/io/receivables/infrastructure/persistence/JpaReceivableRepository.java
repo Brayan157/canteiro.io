@@ -2,6 +2,7 @@ package com.renovar.canteiro.io.receivables.infrastructure.persistence;
 
 import com.renovar.canteiro.io.receivables.domain.Receivable;
 import com.renovar.canteiro.io.receivables.domain.ReceivableRepository;
+import com.renovar.canteiro.io.receivables.domain.ReceivablePayerTarget;
 import com.renovar.canteiro.io.receivables.domain.ReceivableFilter;
 import com.renovar.canteiro.io.receivables.domain.ReceivableReadProjection;
 import com.renovar.canteiro.io.receivables.domain.ReceivableStatus;
@@ -40,6 +41,7 @@ public class JpaReceivableRepository implements ReceivableRepository {
             join contract c on c.id=r.contract_id and c.company_id=r.company_id
             join obra w on w.id=c.work_id and w.company_id=c.company_id
             join final_customer f on f.id=w.final_customer_id and f.company_id=w.company_id
+            left join final_customer p on p.id=r.payer_customer_id and p.company_id=r.company_id
             left join receivable src on src.id=r.renegotiation_source_receivable_id and src.company_id=r.company_id
                 and src.contract_id=r.contract_id and src.billing_installment_id=r.billing_installment_id
             cross join lateral (
@@ -61,9 +63,35 @@ public class JpaReceivableRepository implements ReceivableRepository {
             select r.id,r.reference,r.description,c.id,c.name,c.reference,c.contract_identifier,
                 w.id,w.name,w.reference,f.id,f.name,b.id,b.reference,r.financial_group_id,src.id,src.reference,
                 r.issued_on,r.due_on,r.status,c.currency,r.original_amount,r.created_at,r.updated_at,
-                withholding.amount,cash.amount,credit.amount
+                withholding.amount,cash.amount,credit.amount,coalesce(p.id,f.id),coalesce(p.name,f.name),r.payer_source
             """;
     private static final String OUTSTANDING = "(r.original_amount-withholding.amount-credit.amount-cash.amount)";
+
+    @Override
+    public void scanOverdueBalances(UUID companyId, LocalDate today, java.util.function.Consumer<OverdueBalance> consumer) {
+        String sql = """
+                select r.id, r.reference, c.id, c.name, w.id, w.name, coalesce(p.id,f.id), coalesce(p.name,f.name), c.currency, r.due_on,
+                    r.original_amount, withholding.amount, cash.amount, credit.amount
+                """ + READ_FROM + " and r.due_on<:today and r.status not in ('CANCELLED','RENEGOTIATED','RECEIVED') and " + OUTSTANDING + ">0"
+                + " order by r.due_on, r.id";
+        var query = entityManager.createNativeQuery(sql).unwrap(org.hibernate.query.NativeQuery.class)
+                .setFetchSize(200).setReadOnly(true).setParameter("company", companyId).setParameter("today", today);
+        try (var rows = query.scroll(org.hibernate.ScrollMode.FORWARD_ONLY)) {
+            while (rows.next()) {
+                Object[] row = (Object[]) rows.get();
+                BigDecimal outstanding;
+                try {
+                    outstanding = new ReceivableBalance((UUID) row[0], (BigDecimal) row[10], (BigDecimal) row[11],
+                            (BigDecimal) row[12], (BigDecimal) row[13]).outstandingAmount();
+                } catch (IllegalArgumentException inconsistent) {
+                    continue;
+                }
+                if (outstanding.signum() <= 0) continue;
+                consumer.accept(new OverdueBalance((UUID) row[0], (String) row[1], (UUID) row[2], (String) row[3], (UUID) row[4],
+                        (String) row[5], (UUID) row[6], (String) row[7], CurrencyCode.valueOf((String) row[8]), date(row[9]), outstanding));
+            }
+        }
+    }
 
     @Override
     public void scanCurrentDueBalances(UUID companyId, UUID workId, LocalDate dueThrough,
@@ -109,15 +137,16 @@ public class JpaReceivableRepository implements ReceivableRepository {
         exact(from, parameters, "contract", "c.id", filter.contractId());
         exact(from, parameters, "work", "w.id", filter.workId());
         exact(from, parameters, "customer", "f.id", filter.finalCustomerId());
+        exact(from, parameters, "payer", "coalesce(p.id,f.id)", filter.payerCustomerId());
         exact(from, parameters, "status", "r.status", filter.status() == null ? null : filter.status().name());
         exact(from, parameters, "currency", "c.currency", filter.currency() == null ? null : filter.currency().name());
         contains(from, parameters, "reference", filter.reference(), "r.reference");
         contains(from, parameters, "contractSearch", filter.contractSearch(), "c.name", "c.reference", "c.contract_identifier");
         contains(from, parameters, "workSearch", filter.workSearch(), "w.name", "w.reference");
-        contains(from, parameters, "customerName", filter.customerName(), "f.name");
+        contains(from, parameters, "customerName", filter.customerName(), "f.name", "p.name");
         contains(from, parameters, "billingReference", filter.billingReference(), "b.reference");
         contains(from, parameters, "search", filter.search(), "r.reference", "b.reference", "c.name", "c.reference",
-                "c.contract_identifier", "w.name", "w.reference", "f.name");
+                "c.contract_identifier", "w.name", "w.reference", "f.name", "p.name");
         if (filter.dueFrom() != null) { from.append(" and r.due_on>=:dueFrom"); parameters.put("dueFrom", filter.dueFrom()); }
         if (filter.dueTo() != null) { from.append(" and r.due_on<=:dueTo"); parameters.put("dueTo", filter.dueTo()); }
         List<String> orders = new ArrayList<>();
@@ -131,7 +160,8 @@ public class JpaReceivableRepository implements ReceivableRepository {
                 case "contractName" -> "c.name";
                 case "workName" -> "w.name";
                 case "finalCustomerName" -> "f.name";
-                default -> throw new IllegalArgumentException("Sort field is not allowed");
+                case "payerName" -> "coalesce(p.name,f.name)";
+                default -> throw new IllegalArgumentException("Este campo não pode ser usado na ordenação.");
             };
             orders.add(column + (order.isAscending() ? " asc" : " desc") + " nulls last");
         });
@@ -194,7 +224,46 @@ public class JpaReceivableRepository implements ReceivableRepository {
                 (String) r[5], (String) r[6], (UUID) r[7], (String) r[8], (String) r[9], (UUID) r[10], (String) r[11],
                 (UUID) r[12], (String) r[13], (UUID) r[14], (UUID) r[15], (String) r[16], date(r[17]), date(r[18]),
                 status, CurrencyCode.valueOf((String) r[20]), (BigDecimal) r[21], instant(r[22]), instant(r[23]),
-                ReceivableFinancialPosition.from(status, balance));
+                ReceivableFinancialPosition.from(status, balance), (UUID) r[27], (String) r[28], (String) r[29]);
+    }
+
+    @Override
+    public Optional<ReceivablePayerTarget> findPayerTarget(UUID companyId, UUID receivableId) {
+        List<?> rows = entityManager.createNativeQuery(PAYER_TARGET + " and r.id=:id")
+                .setParameter("company", companyId).setParameter("id", receivableId).getResultList();
+        return rows.stream().findFirst().map(value -> payerTarget((Object[]) value));
+    }
+
+    @Override
+    public List<ReceivablePayerTarget> findPayerTargetsByInvoice(UUID companyId, UUID invoiceId) {
+        List<?> rows = entityManager.createNativeQuery(PAYER_TARGET + """
+                         and r.status not in ('CANCELLED','RENEGOTIATED') and exists (
+                            select 1 from invoice_item ii
+                            join billing_allocation ba on ba.id=ii.billing_allocation_id and ba.company_id=ii.company_id and ba.contract_id=ii.contract_id
+                            where ii.company_id=r.company_id and ii.invoice_id=:invoice and ba.billing_installment_id=r.billing_installment_id)
+                        order by r.id""")
+                .setParameter("company", companyId).setParameter("invoice", invoiceId).getResultList();
+        return rows.stream().map(value -> payerTarget((Object[]) value)).toList();
+    }
+
+    @Override
+    public void updatePayer(UUID companyId, UUID receivableId, UUID payerCustomerId, String payerSource) {
+        entityManager.createNativeQuery("update receivable set payer_customer_id=:payer, payer_source=:source, updated_at=now() "
+                        + "where id=:id and company_id=:company")
+                .setParameter("payer", payerCustomerId).setParameter("source", payerCustomerId == null ? null : payerSource)
+                .setParameter("id", receivableId).setParameter("company", companyId).executeUpdate();
+    }
+
+    private static final String PAYER_TARGET = """
+            select r.id,r.reference,r.contract_id,w.final_customer_id,r.payer_customer_id,r.payer_source,r.status
+            from receivable r
+            join contract c on c.id=r.contract_id and c.company_id=r.company_id
+            join obra w on w.id=c.work_id and w.company_id=c.company_id
+            where r.company_id=:company""";
+
+    private ReceivablePayerTarget payerTarget(Object[] r) {
+        return new ReceivablePayerTarget((UUID) r[0], (String) r[1], (UUID) r[2], (UUID) r[3], (UUID) r[4], (String) r[5],
+                ReceivableStatus.valueOf((String) r[6]));
     }
 
     private LocalDate date(Object value) {
@@ -241,7 +310,7 @@ public class JpaReceivableRepository implements ReceivableRepository {
     @Override
     public Receivable updateStatus(Receivable receivable) {
         ReceivableJpaEntity entity = receivableJpaRepository.findByIdAndCompanyId(receivable.getId(), receivable.getCompanyId())
-                .orElseThrow(() -> new IllegalArgumentException("Receivable was not found in its company"));
+                .orElseThrow(() -> new IllegalArgumentException("Título não encontrado nesta empresa."));
         entity.setStatus(receivable.getStatus());
         return toDomain(receivableJpaRepository.save(entity));
     }

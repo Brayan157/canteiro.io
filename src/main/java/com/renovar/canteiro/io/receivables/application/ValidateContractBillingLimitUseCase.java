@@ -71,7 +71,7 @@ public class ValidateContractBillingLimitUseCase {
                 throw new TenantResourceNotFoundException("Contract service");
             }
             if (service.getStatus() == ContractServiceStatus.CANCELLED) {
-                throw new IllegalStateException("Cancelled contract services cannot receive billing allocations");
+                throw new IllegalStateException("Serviço cancelado não pode ser cobrado.");
             }
             if (service.getStatus() == ContractServiceStatus.DRAFT) {
                 throw new IllegalStateException("O serviço \"" + service.getName()
@@ -80,7 +80,7 @@ public class ValidateContractBillingLimitUseCase {
             BigDecimal resultingAmount = activeByService.getOrDefault(proposed.getKey(), BigDecimal.ZERO)
                     .add(proposed.getValue()).setScale(2, RoundingMode.HALF_UP);
             if (resultingAmount.compareTo(service.getEffectiveNetAmount()) > 0) {
-                throw new BillingLimitExceededException("Service billing allocation exceeds the service net amount");
+                throw new BillingLimitExceededException("A cobrança passa do valor líquido do serviço.");
             }
         }
     }
@@ -92,7 +92,7 @@ public class ValidateContractBillingLimitUseCase {
         BigDecimal proposedDiscount = discountAmount(proposedAllocations);
         ContractNetAmount contractAmount = calculateContractNetAmountUseCase.calculate(companyId, contractId);
         if (activeDiscount.add(proposedDiscount).compareTo(contractAmount.contractDiscountAmount()) > 0) {
-            throw new BillingLimitExceededException("Contract discount allocation exceeds the contract discount amount");
+            throw new BillingLimitExceededException("O desconto cobrado passa do desconto do contrato.");
         }
     }
 
@@ -113,7 +113,7 @@ public class ValidateContractBillingLimitUseCase {
 
     private void requireSameContractAndTenant(BillingAllocation allocation, UUID companyId, UUID contractId) {
         if (!companyId.equals(allocation.getCompanyId()) || !contractId.equals(allocation.getContractId())) {
-            throw new IllegalArgumentException("Billing allocation must belong to the target contract and company");
+            throw new IllegalArgumentException("A cobrança precisa ser do mesmo contrato e da mesma empresa.");
         }
     }
 }

@@ -35,15 +35,22 @@ public class AuditEventController {
 
     @GetMapping
     @Operation(summary = "Lists the safe audit history for the authenticated company",
-            description = "Requires AUDIT.READ. actorDisplayName is a safe, human-readable name; actorEmail is a separate contact field when available. Before and after data are intentionally never returned.")
+            description = "Requires AUDIT.READ. actorDisplayName is a safe, human-readable name; actorEmail is a separate contact field when available. Before and after data are intentionally never returned. Optional filters: actorUserId, module, action, entityType, entityId and from/to (inclusive dates in the company time zone).")
     public PageResponse<AuditEventResponse> findAll(
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) List<String> sort
+            @RequestParam(required = false) List<String> sort,
+            @RequestParam(required = false) java.util.UUID actorUserId,
+            @RequestParam(required = false) com.renovar.canteiro.io.governance.domain.AuditModule module,
+            @RequestParam(required = false) com.renovar.canteiro.io.governance.domain.AuditAction action,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) java.util.UUID entityId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to
     ) {
         List<String> resolvedSort = sort == null || sort.isEmpty() ? DEFAULT_SORT : sort;
         return PageResponse.from(
-                auditEventQueryService.findAll(new PageQuery(page, size, resolvedSort).toPageable(SORT_FIELDS)),
+                auditEventQueryService.findAll(actorUserId, module, action, entityType, entityId, from, to, new PageQuery(page, size, resolvedSort).toPageable(SORT_FIELDS)),
                 this::toResponse
         );
     }

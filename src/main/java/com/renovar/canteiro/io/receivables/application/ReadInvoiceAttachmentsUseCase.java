@@ -50,7 +50,7 @@ public class ReadInvoiceAttachmentsUseCase {
         var invoice = invoices.findByIdAndCompanyId(invoiceId, tenant.companyId())
                 .orElseThrow(() -> new TenantResourceNotFoundException("Invoice"));
         if (pageable.getOffset() > Integer.MAX_VALUE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         }
         Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Order.desc("createdAt"));
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id")));
@@ -98,14 +98,14 @@ public class ReadInvoiceAttachmentsUseCase {
     }
 
     private ApiException unavailable() {
-        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.INTERNAL_ERROR, "Invoice attachment content is unavailable.");
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.INTERNAL_ERROR, "O arquivo da NF não está disponível.");
     }
 
     private String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable");
+            throw new IllegalStateException("SHA-256 não está disponível.");
         }
     }
 

@@ -53,14 +53,14 @@ public class DiaryPhotoService {
         var day = day(company, work, date);
         var target = command.target();
         if (!target.hasItem() || target.hasBoth()) {
-            throw invalid("Choose exactly one diary activity or occurrence for the photo");
+            throw invalid("Escolha uma atividade ou uma ocorrência do diário para a foto.");
         }
         var previous = photos.findByOperation(company, work, day.id(), command.operationId()).orElse(null);
         if (previous != null) {
             var content = DiaryPhotoContent.read(command.stream());
             if (previous.revision() != command.expectedRevision() || !previous.uploadedBy().equals(tenant.userId())
                     || !previous.target().equals(target) || !previous.sha256().equals(content.sha256())) {
-                throw conflict("The photo operation ID is already used");
+                throw conflict("Esta foto já foi enviada.");
             }
             return new UploadResult(previous, true);
         }
@@ -110,7 +110,7 @@ public class DiaryPhotoService {
                 .filter(found -> found.withdrawnAt() == null).orElseThrow(DiaryPhotoService::notFound);
         byte[] bytes = storage.load(storageKey(company, day.id(), photo.id()));
         if (bytes.length != photo.sizeBytes() || !DiaryPhotoContent.digest(bytes).equals(photo.sha256())) {
-            throw new IllegalStateException("Private diary photo does not match its recorded digest");
+            throw new IllegalStateException("A foto do diário foi alterada e não passou na verificação.");
         }
         record(AuditAction.VIEW_SENSITIVE, work, day.id(), photo);
         return new ContentResult(bytes, photo.contentType());
@@ -127,7 +127,7 @@ public class DiaryPhotoService {
             if (tenant.userId().equals(photo.withdrawnBy()) && explanation.equals(photo.withdrawalReason())) {
                 return photo;
             }
-            throw conflict("The diary photo has already been withdrawn");
+            throw conflict("Esta foto do diário já foi retirada.");
         }
         requireOpenRevision(day, expectedRevision);
         photos.withdraw(company, work, day.id(), photoId, tenant.userId(), clock.instant(), explanation);
@@ -165,7 +165,7 @@ public class DiaryPhotoService {
 
     private static void requireOpenRevision(DiaryPhotoRepository.Day day, long expected) {
         if (day.closed() || day.revision() != expected) {
-            throw conflict("An open diary and its current revision are required");
+            throw conflict("É preciso ter um diário aberto e a revisão atual dele.");
         }
     }
 

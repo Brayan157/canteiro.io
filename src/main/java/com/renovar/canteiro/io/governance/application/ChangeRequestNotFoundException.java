@@ -7,6 +7,6 @@ import org.springframework.http.HttpStatus;
 public class ChangeRequestNotFoundException extends ApiException {
 
     public ChangeRequestNotFoundException() {
-        super(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Change request not found");
+        super(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Solicitação não encontrada.");
     }
 }

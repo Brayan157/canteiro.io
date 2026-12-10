@@ -69,21 +69,21 @@ public final class PlanFeature {
 
     private static String requireCode(String code) {
         if (code == null || !CODE_PATTERN.matcher(code.trim().toUpperCase(Locale.ROOT)).matches()) {
-            throw new IllegalArgumentException("Plan feature code must contain uppercase letters, numbers, or underscores");
+            throw new IllegalArgumentException("O código do recurso só aceita letras maiúsculas, números e _.");
         }
         return code.trim().toUpperCase(Locale.ROOT);
     }
 
     private static PlanFeatureType requireType(PlanFeatureType type) {
         if (type == null) {
-            throw new IllegalArgumentException("Plan feature type is required");
+            throw new IllegalArgumentException("Informe o tipo do recurso.");
         }
         return type;
     }
 
     private static String requireName(String name) {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Plan feature name is required");
+            throw new IllegalArgumentException("Informe o nome do recurso.");
         }
         return name.trim();
     }

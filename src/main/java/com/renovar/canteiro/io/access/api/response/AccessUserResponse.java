@@ -13,7 +13,7 @@ public record AccessUserResponse(
         UUID id,
         String email,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        @Schema(description = "Full name of the employee explicitly linked to this user in the same company. Omitted when unavailable.",
+        @Schema(description = "Full name of the employee linked to this user in the same company, or else the user display name. Omitted when neither exists. Never the e-mail.",
                 example = "Ana Souza")
         String displayName,
         UserStatus status,

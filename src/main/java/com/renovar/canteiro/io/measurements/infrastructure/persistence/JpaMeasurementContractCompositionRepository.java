@@ -114,7 +114,7 @@ public class JpaMeasurementContractCompositionRepository implements MeasurementC
             (UUID)row[0],(UUID)row[1],(UUID)row[2],(java.math.BigDecimal)row[3]);}).toList();
     }
     @Override public MeasurementContractComposition save(MeasurementContractComposition composition) {
-        if (composition.getId() != null) throw new IllegalStateException("Measurement contract composition is immutable");
+        if (composition.getId() != null) throw new IllegalStateException("A composição da medição no contrato não pode ser alterada.");
         return toDomain(repository.save(new MeasurementContractCompositionJpaEntity(composition)));
     }
     @Override public Optional<MeasurementContractComposition> findByIdAndCompanyId(UUID id, UUID companyId) {

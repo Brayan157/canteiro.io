@@ -89,7 +89,7 @@ public class MeasurementItemInsertionService {
         long expectedVersion = request.getEntityVersion();
         InsertionContext context = prepare(request.getCompanyId(), command);
         if (context.version().getLockVersion() != expectedVersion) {
-            conflict("Measurement version changed while the item insertion awaited approval");
+            conflict("A medição foi alterada enquanto a inclusão aguardava aprovação.");
         }
         persistPrepared(request.getCompanyId(), command, context, request.getId(), "approved-change-request",
                 ChangeAuthorizationMode.DIRECT);
@@ -136,10 +136,10 @@ public class MeasurementItemInsertionService {
             throw new TenantResourceNotFoundException("Measurement version");
         }
         if (measurement.getStatus() != MeasurementStatus.DRAFT || version.getStatus() != MeasurementVersionStatus.DRAFT) {
-            conflict("Measurement items can only be inserted while the current version is draft");
+            conflict("Só é possível incluir itens enquanto a versão está em rascunho.");
         }
         if(!measurementVersionRepository.findLatestByMeasurementIdAndCompanyId(measurement.getId(),companyId).orElseThrow().getId().equals(version.getId()))
-            conflict("Only the latest DRAFT version is editable");
+            conflict("Só a última versão em rascunho pode ser editada.");
         List<MeasurementItem> active = measurementItemRepository
                 .findWithLockByMeasurementVersionIdAndCompanyId(version.getId(), companyId).stream()
                 .filter(MeasurementItem::isActive)
@@ -156,7 +156,7 @@ public class MeasurementItemInsertionService {
         int largest = activeItems.stream().mapToInt(MeasurementItem::getItemNumber).max().orElse(0);
         long base = (long) largest + activeItems.size() + 1L;
         if (base + activeItems.size() > Integer.MAX_VALUE) {
-            conflict("Measurement item numbering capacity was reached");
+            conflict("Esta versão chegou ao limite de itens.");
         }
         List<MeasurementItem> temporary = new ArrayList<>();
         for (int index = 0; index < activeItems.size(); index++) {
@@ -176,7 +176,7 @@ public class MeasurementItemInsertionService {
 
     private MeasurementItem buildItem(UUID companyId, UUID versionId, int itemNumber, InsertMeasurementItemCommand command) {
         if (command.chargeType() == null) {
-            throw new IllegalArgumentException("Measurement item charge type is required");
+            throw new IllegalArgumentException("Informe o tipo de cobrança do item.");
         }
         com.renovar.canteiro.io.measurements.domain.MeasurementItemQuantityFields.requireOnlyApplicable(command.chargeType(),
                 command.areaSquareMeters(), command.linearMeters(), command.kilogramsPerSquareMeter(), command.kilogramsPerLinearMeter());

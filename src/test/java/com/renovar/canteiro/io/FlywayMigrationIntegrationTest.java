@@ -15,6 +15,6 @@ class FlywayMigrationIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     void appliesAllMigrationsToThePostgreSqlContainer() {
         assertNotNull(flyway.info().current());
-        assertEquals("115", flyway.info().current().getVersion().getVersion());
+        assertEquals("125", flyway.info().current().getVersion().getVersion());
     }
 }

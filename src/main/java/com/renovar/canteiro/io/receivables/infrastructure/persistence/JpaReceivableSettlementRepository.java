@@ -66,7 +66,7 @@ public class JpaReceivableSettlementRepository implements ReceivableSettlementRe
                 case "entryType" -> "s.entry_type";
                 case "paymentMethod" -> "s.payment_method";
                 case "status" -> "s.status";
-                default -> throw new IllegalArgumentException("Sort field is not allowed");
+                default -> throw new IllegalArgumentException("Este campo não pode ser usado na ordenação.");
             };
             orders.add(column + (order.isAscending() ? " asc" : " desc") + " nulls last");
         });

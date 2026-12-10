@@ -10,6 +10,7 @@ public final class RefreshToken {
 
     private final UUID id;
     private final UUID userId;
+    private final UUID sessionId;
     private final String tokenHash;
     private final Instant expiresAt;
     private final boolean rememberAccess;
@@ -21,6 +22,7 @@ public final class RefreshToken {
     private RefreshToken(
             UUID id,
             UUID userId,
+            UUID sessionId,
             String tokenHash,
             Instant expiresAt,
             boolean rememberAccess,
@@ -31,6 +33,7 @@ public final class RefreshToken {
     ) {
         this.id = id;
         this.userId = userId;
+        this.sessionId = sessionId;
         this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
         this.rememberAccess = rememberAccess;
@@ -40,13 +43,15 @@ public final class RefreshToken {
         this.updatedAt = updatedAt;
     }
 
-    public static RefreshToken create(UUID userId, String tokenHash, Instant expiresAt, boolean rememberAccess) {
-        return new RefreshToken(null, userId, tokenHash, expiresAt, rememberAccess, null, null, null, null);
+    /** {@code sessionId} identifica a entrada (login); renovações herdam a sessão do token trocado. */
+    public static RefreshToken create(UUID userId, UUID sessionId, String tokenHash, Instant expiresAt, boolean rememberAccess) {
+        return new RefreshToken(null, userId, sessionId, tokenHash, expiresAt, rememberAccess, null, null, null, null);
     }
 
     public static RefreshToken rehydrate(
             UUID id,
             UUID userId,
+            UUID sessionId,
             String tokenHash,
             Instant expiresAt,
             boolean rememberAccess,
@@ -58,6 +63,7 @@ public final class RefreshToken {
         return new RefreshToken(
                 id,
                 userId,
+                sessionId,
                 tokenHash,
                 expiresAt,
                 rememberAccess,
@@ -80,7 +86,7 @@ public final class RefreshToken {
 
     public void replaceWith(UUID nextRefreshTokenId, Instant currentInstant) {
         if (!isUsableAt(currentInstant)) {
-            throw new IllegalStateException("Refresh token cannot be replaced");
+            throw new IllegalStateException("A sessão não pode ser renovada.");
         }
         revoke(currentInstant);
         replacedByTokenId = nextRefreshTokenId;

@@ -46,7 +46,7 @@ public final class PlatformChargeNotice {
         this.status = require(status, "Platform charge notice status is required");
         this.occurredOn = require(occurredOn, "Platform charge notice occurrence date is required");
         if (deliveryAttempts < 0) {
-            throw new IllegalArgumentException("Platform charge notice delivery attempts cannot be negative");
+            throw new IllegalArgumentException("O número de tentativas de envio não pode ser negativo.");
         }
         this.deliveryAttempts = deliveryAttempts;
         this.lastAttemptAt = lastAttemptAt;
@@ -94,7 +94,7 @@ public final class PlatformChargeNotice {
         if (status != PlatformChargeNoticeStatus.PENDING_DELIVERY
                 && status != PlatformChargeNoticeStatus.DELIVERY_FAILED
                 && status != PlatformChargeNoticeStatus.DELIVERING) {
-            throw new IllegalStateException("Platform charge notice cannot be delivered in its current status");
+            throw new IllegalStateException("O aviso de cobrança não pode ser enviado nesta situação.");
         }
         status = PlatformChargeNoticeStatus.DELIVERING;
         deliveryAttempts++;
@@ -123,7 +123,7 @@ public final class PlatformChargeNotice {
 
     private void requireDelivering() {
         if (status != PlatformChargeNoticeStatus.DELIVERING) {
-            throw new IllegalStateException("Platform charge notice is not being delivered");
+            throw new IllegalStateException("O aviso de cobrança não está sendo enviado.");
         }
     }
 
@@ -137,7 +137,7 @@ public final class PlatformChargeNotice {
 
     private static String requireEmail(String value) {
         if (value == null || value.isBlank() || value.length() > 255) {
-            throw new IllegalArgumentException("Platform charge notice recipient email is required");
+            throw new IllegalArgumentException("Informe o e-mail que recebe o aviso de cobrança.");
         }
         return value.trim();
     }

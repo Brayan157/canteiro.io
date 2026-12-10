@@ -59,14 +59,14 @@ public final class Work {
                 startedOn, expectedCompletionOn, completedOn, createdAt, updatedAt);
     }
     private static void validateDates(LocalDate startedOn, LocalDate expected, LocalDate completed) {
-        if (startedOn != null && expected != null && expected.isBefore(startedOn) || startedOn != null && completed != null && completed.isBefore(startedOn)) throw new IllegalArgumentException("Work dates must not precede its start date");
+        if (startedOn != null && expected != null && expected.isBefore(startedOn) || startedOn != null && completed != null && completed.isBefore(startedOn)) throw new IllegalArgumentException("As datas da obra não podem ser antes do início.");
     }
-    private static String requireName(String value) { String n = normalize(value); if (n == null) throw new IllegalArgumentException("Work name is required"); return n; }
+    private static String requireName(String value) { String n = normalize(value); if (n == null) throw new IllegalArgumentException("Informe o nome da obra."); return n; }
     private static String normalize(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     private static String validateExecutionAddress(WorkExecutionLocationType type, String address) {
         String normalized = normalize(address);
         if (type == WorkExecutionLocationType.OTHER_ADDRESS && normalized == null) {
-            throw new IllegalArgumentException("An address is required for an other execution location");
+            throw new IllegalArgumentException("Informe o endereço quando a obra for em outro local.");
         }
         // O endereço do local do cliente final vem do cadastro do cliente; não guardar uma cópia divergente.
         return type == WorkExecutionLocationType.FINAL_CUSTOMER_LOCATION ? null : normalized;

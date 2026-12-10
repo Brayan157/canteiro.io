@@ -69,14 +69,14 @@ public final class MeasurementItem {
         this.companyId = require(companyId, "Measurement item company is required");
         this.measurementVersionId = require(measurementVersionId, "Measurement item version is required");
         if (itemNumber < 1) {
-            throw new IllegalArgumentException("Measurement item number must be positive");
+            throw new IllegalArgumentException("O número do item precisa ser positivo.");
         }
         this.itemNumber = itemNumber;
         this.serviceTitle = requireText(serviceTitle, "Measurement item service title is required");
         this.activity = requireText(activity, "Measurement item activity is required");
         this.description = normalize(description);
         this.measuredOn = require(measuredOn, "Measurement item measured date is required");
-        this.chargeType = require(chargeType, "Measurement item charge type is required");
+        this.chargeType = require(chargeType, "Informe o tipo de cobrança do item.");
         this.areaSquareMeters = areaSquareMeters;
         this.linearMeters = linearMeters;
         this.kilogramsPerSquareMeter = kilogramsPerSquareMeter;
@@ -192,7 +192,7 @@ public final class MeasurementItem {
     public static MeasurementItem createUnit(UUID companyId, UUID measurementVersionId, int itemNumber,
                                              String serviceTitle, String activity, String description,
                                              LocalDate measuredOn, BigDecimal unitQuantity, BigDecimal unitPrice) {
-        BigDecimal normalizedQuantity = requirePositive(unitQuantity, "Measurement item unit quantity must be positive", 4);
+        BigDecimal normalizedQuantity = requirePositive(unitQuantity, "A quantidade do item precisa ser positiva.", 4);
         BigDecimal normalizedPrice = requireNonNegative(unitPrice,
                 "Measurement item price per unit must not be negative", 2);
         BigDecimal calculatedTotal = normalizedQuantity.multiply(normalizedPrice).setScale(2, RoundingMode.HALF_UP);
@@ -258,7 +258,7 @@ public final class MeasurementItem {
         require(replacement, "Measurement item replacement is required");
         if (!companyId.equals(replacement.companyId) || !measurementVersionId.equals(replacement.measurementVersionId)
                 || id == null) {
-            throw new IllegalArgumentException("Measurement item replacement must belong to the same draft version");
+            throw new IllegalArgumentException("O item substituto precisa ser da mesma versão em rascunho.");
         }
         return new MeasurementItem(id, companyId, measurementVersionId, replacement.itemNumber, replacement.serviceTitle,
                 replacement.activity, replacement.description, replacement.measuredOn, replacement.chargeType,
@@ -269,7 +269,7 @@ public final class MeasurementItem {
 
     public MeasurementItem deactivate() {
         if (id == null) {
-            throw new IllegalStateException("Only persisted measurement items can be deactivated");
+            throw new IllegalStateException("Só itens salvos podem ser removidos.");
         }
         return new MeasurementItem(id, companyId, measurementVersionId, itemNumber, serviceTitle, activity, description,
                 measuredOn, chargeType, areaSquareMeters, linearMeters, kilogramsPerSquareMeter,
@@ -298,7 +298,7 @@ public final class MeasurementItem {
      */
     public MeasurementItem withItemNumber(int replacementItemNumber) {
         if (replacementItemNumber < 1) {
-            throw new IllegalArgumentException("Measurement item number must be positive");
+            throw new IllegalArgumentException("O número do item precisa ser positivo.");
         }
         return new MeasurementItem(id, companyId, measurementVersionId, replacementItemNumber, serviceTitle, activity,
                 description, measuredOn, chargeType, areaSquareMeters, linearMeters, kilogramsPerSquareMeter,
@@ -324,7 +324,7 @@ public final class MeasurementItem {
      */
     public MeasurementItem withOperationalUnitQuantity(BigDecimal operationalUnitQuantity) {
         if (chargeType == MeasurementChargeType.UNIT) {
-            throw new IllegalArgumentException("Operational unit quantity is only applicable to non-UNIT measurement items");
+            throw new IllegalArgumentException("A quantidade operacional só vale para itens que não são por unidade.");
         }
         return new MeasurementItem(id, companyId, measurementVersionId, itemNumber, serviceTitle, activity,
                 description, measuredOn, chargeType, areaSquareMeters, linearMeters, kilogramsPerSquareMeter,
@@ -354,13 +354,13 @@ public final class MeasurementItem {
         BigDecimal calculatedTotal = normalizedArea.multiply(normalizedPrice).setScale(2, RoundingMode.HALF_UP);
         if (linearMeters != null || kilogramsPerSquareMeter != null || kilogramsPerLinearMeter != null
                 || totalWeightKg != null) {
-            throw new IllegalArgumentException("Square meter measurement item cannot contain weight or linear inputs");
+            throw new IllegalArgumentException("Item em m² não pode ter campos de peso nem de metro linear.");
         }
         if (totalAmount == null || calculatedTotal.compareTo(totalAmount.setScale(2, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("Measurement item total amount is inconsistent with square meter calculation");
+            throw new IllegalArgumentException("O total do item não bate com o cálculo em m².");
         }
         if (!SQUARE_METER_FORMULA.equals(calculationFormula)) {
-            throw new IllegalArgumentException("Measurement item square meter formula is inconsistent");
+            throw new IllegalArgumentException("O cálculo do item em m² está inconsistente.");
         }
     }
 
@@ -374,13 +374,13 @@ public final class MeasurementItem {
         BigDecimal calculatedTotal = normalizedMeters.multiply(normalizedPrice).setScale(2, RoundingMode.HALF_UP);
         if (areaSquareMeters != null || kilogramsPerSquareMeter != null || kilogramsPerLinearMeter != null
                 || totalWeightKg != null) {
-            throw new IllegalArgumentException("Linear meter measurement item cannot contain area or weight inputs");
+            throw new IllegalArgumentException("Item em metro linear não pode ter campos de área nem de peso.");
         }
         if (totalAmount == null || calculatedTotal.compareTo(totalAmount.setScale(2, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("Measurement item total amount is inconsistent with linear meter calculation");
+            throw new IllegalArgumentException("O total do item não bate com o cálculo em metro linear.");
         }
         if (!LINEAR_METER_FORMULA.equals(calculationFormula)) {
-            throw new IllegalArgumentException("Measurement item linear meter formula is inconsistent");
+            throw new IllegalArgumentException("O cálculo do item em metro linear está inconsistente.");
         }
     }
 
@@ -397,16 +397,16 @@ public final class MeasurementItem {
                 .setScale(4, RoundingMode.HALF_UP);
         BigDecimal calculatedTotal = calculatedWeight.multiply(normalizedPrice).setScale(2, RoundingMode.HALF_UP);
         if (linearMeters != null || kilogramsPerLinearMeter != null) {
-            throw new IllegalArgumentException("Kilogram per square meter item cannot contain linear inputs");
+            throw new IllegalArgumentException("Item em kg por m² não pode ter campos de metro linear.");
         }
         if (totalWeightKg == null || calculatedWeight.compareTo(totalWeightKg.setScale(4, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("Measurement item total weight is inconsistent with kilogram per square meter calculation");
+            throw new IllegalArgumentException("O peso total do item não bate com o cálculo em kg por m².");
         }
         if (totalAmount == null || calculatedTotal.compareTo(totalAmount.setScale(2, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("Measurement item total amount is inconsistent with kilogram per square meter calculation");
+            throw new IllegalArgumentException("O total do item não bate com o cálculo em kg por m².");
         }
         if (!KILOGRAM_PER_SQUARE_METER_FORMULA.equals(calculationFormula)) {
-            throw new IllegalArgumentException("Measurement item kilogram per square meter formula is inconsistent");
+            throw new IllegalArgumentException("O cálculo do item em kg por m² está inconsistente.");
         }
     }
 
@@ -423,16 +423,16 @@ public final class MeasurementItem {
                 .setScale(4, RoundingMode.HALF_UP);
         BigDecimal calculatedTotal = calculatedWeight.multiply(normalizedPrice).setScale(2, RoundingMode.HALF_UP);
         if (areaSquareMeters != null || kilogramsPerSquareMeter != null) {
-            throw new IllegalArgumentException("Kilogram per linear meter item cannot contain area inputs");
+            throw new IllegalArgumentException("Item em kg por metro linear não pode ter campos de área.");
         }
         if (totalWeightKg == null || calculatedWeight.compareTo(totalWeightKg.setScale(4, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("Measurement item total weight is inconsistent with kilogram per linear meter calculation");
+            throw new IllegalArgumentException("O peso total do item não bate com o cálculo em kg por metro linear.");
         }
         if (totalAmount == null || calculatedTotal.compareTo(totalAmount.setScale(2, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("Measurement item total amount is inconsistent with kilogram per linear meter calculation");
+            throw new IllegalArgumentException("O total do item não bate com o cálculo em kg por metro linear.");
         }
         if (!KILOGRAM_PER_LINEAR_METER_FORMULA.equals(calculationFormula)) {
-            throw new IllegalArgumentException("Measurement item kilogram per linear meter formula is inconsistent");
+            throw new IllegalArgumentException("O cálculo do item em kg por metro linear está inconsistente.");
         }
     }
 
@@ -441,19 +441,19 @@ public final class MeasurementItem {
             return;
         }
         BigDecimal normalizedQuantity = requirePositive(unitQuantity,
-                "Measurement item unit quantity must be positive", 4);
+                "A quantidade do item precisa ser positiva.", 4);
         BigDecimal normalizedPrice = requireNonNegative(unitPrice,
                 "Measurement item price per unit must not be negative", 2);
         BigDecimal calculatedTotal = normalizedQuantity.multiply(normalizedPrice).setScale(2, RoundingMode.HALF_UP);
         if (areaSquareMeters != null || linearMeters != null || kilogramsPerSquareMeter != null
                 || kilogramsPerLinearMeter != null || totalWeightKg != null) {
-            throw new IllegalArgumentException("Unit measurement item cannot contain area, linear or weight inputs");
+            throw new IllegalArgumentException("Item por unidade não pode ter campos de área, metro linear nem peso.");
         }
         if (totalAmount == null || calculatedTotal.compareTo(totalAmount.setScale(2, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("Measurement item total amount is inconsistent with unit calculation");
+            throw new IllegalArgumentException("O total do item não bate com o cálculo por unidade.");
         }
         if (!UNIT_FORMULA.equals(calculationFormula)) {
-            throw new IllegalArgumentException("Measurement item unit formula is inconsistent");
+            throw new IllegalArgumentException("O cálculo do item por unidade está inconsistente.");
         }
     }
 
@@ -470,11 +470,11 @@ public final class MeasurementItem {
             return null;
         }
         if (value.scale() > 4) {
-            throw new IllegalArgumentException("Measurement item unit quantity must have at most four decimal places");
+            throw new IllegalArgumentException("A quantidade do item pode ter no máximo quatro casas decimais.");
         }
         BigDecimal normalized = value.setScale(4, RoundingMode.UNNECESSARY);
         if (normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Measurement item unit quantity must be positive");
+            throw new IllegalArgumentException("A quantidade do item precisa ser positiva.");
         }
         return normalized;
     }

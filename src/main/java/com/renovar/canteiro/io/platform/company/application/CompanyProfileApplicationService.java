@@ -31,7 +31,7 @@ public class CompanyProfileApplicationService {
     @Transactional(readOnly = true)
     public Company findCurrentCompany() {
         return companyRepository.findById(tenantContextHolder.requireCurrentTenant().companyId())
-                .orElseThrow(() -> new IllegalStateException("Current tenant company does not exist"));
+                .orElseThrow(() -> new IllegalStateException("A empresa da sessão não existe."));
     }
 
     @Transactional
@@ -68,7 +68,7 @@ public class CompanyProfileApplicationService {
             case "image/png" -> "png";
             case "image/jpeg" -> "jpg";
             case "image/webp" -> "webp";
-            default -> throw new IllegalArgumentException("Unsupported company logo media type");
+            default -> throw new IllegalArgumentException("Formato de logotipo não aceito.");
         };
         String previousStorageKey = company.getLogo();
         String storageKey = "companies/" + company.getId() + "/logo-" + UUID.randomUUID() + "." + extension;
@@ -93,7 +93,7 @@ public class CompanyProfileApplicationService {
     public CompanyLogoContent loadLogo() {
         Company company = findCurrentCompany();
         if (company.getLogo() == null) {
-            throw new IllegalStateException("Company logo was not found");
+            throw new IllegalStateException("Logotipo não encontrado.");
         }
         return new CompanyLogoContent(storageProvider.load(company.getLogo()), contentType(company.getLogo()));
     }
@@ -102,7 +102,7 @@ public class CompanyProfileApplicationService {
         if (storageKey.endsWith(".png")) return "image/png";
         if (storageKey.endsWith(".jpg")) return "image/jpeg";
         if (storageKey.endsWith(".webp")) return "image/webp";
-        throw new IllegalStateException("Company logo has an unsupported stored media type");
+        throw new IllegalStateException("O logotipo salvo está em um formato não aceito.");
     }
 
     public record CompanyLogoContent(byte[] content, String contentType) { }

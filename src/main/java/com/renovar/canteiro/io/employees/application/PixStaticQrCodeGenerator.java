@@ -50,13 +50,13 @@ public class PixStaticQrCodeGenerator {
             MatrixToImageWriter.writeToStream(matrix, "PNG", output);
             return output.toByteArray();
         } catch (WriterException | IOException exception) {
-            throw new IllegalStateException("Pix QR Code cannot be generated", exception);
+            throw new IllegalStateException("Não foi possível gerar o QR Code do Pix.", exception);
         }
     }
 
     private String field(String id, String value) {
         int length = value.getBytes(StandardCharsets.UTF_8).length;
-        if (length > 99) throw new IllegalArgumentException("Pix BR Code field is too long");
+        if (length > 99) throw new IllegalArgumentException("Um campo do Pix copia e cola ficou longo demais.");
         return id + String.format(java.util.Locale.ROOT, "%02d", length) + value;
     }
 

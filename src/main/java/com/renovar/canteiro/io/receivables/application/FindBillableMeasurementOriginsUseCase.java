@@ -36,7 +36,7 @@ public class FindBillableMeasurementOriginsUseCase {
         authorization.requirePermission(AccessModule.BILLING, AccessAction.READ);
         authorization.requirePermission(AccessModule.MEASUREMENTS, AccessAction.READ);
         if (pageable.getOffset() > Integer.MAX_VALUE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         }
         var contract = contracts.findByIdAndCompanyId(contractId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract"));

@@ -95,14 +95,14 @@ public class PayableService {
         if(!command.operationId().equals(request.getEntityId()))throw new IllegalStateException("Payable proposal identity mismatch");
         payables.lockCreation(company(),command.operationId());
         String hash=fingerprint(command);requireHash((String)request.getSnapshot().proposedData().values().get("payloadHash"),hash);
-        if(payables.findCreation(company(),command.operationId()).isPresent())throw new IllegalStateException("Payable creation was already applied");
+        if(payables.findCreation(company(),command.operationId()).isPresent())throw new IllegalStateException("Esta conta a pagar já foi criada.");
         return persist(company(),command,validate(company(),command),hash,request.getId());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<PayablePosition> list(PayableFilter filter,Pageable page){
         authorization.requirePermission(AccessModule.PAYABLES,AccessAction.READ);
-        if(page.getOffset()>Integer.MAX_VALUE)throw new IllegalArgumentException("Page offset is too large");
+        if(page.getOffset()>Integer.MAX_VALUE)throw new IllegalArgumentException("Página muito alta.");
         var sort=page.getSort().isSorted()?page.getSort():Sort.by("dueOn");
         UUID companyId = company();
         var titles = payables.find(companyId, filter, PageRequest.of(page.getPageNumber(), page.getPageSize(), sort.and(Sort.by("id"))));
@@ -134,14 +134,14 @@ public class PayableService {
         CurrencyCode currency=CurrencyCode.defaultIfAbsent(c.currency());
         if(c.contractId()!=null){
             var contract=contracts.findByIdAndCompanyId(c.contractId(),company).orElseThrow(()->new TenantResourceNotFoundException("Contract"));
-            if(!contract.getWorkId().equals(c.workId()))throw new IllegalArgumentException("Contract must belong to the informed work");
+            if(!contract.getWorkId().equals(c.workId()))throw new IllegalArgumentException("O contrato precisa ser da obra informada.");
             if(c.currency()!=null)contract.getCurrency().requireSame(c.currency());
             currency=contract.getCurrency();
         }
         // Keep catalogue activation stable until commit, including approval and concurrent deactivation.
         payables.lockCatalogReferences(company,c.supplierId(),c.financialCategoryId());
-        if(c.supplierId()!=null&&!suppliers.find(company,c.supplierId()).orElseThrow(()->new TenantResourceNotFoundException("Supplier")).active())throw new IllegalStateException("Supplier is inactive");
-        if(c.financialCategoryId()!=null&&!categories.find(company,c.financialCategoryId()).orElseThrow(()->new TenantResourceNotFoundException("Financial category")).active())throw new IllegalStateException("Financial category is inactive");
+        if(c.supplierId()!=null&&!suppliers.find(company,c.supplierId()).orElseThrow(()->new TenantResourceNotFoundException("Supplier")).active())throw new IllegalStateException("O fornecedor está inativo.");
+        if(c.financialCategoryId()!=null&&!categories.find(company,c.financialCategoryId()).orElseThrow(()->new TenantResourceNotFoundException("Financial category")).active())throw new IllegalStateException("A categoria financeira está inativa.");
         for(var title:c.titles())Payable.createOperational(company,c.financialScope(),c.workId(),c.contractId(),c.operationId(),c.supplierId(),
                 c.financialCategoryId(),currency,title.reference(),title.description(),title.issuedOn(),title.dueOn(),title.originalAmount());
         return currency;
@@ -170,7 +170,7 @@ public class PayableService {
     }
     private String fingerprint(PayableCreateCommand command){
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsString(proposal(command)).getBytes(StandardCharsets.UTF_8)));}
-        catch(NoSuchAlgorithmException impossible){throw new IllegalStateException("SHA-256 is unavailable",impossible);}
+        catch(NoSuchAlgorithmException impossible){throw new IllegalStateException("SHA-256 não está disponível.",impossible);}
     }
     @SuppressWarnings("unchecked") private PayableCreateCommand fromProposal(Map<String,Object> p){
         return new PayableCreateCommand(uuid(p.get("operationId")),com.renovar.canteiro.io.payables.domain.PayableFinancialScope.valueOf((String)p.get("financialScope")),
@@ -181,6 +181,6 @@ public class PayableService {
     private static String string(Object v){return v==null?null:v.toString();}
     private static UUID uuid(Object v){return v==null?null:UUID.fromString(v.toString());}
     private static LocalDate date(Object v){return v==null?null:LocalDate.parse(v.toString());}
-    private static void requireHash(String previous,String current){if(!current.equals(previous))throw new IllegalStateException("Operation ID was already used with different data");}
+    private static void requireHash(String previous,String current){if(!current.equals(previous))throw new IllegalStateException("Esta operação já foi enviada com outros dados.");}
     public record Result(UUID financialGroupId,ChangeRequest changeRequest,ChangeAuthorizationMode mode,boolean replay) { }
 }

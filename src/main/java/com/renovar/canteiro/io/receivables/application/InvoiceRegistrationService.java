@@ -114,7 +114,7 @@ public class InvoiceRegistrationService {
     private void validateHeaderAndContract(CreateRegisteredInvoiceCommand command, UUID companyId, boolean locked) {
         if (command == null || command.contractId() == null || command.issuedOn() == null || command.items() == null
                 || command.items().isEmpty()) {
-            throw new IllegalArgumentException("Invoice contract, issue date and at least one item are required");
+            throw new IllegalArgumentException("Informe o contrato, a data de emissão e pelo menos um item da NF.");
         }
         if (locked) {
             contractRepository.findByIdAndCompanyIdWithBillingLock(command.contractId(), companyId)
@@ -137,34 +137,34 @@ public class InvoiceRegistrationService {
         List<ResolvedInvoiceItem> resolvedItems = new ArrayList<>();
         for (InvoiceItemCommand item : command.items()) {
             if (item == null || item.billingAllocationId() == null || item.allocatedAmount() == null) {
-                throw new IllegalArgumentException("Invoice item billing allocation and amount are required");
+                throw new IllegalArgumentException("Informe o item da cobrança e o valor.");
             }
             if (!seenAllocationIds.add(item.billingAllocationId())) {
-                throw new IllegalArgumentException("An invoice can contain only one item for each billing allocation");
+                throw new IllegalArgumentException("A NF pode ter só um item para cada cobrança.");
             }
             BillingAllocation allocation = allocations.get(item.billingAllocationId());
             if (allocation == null) {
                 throw new TenantResourceNotFoundException("Billing allocation");
             }
             if (allocation.getStatus() != BillingAllocationStatus.ACTIVE) {
-                throw new IllegalStateException("Only active billing allocations can be included in an invoice");
+                throw new IllegalStateException("Só itens de cobrança ativos podem entrar na NF.");
             }
             BigDecimal amount;
             try{amount=nonZero(item.allocatedAmount().setScale(2,RoundingMode.UNNECESSARY));}
-            catch(ArithmeticException e){throw new IllegalArgumentException("Invoice amount must be exact to cents");}
+            catch(ArithmeticException e){throw new IllegalArgumentException("O valor da NF pode ter no máximo duas casas decimais.");}
             if (amount.signum() != allocation.getAllocatedAmount().signum()) {
-                throw new IllegalArgumentException("Invoice item amount must preserve the billing allocation sign");
+                throw new IllegalArgumentException("O valor do item da NF precisa ter o mesmo sinal do item da cobrança.");
             }
             resolvedItems.add(new ResolvedInvoiceItem(allocation, item.description(), amount));
         }
         if (sum(resolvedItems.stream().map(ResolvedInvoiceItem::allocatedAmount).toList()).signum() <= 0) {
-            throw new IllegalArgumentException("Registered invoice total amount must be positive");
+            throw new IllegalArgumentException("O total da NF registrada precisa ser positivo.");
         }
         if(command.documentTotalAmount()!=null){
             BigDecimal declared;
             try{declared=command.documentTotalAmount().setScale(2,RoundingMode.UNNECESSARY);}
-            catch(ArithmeticException e){throw new IllegalArgumentException("Document amount must be exact to cents");}
-            if(declared.signum()<=0)throw new IllegalArgumentException("Document amount must be positive");
+            catch(ArithmeticException e){throw new IllegalArgumentException("O valor do documento precisa ter no máximo duas casas decimais.");}
+            if(declared.signum()<=0)throw new IllegalArgumentException("O valor do documento precisa ser positivo.");
             if(declared.compareTo(sum(resolvedItems.stream().map(ResolvedInvoiceItem::allocatedAmount).toList()))!=0)
                 throw new com.renovar.canteiro.io.receivables.domain.InvoiceServiceCoverageViolation("INVOICE_DOCUMENT_TOTAL_MISMATCH");
         }
@@ -185,7 +185,7 @@ public class InvoiceRegistrationService {
                     companyId, item.allocation().getId()
             );
             if (!balance.canRegister(item.allocatedAmount())) {
-                throw new IllegalStateException("Invoice item exceeds the available amount of its billing allocation");
+                throw new IllegalStateException("O item da NF passa do valor disponível na cobrança.");
             }
         }
         return items;
@@ -198,7 +198,7 @@ public class InvoiceRegistrationService {
         BigDecimal allocatedAmount = calculateContractBillingBalanceUseCase
                 .calculate(companyId, contractId).activeAllocatedAmount();
         if (registeredAmount.add(proposedInvoiceAmount).compareTo(allocatedAmount) > 0) {
-            throw new BillingLimitExceededException("Registered invoices exceed the contract active billing allocations");
+            throw new BillingLimitExceededException("As NFs registradas passam do valor das cobranças ativas do contrato.");
         }
     }
 
@@ -273,7 +273,7 @@ public class InvoiceRegistrationService {
     private BigDecimal nonZero(BigDecimal value) {
         BigDecimal normalized = value.setScale(2, RoundingMode.HALF_UP);
         if (normalized.signum() == 0) {
-            throw new IllegalArgumentException("Invoice item amount must not be zero");
+            throw new IllegalArgumentException("O valor do item da NF não pode ser zero.");
         }
         return normalized;
     }

@@ -42,7 +42,7 @@ public final class ContractDiscount {
 
     public ContractDiscount reverse() {
         if (!active) {
-            throw new IllegalStateException("Contract discount is already reversed");
+            throw new IllegalStateException("O desconto do contrato já foi estornado.");
         }
         return new ContractDiscount(id, companyId, contractId, discountType, discountValue, false, createdAt, updatedAt);
     }
@@ -52,10 +52,10 @@ public final class ContractDiscount {
         int scale = type == DiscountType.FIXED ? 2 : 4;
         normalized = normalized.setScale(scale, RoundingMode.HALF_UP);
         if (normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Contract discount value must be positive");
+            throw new IllegalArgumentException("O desconto do contrato precisa ser positivo.");
         }
         if (type == DiscountType.PERCENTAGE && normalized.compareTo(new BigDecimal("100.0000")) > 0) {
-            throw new IllegalArgumentException("Contract percentage discount must not exceed 100");
+            throw new IllegalArgumentException("O desconto percentual do contrato não pode passar de 100%.");
         }
         return normalized;
     }

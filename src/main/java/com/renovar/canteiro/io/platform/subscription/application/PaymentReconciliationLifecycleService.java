@@ -27,7 +27,7 @@ class PaymentReconciliationLifecycleService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean apply(UUID chargeId, PaymentGatewayChargeStatus remoteStatus) {
         PlatformCharge charge = chargeRepository.findByIdForUpdate(chargeId)
-                .orElseThrow(() -> new IllegalArgumentException("Platform charge does not exist"));
+                .orElseThrow(() -> new IllegalArgumentException("A cobrança da plataforma não existe."));
         PlatformChargeStatus before = charge.getStatus();
         boolean changed = charge.applyGatewayStatus(PlatformChargeStatus.valueOf(remoteStatus.name()), clock.instant());
         chargeRepository.save(charge);

@@ -82,7 +82,7 @@ public class MeasurementDiscountService {
         if (measurementDiscountRepository.findByMeasurementVersionIdAndCompanyId(command.measurementVersionId(), companyId)
                 .isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "A measurement version can have only one header discount");
+                    "Cada versão da medição pode ter só um desconto geral.");
         }
         MeasurementDiscount discount = MeasurementDiscount.create(companyId, command.measurementVersionId(),
                 command.discountType(), command.discountValue());
@@ -106,7 +106,7 @@ public class MeasurementDiscountService {
         }
         if (version.getStatus() != MeasurementVersionStatus.DRAFT) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "A measurement header discount can only be changed while the version is draft");
+                    "O desconto geral da medição só pode ser alterado enquanto a versão está em rascunho.");
         }
     }
 

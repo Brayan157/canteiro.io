@@ -13,4 +13,6 @@ public interface AuditEventRepository {
     Optional<AuditEvent> findByIdAndCompanyId(UUID auditEventId, UUID companyId);
 
     Page<AuditEvent> findByCompanyId(UUID companyId, Pageable pageable);
+
+    Page<AuditEvent> findByCompanyId(UUID companyId, AuditEventFilter filter, Pageable pageable);
 }

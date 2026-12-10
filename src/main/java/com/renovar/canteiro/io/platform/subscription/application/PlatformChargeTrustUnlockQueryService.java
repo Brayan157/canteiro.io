@@ -60,7 +60,7 @@ public class PlatformChargeTrustUnlockQueryService {
     private PlatformChargeTrustUnlockResponse toResponse(PlatformCharge charge, Instant now) {
         long used = trustUnlockRepository.countByChargeId(charge.getId());
         Company company = companyRepository.findById(charge.getCompanyId()).orElseThrow(
-                () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Charge company was not found")
+                () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "A empresa da cobrança não foi encontrada.")
         );
         TrustUnlock activeUnlock = trustUnlockRepository.findByChargeId(charge.getId()).stream()
                 .filter(unlock -> unlock.isActiveAt(now))
@@ -93,9 +93,9 @@ public class PlatformChargeTrustUnlockQueryService {
 
     private void requireOwner() {
         PlatformOperatorContext operator = platformOperatorContextHolder.currentOperator()
-                .orElseThrow(() -> new AccessDeniedException("A platform owner is required"));
+                .orElseThrow(() -> new AccessDeniedException("É preciso ser dono da plataforma."));
         if (operator.globalRole() != PlatformUserRole.PLATFORM_OWNER) {
-            throw new AccessDeniedException("A platform owner is required");
+            throw new AccessDeniedException("É preciso ser dono da plataforma.");
         }
     }
 }

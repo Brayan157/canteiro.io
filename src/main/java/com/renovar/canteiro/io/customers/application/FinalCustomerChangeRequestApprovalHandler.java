@@ -35,7 +35,7 @@ class FinalCustomerChangeRequestApprovalHandler implements ChangeRequestApproval
             }
             case "FinalCustomerContact" -> applyContact(request);
             case "FinalCustomerAddress" -> applyAddress(request);
-            default -> throw new IllegalArgumentException("Unsupported final customer change request");
+            default -> throw new IllegalArgumentException("Tipo de solicitação de cliente não suportado.");
         }
     }
 

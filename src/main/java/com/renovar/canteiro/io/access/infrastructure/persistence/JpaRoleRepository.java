@@ -38,7 +38,7 @@ public class JpaRoleRepository implements RoleRepository {
             return rolePersistenceMapper.toDomain(roleJpaRepository.saveAndFlush(rolePersistenceMapper.toJpaEntity(role)));
         }
         RoleJpaEntity entity = roleJpaRepository.findById(role.getId())
-                .orElseThrow(() -> new IllegalStateException("Role must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O papel não existe."));
         rolePersistenceMapper.updateJpaEntity(entity, role);
         return rolePersistenceMapper.toDomain(roleJpaRepository.saveAndFlush(entity));
     }

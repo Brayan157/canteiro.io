@@ -47,7 +47,7 @@ Os papéis concedem permissões por módulo e ação. Com alçada direta, a oper
 - [Contrato OpenAPI versionado](postman/canteiro-io.openapi.json) e [coleções Postman](postman/README.md).
 - [Guia de endpoints](docs/FRONTEND-API-ENDPOINTS.md) e [mapa do projeto](docs/MAPA-DO-PROJETO.md).
 
-Ao integrar com uma instância específica, confira seu `/v3/api-docs` para identificar as rotas e os esquemas disponíveis naquele ambiente. O atalho `/swagger` redireciona para a interface do Swagger UI, cujo acesso depende da configuração de segurança da instância. Se a interface responder `401`, consulte o JSON ou importe-o no Postman.
+Ao integrar com uma instância específica, confira seu `/v3/api-docs` para identificar as rotas e os esquemas disponíveis naquele ambiente. O atalho `/swagger` redireciona para a interface do Swagger UI, cujo acesso depende da configuração de segurança da instância. Sem login, `/v3/api-docs` responde `401`, a menos que `API_DOCS_PUBLIC=true` esteja definido no ambiente de desenvolvimento. Se a interface responder `401`, consulte o JSON ou importe-o no Postman.
 
 ## Stack e testes
 

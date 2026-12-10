@@ -17,7 +17,7 @@ public class Sha256RefreshTokenHasher implements RefreshTokenHasher {
                     .digest(rawRefreshToken.getBytes(StandardCharsets.UTF_8));
             return toHex(hashedToken);
         } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 must be available", exception);
+            throw new IllegalStateException("SHA-256 não está disponível.", exception);
         }
     }
 

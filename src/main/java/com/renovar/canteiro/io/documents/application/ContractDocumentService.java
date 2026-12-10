@@ -89,7 +89,7 @@ public class ContractDocumentService {
                 return new Upload(current.get(), false);
             }
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "This contract record already has a different PDF");
+                    "Este contrato já tem outro PDF.");
         }
         var encryption = requireCipher();
         var inspector = scanner.getIfAvailable();
@@ -154,7 +154,7 @@ public class ContractDocumentService {
             if (employment) {
                 authorization.requirePermission(module, AccessAction.MANAGE_EMPLOYMENT_TERMS);
             } else if (authorization.requireChangeAuthorization(module, ChangeOperation.UPDATE) != ChangeAuthorizationMode.DIRECT) {
-                throw new AccessDeniedException("A direct contract update authorization is required for document upload");
+                throw new AccessDeniedException("Enviar documento exige permissão direta de alteração do contrato.");
             }
         }
         return documents.origin(tenants.requireCurrentTenant().companyId(), parent, version, write)
@@ -193,7 +193,7 @@ public class ContractDocumentService {
         try {
             byte[] data = file.readNBytes(MAX_BYTES + 1);
             if (data.length > MAX_BYTES) {
-                throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.VALIDATION_FAILED, "PDF exceeds 10 MiB");
+                throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.VALIDATION_FAILED, "O PDF passa de 10 MB.");
             }
             if (data.length < 5 || !"%PDF-".equals(new String(data, 0, 5, StandardCharsets.US_ASCII))) {
                 throw invalidPdf();
@@ -247,18 +247,18 @@ public class ContractDocumentService {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
+            throw new IllegalStateException("SHA-256 não está disponível.", exception);
         }
     }
 
     private ApiException invalidPdf() {
         return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
-                "A supported, non-encrypted PDF of 1 to 100 pages is required");
+                "Envie um PDF sem senha, com 1 a 100 páginas.");
     }
 
     private ApiException unavailable(String reason) {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.INTERNAL_ERROR,
-                "The private contract document is temporarily unavailable", List.of(), reason);
+                "O documento do contrato está temporariamente indisponível.", List.of(), reason);
     }
 
     public record Upload(ContractDocument document, boolean created) { }

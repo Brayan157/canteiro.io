@@ -19,7 +19,7 @@ public record PaymentGatewayWebhook(
         externalEventId = requireText(externalEventId, "A payment gateway webhook external event id is required");
         externalChargeId = requireText(externalChargeId, "A payment gateway webhook external charge id is required");
         if (eventType == null || occurredAt == null || attributes == null) {
-            throw new IllegalArgumentException("A payment gateway webhook event type, occurrence time, and attributes are required");
+            throw new IllegalArgumentException("O webhook do gateway precisa ter tipo do evento, data da ocorrência e atributos.");
         }
         attributes = Map.copyOf(attributes);
     }

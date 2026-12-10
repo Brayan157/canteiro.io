@@ -16,7 +16,7 @@ public final class MeasurementFinancialStatusCalculator {
         BigDecimal amount = money(serviceAmount, "Originated service amount is required");
         BigDecimal billed = money(billedAmount, "Originated service billed amount is required");
         if (billed.compareTo(amount) > 0) {
-            throw new IllegalArgumentException("Originated service billed amount must not exceed its amount");
+            throw new IllegalArgumentException("O valor cobrado do serviço não pode passar do valor dele.");
         }
         return new MeasurementOriginatedServiceFinancialPosition(measurementItemId, contractServiceId, amount, billed,
                 amount.subtract(billed).setScale(2, RoundingMode.HALF_UP));

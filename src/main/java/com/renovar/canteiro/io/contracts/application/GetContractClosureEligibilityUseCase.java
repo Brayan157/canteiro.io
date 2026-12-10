@@ -41,7 +41,7 @@ public class GetContractClosureEligibilityUseCase {
         UUID company = tenants.requireCurrentTenant().companyId();
         auth.requirePermission(AccessModule.CONTRACTS, AccessAction.READ);
         auth.requirePermission(AccessModule.SERVICES, AccessAction.READ);
-        if (pageable.getOffset() > Integer.MAX_VALUE) throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+        if (pageable.getOffset() > Integer.MAX_VALUE) throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         var contract = contracts.findByIdAndCompanyId(contractId, company).orElseThrow(() -> new TenantResourceNotFoundException("Contract"));
         var all = services.findByContractIdAndCompanyId(contractId, company);
         if (serviceId != null && all.stream().noneMatch(s -> s.getId().equals(serviceId))) throw new TenantResourceNotFoundException("Contract service");

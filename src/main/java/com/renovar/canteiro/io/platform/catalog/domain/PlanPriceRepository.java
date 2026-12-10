@@ -15,6 +15,6 @@ public interface PlanPriceRepository {
                 .filter(price -> !price.getValidFrom().isAfter(date))
                 .filter(price -> price.getValidUntil() == null || !price.getValidUntil().isBefore(date))
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No plan price is effective on the requested date"));
+                .orElseThrow(() -> new IllegalStateException("Nenhum preço de plano vale na data pedida."));
     }
 }

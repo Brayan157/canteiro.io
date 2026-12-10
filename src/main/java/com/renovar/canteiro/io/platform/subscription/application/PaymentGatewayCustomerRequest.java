@@ -12,7 +12,7 @@ public record PaymentGatewayCustomerRequest(
 
     public PaymentGatewayCustomerRequest {
         if (companyId == null) {
-            throw new IllegalArgumentException("A payment gateway customer requires a company");
+            throw new IllegalArgumentException("O cliente no gateway precisa estar ligado a uma empresa.");
         }
         name = requireText(name, "A payment gateway customer name is required");
         document = requireText(document, "A payment gateway customer document is required");

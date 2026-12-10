@@ -115,7 +115,7 @@ public class MeasurementRevisionService {
                                                               UUID expectedPreviousVersionId) {
         if (measurement.getStatus() != MeasurementStatus.ACCEPTED && measurement.getStatus() != MeasurementStatus.REJECTED) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Only an accepted or rejected measurement can receive a revision");
+                    "Só medição aceita ou recusada pode ter revisão.");
         }
         MeasurementVersion latestVersion = measurementVersionRepository
                 .findLatestByMeasurementIdAndCompanyId(measurement.getId(), companyId)
@@ -123,11 +123,11 @@ public class MeasurementRevisionService {
         if (latestVersion.getStatus() != MeasurementVersionStatus.ACCEPTED
                 && latestVersion.getStatus() != MeasurementVersionStatus.REJECTED) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Only an accepted or rejected measurement version can originate a revision");
+                    "Só versão aceita ou recusada pode gerar revisão.");
         }
         if (expectedPreviousVersionId != null && !expectedPreviousVersionId.equals(latestVersion.getId())) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Measurement version changed before the revision could be applied");
+                    "A medição foi alterada antes de a revisão ser aplicada. Recarregue a página.");
         }
         return latestVersion;
     }

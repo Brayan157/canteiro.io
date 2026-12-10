@@ -23,7 +23,7 @@ public class EmployeePaymentDataCipher {
         validateSecret(secret);
         if (jwtSecret != null && MessageDigest.isEqual(
                 secret.trim().getBytes(StandardCharsets.UTF_8), jwtSecret.trim().getBytes(StandardCharsets.UTF_8))) {
-            throw new IllegalStateException("Employee payment encryption key must differ from the JWT signing secret");
+            throw new IllegalStateException("A chave dos dados de pagamento precisa ser diferente da chave do JWT.");
         }
         key = keyFrom(secret);
     }
@@ -44,21 +44,21 @@ public class EmployeePaymentDataCipher {
             byte[] encrypted = cipher.doFinal(value.trim().getBytes(StandardCharsets.UTF_8));
             byte[] payload = new byte[iv.length + encrypted.length]; System.arraycopy(iv, 0, payload, 0, iv.length); System.arraycopy(encrypted, 0, payload, iv.length, encrypted.length);
             return Base64.getEncoder().encodeToString(payload);
-        } catch (Exception exception) { throw new IllegalStateException("Employee payment data cannot be encrypted", exception); }
+        } catch (Exception exception) { throw new IllegalStateException("Não foi possível proteger os dados de pagamento do funcionário.", exception); }
     }
 
     public String decrypt(String value) {
         if (value == null || value.isBlank()) return null;
         try {
             byte[] payload = Base64.getDecoder().decode(value);
-            if (payload.length <= 12) throw new IllegalArgumentException("Invalid encrypted employee payment data");
+            if (payload.length <= 12) throw new IllegalArgumentException("Os dados de pagamento do funcionário estão corrompidos.");
             byte[] iv = java.util.Arrays.copyOfRange(payload, 0, 12);
             byte[] encrypted = java.util.Arrays.copyOfRange(payload, 12, payload.length);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
             return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
         } catch (Exception exception) {
-            throw new IllegalStateException("Employee payment data cannot be decrypted", exception);
+            throw new IllegalStateException("Não foi possível ler os dados de pagamento do funcionário.", exception);
         }
     }
 
@@ -66,13 +66,13 @@ public class EmployeePaymentDataCipher {
         try {
             return new SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(secret.trim().getBytes(StandardCharsets.UTF_8)), "AES");
         } catch (Exception exception) {
-            throw new IllegalStateException("Employee payment encryption cannot be configured", exception);
+            throw new IllegalStateException("Não foi possível configurar a proteção dos dados de pagamento.", exception);
         }
     }
 
     private static void validateSecret(String secret) {
         if (secret == null || secret.isBlank() || secret.trim().length() < MINIMUM_SECRET_LENGTH) {
-            throw new IllegalStateException("Employee payment encryption key must contain at least 32 characters");
+            throw new IllegalStateException("A chave dos dados de pagamento precisa ter pelo menos 32 caracteres.");
         }
     }
 }

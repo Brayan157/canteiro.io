@@ -44,10 +44,10 @@ public final class MeasurementDiscount {
         int scale = type == MeasurementDiscountType.FIXED ? 2 : 4;
         BigDecimal normalized = require(value, "Measurement discount value is required").setScale(scale, RoundingMode.HALF_UP);
         if (normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Measurement discount value must be positive");
+            throw new IllegalArgumentException("O desconto da medição precisa ser positivo.");
         }
         if (type == MeasurementDiscountType.PERCENTAGE && normalized.compareTo(new BigDecimal("100.0000")) > 0) {
-            throw new IllegalArgumentException("Measurement percentage discount must not exceed 100");
+            throw new IllegalArgumentException("O desconto percentual da medição não pode passar de 100%.");
         }
         return normalized;
     }

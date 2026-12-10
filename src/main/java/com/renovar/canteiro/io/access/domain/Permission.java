@@ -24,7 +24,7 @@ public final class Permission {
             Instant updatedAt
     ) {
         if (module == null || action == null) {
-            throw new IllegalArgumentException("Permission module and action are required");
+            throw new IllegalArgumentException("Informe o módulo e a ação da permissão.");
         }
         this.id = id;
         this.module = module;

@@ -87,7 +87,7 @@ public class TaxObligationService {
                     .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
             if(title.getStatus()==com.renovar.canteiro.io.receivables.domain.ReceivableStatus.RENEGOTIATED
                 ||title.getStatus()==com.renovar.canteiro.io.receivables.domain.ReceivableStatus.CANCELLED)
-                throw new IllegalStateException("Withholding requires an active, non-renegotiated title");
+                throw new IllegalStateException("A retenção exige um título ativo e não renegociado.");
         }
         validateWithheldCapacity(command, companyId);
         TaxObligation taxObligation = taxObligationRepository.save(TaxObligation.register(
@@ -106,7 +106,7 @@ public class TaxObligationService {
     void validate(CreateTaxObligationCommand command, UUID companyId) {
         if (command == null || command.invoiceId() == null || command.name() == null || command.amount() == null
                 || command.treatment() == null) {
-            throw new IllegalArgumentException("Invoice, tax name, amount and treatment are required");
+            throw new IllegalArgumentException("Informe a NF, o nome do imposto, o valor e o tratamento.");
         }
         Invoice invoice = invoice(companyId, command.invoiceId(), false);
         contract(companyId, invoice.getContractId());
@@ -116,7 +116,7 @@ public class TaxObligationService {
             Receivable receivable = receivableRepository.findByIdAndCompanyId(command.receivableId(), companyId)
                     .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
             if (!receivable.getContractId().equals(invoice.getContractId())) {
-                throw new IllegalArgumentException("Withheld tax receivable must belong to the invoice contract");
+                throw new IllegalArgumentException("O título do imposto retido precisa ser do contrato da NF.");
             }
             validateWithheldCapacity(command, companyId);
         }
@@ -127,7 +127,7 @@ public class TaxObligationService {
             return;
         }
         if (!calculateReceivableBalanceUseCase.calculate(companyId, command.receivableId()).canSettle(command.amount())) {
-            throw new IllegalStateException("Withheld tax exceeds the receivable outstanding amount");
+            throw new IllegalStateException("O imposto retido passa do saldo em aberto do título.");
         }
     }
 
@@ -137,7 +137,7 @@ public class TaxObligationService {
                 : invoiceRepository.findByIdAndCompanyId(invoiceId, companyId))
                 .orElseThrow(() -> new TenantResourceNotFoundException("Invoice"));
         if (invoice.getStatus() != InvoiceStatus.REGISTERED) {
-            throw new IllegalStateException("Taxes can only be recorded for a registered invoice");
+            throw new IllegalStateException("Impostos só podem ser lançados em uma NF registrada.");
         }
         return invoice;
     }

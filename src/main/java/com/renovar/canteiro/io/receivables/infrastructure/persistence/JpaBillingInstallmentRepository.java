@@ -53,7 +53,7 @@ public class JpaBillingInstallmentRepository implements BillingInstallmentReposi
                 case "reference" -> "reference";
                 case "status" -> "status";
                 case "createdAt" -> "created_at";
-                default -> throw new IllegalArgumentException("Sort field is not allowed");
+                default -> throw new IllegalArgumentException("Este campo não pode ser usado na ordenação.");
             };
             orders.add("b." + column + (order.isAscending() ? " asc" : " desc") + " nulls last");
         });

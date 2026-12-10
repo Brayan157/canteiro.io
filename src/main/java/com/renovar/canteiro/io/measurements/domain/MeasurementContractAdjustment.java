@@ -29,7 +29,7 @@ public final class MeasurementContractAdjustment {
         this.contractId = require(contractId, "Measurement adjustment contract is required");
         this.amount = require(amount, "Measurement adjustment amount is required").setScale(2, RoundingMode.HALF_UP);
         if (this.amount.signum() <= 0) {
-            throw new IllegalArgumentException("Measurement adjustment amount must be positive");
+            throw new IllegalArgumentException("O ajuste da medição precisa ser positivo.");
         }
         this.createdAt = createdAt;
     }

@@ -57,7 +57,7 @@ public class ReadRealizedCashUseCase {
 
     Result read(UUID workId, LocalDate from, LocalDate to, boolean readReceipts, boolean readPayments) {
         UUID companyId = tenants.requireCurrentTenant().companyId();
-        if (!readReceipts && !readPayments) throw new AccessDeniedException("Cash movement requires a financial read permission.");
+        if (!readReceipts && !readPayments) throw new AccessDeniedException("A movimentação de caixa exige permissão de leitura financeira.");
         if (workId != null) {
             authorization.requirePermission(AccessModule.WORKS, AccessAction.READ);
             works.findByIdAndCompanyId(workId, companyId).orElseThrow(() -> new TenantResourceNotFoundException("Work"));

@@ -67,20 +67,20 @@ public final class TaxObligation {
 
     private void validateTreatmentLinks() {
         if (treatment == TaxTreatment.PAYABLE_BY_COMPANY && (receivableId != null || dueOn == null)) {
-            throw new IllegalArgumentException("Company-payable tax requires a due date and no receivable");
+            throw new IllegalArgumentException("Imposto a pagar pela empresa exige vencimento e não pode ter título a receber.");
         }
         if (treatment == TaxTreatment.WITHHELD_BY_CUSTOMER && receivableId == null) {
-            throw new IllegalArgumentException("Withheld tax requires the receivable it reduces");
+            throw new IllegalArgumentException("Informe o título que o imposto retido reduz.");
         }
         if (treatment == TaxTreatment.INFORMATIONAL && receivableId != null) {
-            throw new IllegalArgumentException("Informational tax must not reference a receivable");
+            throw new IllegalArgumentException("Imposto informativo não pode ter título a receber.");
         }
     }
 
     private static BigDecimal positiveAmount(BigDecimal value) {
         BigDecimal normalized = require(value, "Tax obligation amount is required").setScale(2, RoundingMode.HALF_UP);
         if (normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Tax obligation amount must be positive");
+            throw new IllegalArgumentException("O valor do imposto precisa ser positivo.");
         }
         return normalized;
     }

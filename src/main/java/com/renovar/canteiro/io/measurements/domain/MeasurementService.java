@@ -21,7 +21,7 @@ public final class MeasurementService {
         this.companyId = require(companyId, "Measurement service company is required");
         this.measurementVersionId = require(measurementVersionId, "Measurement service version is required");
         this.serviceTitle = requireTitle(serviceTitle);
-        if (sortOrder < 1) throw new IllegalArgumentException("Measurement service sort order must be positive");
+        if (sortOrder < 1) throw new IllegalArgumentException("A ordem do serviço precisa ser positiva.");
         this.sortOrder = sortOrder;
         this.createdAt = createdAt;
     }
@@ -36,7 +36,7 @@ public final class MeasurementService {
     }
 
     private static String requireTitle(String value) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException("Measurement service title is required");
+        if (value == null || value.isBlank()) throw new IllegalArgumentException("Informe o título do serviço.");
         return value.trim();
     }
 

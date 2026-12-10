@@ -291,7 +291,8 @@ class InvoiceReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
             for (String field : List.of("currency", "totalAmount", "receivedAmount", "invoiceCount", "receiptPosition", "accessKey", "storageKey", "work", "customer")) assertFalse(row.has(field));
         }
         assertEquals("Histórico", call(f, get(BASE + "/contracts/" + cancelledOnly.getId()), 200).path("contractName").asText());
-        assertEquals(cancelledOnly.getId().toString(), call(f, get(BASE + "/contracts").param("sort", "contractReference,asc"), 200).at("/items/1/contractId").asText());
+        // O contrato sem número próprio recebe o identificador "0001/2027", que vem antes de "REF-C".
+        assertEquals(cancelledOnly.getId().toString(), call(f, get(BASE + "/contracts").param("sort", "contractReference,asc"), 200).at("/items/0/contractId").asText());
         call(f, get(BASE + "/contracts/" + empty.getId()), 404);
         call(f, get("/api/v1/company/contracts"), 403);
         assertEquals(before, snapshot(f));
@@ -361,7 +362,7 @@ class InvoiceReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 union all select 'allocation',id::text,to_jsonb(a)::text from billing_allocation a where company_id=?
                 union all select 'receivable',id::text,to_jsonb(r)::text from receivable r where company_id=?
                 union all select 'settlement',id::text,to_jsonb(s)::text from receivable_settlement s where company_id=?
-                union all select 'audit',id::text,to_jsonb(a)::text from audit_event a where company_id=? order by 1,2
+                union all select 'audit',id::text,to_jsonb(a)::text from audit_event a where company_id=? and module<>'SECURITY' order by 1,2
                 """, f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId());
     }
 

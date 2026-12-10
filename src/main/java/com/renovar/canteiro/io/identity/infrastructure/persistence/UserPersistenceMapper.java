@@ -13,10 +13,12 @@ public class UserPersistenceMapper {
                     user.getPasswordHash(), user.getPasswordChangedAt(), user.getActivatedAt(), user.getStatus()
             );
         }
+        entity.updateDisplayName(user.getDisplayName());
         return entity;
     }
 
     public void updateJpaEntity(UserJpaEntity entity, User user) {
+        entity.updateDisplayName(user.getDisplayName());
         if (user.getPasswordHash() != null) {
             entity.updateCredentials(
                     user.getPasswordHash(), user.getPasswordChangedAt(), user.getActivatedAt(), user.getStatus()
@@ -27,7 +29,7 @@ public class UserPersistenceMapper {
     }
 
     public User toDomain(UserJpaEntity entity) {
-        return User.rehydrate(
+        User user = User.rehydrate(
                 entity.getId(),
                 entity.getEmail(),
                 entity.getUserType(),
@@ -38,5 +40,7 @@ public class UserPersistenceMapper {
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
         );
+        user.rename(entity.getDisplayName());
+        return user;
     }
 }

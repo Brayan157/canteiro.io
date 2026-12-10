@@ -13,9 +13,9 @@ public class SupportAuthorizationService {
 
     public void requireAllowed(SupportOperation operation) {
         supportTargetContextHolder.currentTarget()
-                .orElseThrow(() -> new AccessDeniedException("A platform support target context is required"));
+                .orElseThrow(() -> new AccessDeniedException("Informe a empresa atendida pelo suporte."));
         if (!isAllowed(operation)) {
-            throw new AccessDeniedException("Platform support is not allowed to perform this operation");
+            throw new AccessDeniedException("O suporte da plataforma não pode fazer esta operação.");
         }
     }
 

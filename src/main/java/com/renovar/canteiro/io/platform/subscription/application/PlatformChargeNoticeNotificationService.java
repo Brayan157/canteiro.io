@@ -30,7 +30,7 @@ public class PlatformChargeNoticeNotificationService {
         for (PlatformChargeNotice notice : notices) {
             try {
                 PlatformCharge charge = platformChargeRepository.findById(notice.getChargeId())
-                        .orElseThrow(() -> new IllegalStateException("Platform charge was not found"));
+                        .orElseThrow(() -> new IllegalStateException("Cobrança da plataforma não encontrada."));
                 if (!charge.isUnpaidOn(LocalDate.now(clock))) {
                     deliveryLifecycleService.cancel(notice.getId());
                     cancelled++;

@@ -20,7 +20,7 @@ public class JpaCompanyUserRepository implements CompanyUserRepository {
     @Override
     public CompanyUser save(CompanyUser companyUser) {
         if (companyUser.getId() != null) {
-            throw new IllegalStateException("Company user links are immutable");
+            throw new IllegalStateException("O vínculo do usuário com a empresa não pode ser alterado.");
         }
         return companyUserPersistenceMapper.toDomain(
                 companyUserJpaRepository.save(companyUserPersistenceMapper.toJpaEntity(companyUser))

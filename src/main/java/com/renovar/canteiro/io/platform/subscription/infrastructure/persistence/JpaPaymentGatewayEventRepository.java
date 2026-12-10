@@ -33,7 +33,7 @@ public class JpaPaymentGatewayEventRepository implements PaymentGatewayEventRepo
             return mapper.toDomain(repository.saveAndFlush(mapper.toJpaEntity(event)));
         }
         PaymentGatewayEventJpaEntity entity = repository.findById(event.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Payment gateway event does not exist"));
+                .orElseThrow(() -> new IllegalArgumentException("O evento do gateway não existe."));
         entity.updateProcessing(event.getStatus(), event.getProcessedAt(), event.getFailureReason());
         return mapper.toDomain(repository.saveAndFlush(entity));
     }

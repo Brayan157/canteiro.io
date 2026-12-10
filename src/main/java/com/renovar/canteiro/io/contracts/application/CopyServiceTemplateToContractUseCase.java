@@ -27,7 +27,7 @@ public class CopyServiceTemplateToContractUseCase {
         ServiceTemplate template = serviceTemplateRepository.findByIdAndCompanyId(serviceTemplateId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Service template"));
         if (!template.isActive()) {
-            throw new IllegalStateException("An inactive service template cannot be copied");
+            throw new IllegalStateException("Um modelo de serviço inativo não pode ser copiado.");
         }
         return contractServiceRepository.save(ContractService.copyOf(companyId, contractId, template));
     }

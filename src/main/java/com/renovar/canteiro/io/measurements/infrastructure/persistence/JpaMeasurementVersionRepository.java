@@ -30,7 +30,7 @@ public class JpaMeasurementVersionRepository implements MeasurementVersionReposi
         }
         MeasurementVersionJpaEntity existing = measurementVersionJpaRepository
                 .findWithLockByIdAndCompanyId(measurementVersion.getId(), measurementVersion.getCompanyId())
-                .orElseThrow(() -> new IllegalArgumentException("Measurement version does not exist"));
+                .orElseThrow(() -> new IllegalArgumentException("A versão da medição não existe."));
         if (existing.getLockVersion() != measurementVersion.getLockVersion()) {
             throw new ObjectOptimisticLockingFailureException(MeasurementVersionJpaEntity.class, measurementVersion.getId());
         }

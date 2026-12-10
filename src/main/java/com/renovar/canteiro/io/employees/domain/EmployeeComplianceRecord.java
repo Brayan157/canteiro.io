@@ -22,7 +22,7 @@ public record EmployeeComplianceRecord(UUID id, String title, String issuer, Exa
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is unavailable", ex);
+            throw new IllegalStateException("SHA-256 não está disponível.", ex);
         }
     }
 

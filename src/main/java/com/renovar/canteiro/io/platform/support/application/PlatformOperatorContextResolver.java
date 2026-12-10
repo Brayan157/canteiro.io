@@ -23,7 +23,7 @@ public class PlatformOperatorContextResolver {
     public Optional<PlatformOperatorContext> resolve(UUID authenticatedUserId) {
         var user = userRepository.findById(authenticatedUserId)
                 .filter(currentUser -> currentUser.getStatus() == UserStatus.ACTIVE)
-                .orElseThrow(() -> new PlatformAuthenticationException("Authenticated user is inactive or does not exist"));
+                .orElseThrow(() -> new PlatformAuthenticationException("O usuário está inativo ou não existe."));
         if (user.getUserType() != UserType.PLATFORM) {
             return Optional.empty();
         }
@@ -34,7 +34,7 @@ public class PlatformOperatorContextResolver {
                         platformUser.getGlobalRole()
                 ))
                 .or(() -> {
-                    throw new PlatformAuthenticationException("Platform user does not have a global role link");
+                    throw new PlatformAuthenticationException("O usuário da plataforma não tem papel.");
                 });
     }
 }

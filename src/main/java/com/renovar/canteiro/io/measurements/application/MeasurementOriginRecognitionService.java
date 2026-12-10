@@ -71,7 +71,7 @@ public class MeasurementOriginRecognitionService {
                 boolean touched=c.getMeasurementItemIds().stream().map(id->root(company,id)).anyMatch(entry.getValue()::contains);
                 if(touched&&allocations.findByMeasurementContractCompositionIdAndCompanyId(c.getId(),company).stream().anyMatch(a->a.getStatus()==BillingAllocationStatus.ACTIVE))
                     throw new ApiException(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,
-                        "Cancel or reverse active billing of the reduced origin before accepting this corrective revision");
+                        "Cancele ou estorne as cobranças da origem reduzida antes de aceitar esta revisão.");
             }
         }
     }
@@ -98,7 +98,7 @@ public class MeasurementOriginRecognitionService {
             for(MeasurementItem item:serviceItems) {
                 BigDecimal share=shares.getOrDefault(item.getId(),zero());
                 UUID root=root(company,item.getId());
-                if(!uniqueRoots.add(root)) throw new ApiException(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,"A corrective root occurs more than once");
+                if(!uniqueRoots.add(root)) throw new ApiException(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,"A mesma origem corretiva aparece mais de uma vez.");
                 continuity.saveRecognition(new MeasurementItemRecognition(company,version.getMeasurementId(),version.getId(),item.getId(),
                     root,sid,item.isActive()?item.getTotalAmount():zero(),item.isActive()?item.getTotalAmount().subtract(share):zero(),
                     item.isActive()?item.getTotalWeightKg():null,item.isActive(),version.getVersionNumber()));

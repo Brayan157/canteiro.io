@@ -92,7 +92,7 @@ public class MeasurementCancellationService {
     private void validateCanCancel(Measurement measurement) {
         if (measurement.getContractId() != null) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Measurement linked to a contract cannot be cancelled");
+                    "Medição vinculada a contrato não pode ser cancelada.");
         }
     }
 

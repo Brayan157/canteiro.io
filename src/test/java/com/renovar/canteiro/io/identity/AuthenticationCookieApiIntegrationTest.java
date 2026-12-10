@@ -38,6 +38,9 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
     private MockMvc mockMvc;
 
     @Autowired
+    private org.springframework.security.oauth2.jwt.JwtDecoder jwtDecoder;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -83,6 +86,13 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
         assertNotEquals(firstCookie.getValue(), rotatedCookie.getValue());
         assertEquals(firstCookie.getMaxAge(), rotatedCookie.getMaxAge());
 
+        // Access tokens da mesma sessão continuam válidos após a renovação e caem juntos no logout.
+        String firstAccess = com.jayway.jsonpath.JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
+        String rotatedAccess = com.jayway.jsonpath.JsonPath.read(refresh.getResponse().getContentAsString(), "$.accessToken");
+        for (String access : java.util.List.of(firstAccess, rotatedAccess)) {
+            jwtDecoder.decode(access);
+        }
+
         MvcResult logout = mockMvc.perform(post("/api/v1/auth/logout")
                         .cookie(rotatedCookie)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -91,6 +101,9 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
                 .andReturn();
 
         assertEquals(0, requireRefreshCookie(logout).getMaxAge());
+        for (String access : java.util.List.of(firstAccess, rotatedAccess)) {
+            org.junit.jupiter.api.Assertions.assertThrows(org.springframework.security.oauth2.jwt.JwtValidationException.class, () -> jwtDecoder.decode(access));
+        }
 
         mockMvc.perform(post("/api/v1/auth/refresh").cookie(rotatedCookie)
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -145,7 +158,7 @@ class AuthenticationCookieApiIntegrationTest extends AbstractPostgresIntegration
         for (int i = 0; i < 5; i++) {
             var response = attempt(email, "Wrong-password", origin).getResponse();
             assertEquals(401, response.getStatus());
-            assertTrue(response.getContentAsString().contains("Invalid email or password"));
+            assertTrue(response.getContentAsString().contains("E-mail ou senha incorretos."));
         }
         for (int i = 5; i < 30; i++) {
             assertLimited(attempt(email, "Wrong-password", origin), 60);

@@ -69,7 +69,7 @@ public class EmployeeComplianceAttachmentService {
         try (var stream = file.getInputStream()) {
             content = ComplianceAttachmentContent.read(stream, kind);
         } catch (IOException exception) {
-            throw new IllegalArgumentException("Cannot read attachment");
+            throw new IllegalArgumentException("Não foi possível ler o anexo.");
         }
         var previous = attachments.find(scope);
         if (previous.isPresent()) {
@@ -78,7 +78,7 @@ public class EmployeeComplianceAttachmentService {
                     && Arrays.equals(bytes(scope, current), content.bytes())) {
                 return new Upload(current, false);
             }
-            throw conflict("The record already has an attachment");
+            throw conflict("Este registro já tem anexo.");
         }
         var attachment = new EmployeeComplianceAttachment(UUID.randomUUID(), content.contentType(), content.bytes().length,
                 Status.QUARANTINED, clock.instant());
@@ -132,7 +132,7 @@ public class EmployeeComplianceAttachmentService {
         var scope = scope(kind, employeeId, recordId, false);
         var current = attachment(scope);
         if (current.status() != Status.AVAILABLE) {
-            throw conflict("The attachment is unavailable for download");
+            throw conflict("O anexo não está disponível para download.");
         }
         byte[] content = bytes(scope, current);
         record(scope, current, AuditAction.VIEW_SENSITIVE);
@@ -167,7 +167,7 @@ public class EmployeeComplianceAttachmentService {
         };
         var cipher = ciphers.get(bean);
         if (cipher == null) {
-            throw new IllegalStateException("The attachment cipher is not configured");
+            throw new IllegalStateException("A proteção de anexos não está configurada.");
         }
         return cipher;
     }

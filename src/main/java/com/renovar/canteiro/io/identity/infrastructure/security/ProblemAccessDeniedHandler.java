@@ -27,7 +27,7 @@ public class ProblemAccessDeniedHandler implements AccessDeniedHandler {
 
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException exception) throws IOException {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Access is denied.");
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Acesso negado.");
         problem.setType(URI.create("urn:canteiro:problem:access_denied"));
         problem.setTitle(ErrorCode.ACCESS_DENIED.name());
         problem.setProperty("code", ErrorCode.ACCESS_DENIED.name());

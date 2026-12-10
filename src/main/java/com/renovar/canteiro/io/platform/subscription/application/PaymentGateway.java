@@ -17,4 +17,9 @@ public interface PaymentGateway {
     PaymentGatewayChargeStatus findChargeStatus(String externalChargeId);
 
     PaymentGatewayWebhook verifyAndParseWebhook(PaymentGatewayWebhookRequest request);
+
+    /** Informa ao gateway que a cobrança foi paga por fora (Pix direto, transferência, dinheiro), para ele parar de cobrar. */
+    default void confirmReceivedOutside(String externalChargeId, java.time.LocalDate paidOn, java.math.BigDecimal amount) {
+        throw new UnsupportedOperationException("Este gateway não aceita baixa manual.");
+    }
 }

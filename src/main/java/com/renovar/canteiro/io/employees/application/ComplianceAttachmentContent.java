@@ -82,7 +82,7 @@ record ComplianceAttachmentContent(byte[] bytes, String contentType) {
 
     private static ApiException invalid(Kind kind) {
         String detail = switch (kind) {
-            case ASO -> "A valid PDF, JPEG or PNG is required within the supported document or image dimensions";
+            case ASO -> "Envie um PDF, JPEG ou PNG válido, dentro do tamanho aceito.";
             case CERTIFICATE -> "A valid PDF certificate of up to ten pages is required";
             case OCCUPATIONAL_EXAM -> "A valid PDF of up to ten pages is required";
         };
@@ -91,6 +91,6 @@ record ComplianceAttachmentContent(byte[] bytes, String contentType) {
 
     private static ApiException tooLarge() {
         return new ApiException(HttpStatus.CONTENT_TOO_LARGE, ErrorCode.BUSINESS_RULE_VIOLATION,
-                "Attachment exceeds the supported file size");
+                "O anexo passa do tamanho máximo.");
     }
 }

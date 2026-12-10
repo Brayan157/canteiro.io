@@ -66,8 +66,8 @@ class AuthenticatedUserApiIntegrationTest extends AbstractPostgresIntegrationTes
     @Test
     void returnsTrustedCompanyIdentityRolesPermissionsAndEffectiveAccess() throws Exception {
         Company company = companyRepository.save(Company.create(
-                "Renovar Engenharia Ltda.", "Renovar Engenharia", "12345678000199",
-                "financeiro@renovar.example", null, null, null
+                "Renovar Engenharia Ltda.", "Renovar Engenharia", String.format("%014d", java.util.concurrent.ThreadLocalRandom.current().nextLong(100_000_000_000_000L)),
+                "financeiro-" + java.util.UUID.randomUUID() + "@renovar.example", null, null, null
         ));
         User user = User.create("owner@renovar.example", UserType.COMPANY);
         user.activate(passwordHasher.hash(PASSWORD), Instant.now());

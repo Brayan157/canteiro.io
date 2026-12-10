@@ -18,7 +18,7 @@ public class ThreadLocalSupportTargetContextHolder implements SupportTargetConte
 
     @Override
     public SupportTargetContext requireCurrentTarget() {
-        return currentTarget().orElseThrow(() -> new IllegalStateException("A platform support target context is required"));
+        return currentTarget().orElseThrow(() -> new IllegalStateException("Informe a empresa atendida pelo suporte."));
     }
 
     @Override

@@ -33,6 +33,7 @@ public class PreviewInvoiceXmlUseCase {
     private final NfseXmlPreviewParser parser;
     private final ReadInvoiceCoverageUseCase coverage;
     private final AuditEventRecorder audit;
+    private final com.renovar.canteiro.io.contracts.application.ContractAuthorizedTomadorService authorizedTomadores;
     @Transactional
     public View preview(UUID contractId,UUID installmentId,byte[] bytes){
         authorization.requirePermission(AccessModule.INVOICES,AccessAction.READ);
@@ -59,6 +60,19 @@ public class PreviewInvoiceXmlUseCase {
         String customer=customers.findByIdAndCompanyId(work.getFinalCustomerId(),company).orElseThrow(()->new TenantResourceNotFoundException("Final customer")).getDocument();
         var issuerMatch=match(parsed.issuerDocument(),issuer);var customerMatch=match(parsed.customerDocument(),customer);
         var issues=new ArrayList<>(parsed.issues());
+        if(customerMatch==PartyMatch.MISMATCH){
+            // Outra empresa autorizada no contrato (com justificativa e auditoria) pode receber a NF.
+            String reported=normalize(parsed.customerDocument());
+            String authorizedName=authorizedTomadores.activeDocuments(company,contract.getId()).get(reported);
+            if(authorizedName!=null){
+                customerMatch=PartyMatch.MATCH;
+                issues.add(new NfseXmlPreviewParser.Issue("CUSTOMER_AUTHORIZED_TOMADOR","partyChecks.customer","Invoice issued to "+authorizedName+", a company authorized on this contract instead of the work customer",false));
+            }else if(sameCnpjRoot(reported,normalize(customer))){
+                // Filial do mesmo CNPJ: mesma pessoa jurídica; passa com aviso.
+                customerMatch=PartyMatch.MATCH;
+                issues.add(new NfseXmlPreviewParser.Issue("CUSTOMER_SAME_CNPJ_ROOT","partyChecks.customer","Invoice issued to another branch of the work customer (same CNPJ root)",false));
+            }
+        }
         if(issuerMatch!=PartyMatch.MATCH)issues.add(new NfseXmlPreviewParser.Issue("ISSUER_"+issuerMatch,"partyChecks.issuer","Issuer must be reviewed against the authenticated company",true));
         if(customerMatch!=PartyMatch.MATCH)issues.add(new NfseXmlPreviewParser.Issue("CUSTOMER_"+customerMatch,"partyChecks.customer","Customer must be reviewed against the selected contract chain",true));
         if(contract.getCurrency()!=com.renovar.canteiro.io.shared.domain.CurrencyCode.BRL)
@@ -69,6 +83,7 @@ public class PreviewInvoiceXmlUseCase {
         if(reported==null||expected==null||expected.isBlank())return PartyMatch.UNDETERMINED;
         return normalize(reported).equals(normalize(expected))?PartyMatch.MATCH:PartyMatch.MISMATCH;
     }
+    private boolean sameCnpjRoot(String a,String b){return a.length()==14&&b.length()==14&&a.substring(0,8).equals(b.substring(0,8))&&a.matches("[0-9]+")&&b.matches("[0-9]+");}
     private String normalize(String value){return value.replaceAll("[^A-Za-z0-9]","").toUpperCase(java.util.Locale.ROOT);}
     public record View(UUID contractId,String currency,ChangeAuthorizationMode mode,NfseXmlPreviewParser.Parsed parsed,PartyMatch issuerMatch,
             PartyMatch customerMatch,ReadInvoiceCoverageUseCase.View billingContext,java.util.List<NfseXmlPreviewParser.Issue> issues) { }

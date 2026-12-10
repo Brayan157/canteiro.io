@@ -15,6 +15,7 @@ public final class User {
     private String passwordHash;
     private Instant passwordChangedAt;
     private Instant activatedAt;
+    private String displayName;
     private final Instant createdAt;
     private final Instant updatedAt;
 
@@ -60,10 +61,10 @@ public final class User {
 
     public void activate(String passwordHash, Instant activatedAt) {
         if (status != UserStatus.PENDING_ACTIVATION) {
-            throw new IllegalStateException("Only pending users can be activated");
+            throw new IllegalStateException("Esta conta já foi ativada.");
         }
         if (passwordHash == null || passwordHash.isBlank()) {
-            throw new IllegalArgumentException("Password hash is required for activation");
+            throw new IllegalArgumentException("Informe a senha para ativar a conta.");
         }
 
         this.passwordHash = passwordHash;
@@ -74,10 +75,10 @@ public final class User {
 
     public void changePassword(String passwordHash, Instant changedAt) {
         if (status != UserStatus.ACTIVE) {
-            throw new IllegalStateException("Only active users can change their password");
+            throw new IllegalStateException("Só usuários ativos podem trocar a senha.");
         }
         if (passwordHash == null || passwordHash.isBlank()) {
-            throw new IllegalArgumentException("Password hash is required");
+            throw new IllegalArgumentException("Informe a senha.");
         }
 
         this.passwordHash = passwordHash;
@@ -88,16 +89,28 @@ public final class User {
      * Reativa um usuário desativado. Quem já tinha senha volta ativo; quem nunca ativou a conta volta a
      * aguardar ativação (precisa de um novo convite).
      */
+    public static final int MAX_DISPLAY_NAME = 120;
+
+    /** Nome de exibição; nunca o e-mail. Nulo ou vazio apaga. */
+    public void rename(String name) {
+        String clean = name == null ? "" : name.strip().replaceAll("\\s+", " ");
+        if (clean.isEmpty()) { this.displayName = null; return; }
+        if (clean.length() < 2 || clean.length() > MAX_DISPLAY_NAME || clean.contains("@")) {
+            throw new IllegalArgumentException("Informe um nome de 2 a 120 caracteres, sem e-mail.");
+        }
+        this.displayName = clean;
+    }
+
     public void reactivate() {
         if (status != UserStatus.INACTIVE) {
-            throw new IllegalStateException("Only inactive users can be reactivated");
+            throw new IllegalStateException("Só usuários inativos podem ser reativados.");
         }
         this.status = passwordHash == null ? UserStatus.PENDING_ACTIVATION : UserStatus.ACTIVE;
     }
 
     public void deactivate() {
         if (status != UserStatus.ACTIVE && status != UserStatus.PENDING_ACTIVATION) {
-            throw new IllegalStateException("Only active or pending users can be deactivated");
+            throw new IllegalStateException("Só usuários ativos ou pendentes podem ser desativados.");
         }
         this.status = UserStatus.INACTIVE;
     }

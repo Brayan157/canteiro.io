@@ -60,7 +60,7 @@ public class MeasurementCompositionProgressService {
         auth.requirePermission(AccessModule.MEASUREMENTS,AccessAction.READ);
         if(auth.changeAuthorizationIfAllowed(AccessModule.SERVICES,ChangeOperation.CREATE).isEmpty()
                 &&auth.changeAuthorizationIfAllowed(AccessModule.SERVICES,ChangeOperation.UPDATE).isEmpty())
-            throw new org.springframework.security.access.AccessDeniedException("SERVICES change authorization is required");
+            throw new org.springframework.security.access.AccessDeniedException("É preciso ter permissão para alterar serviços.");
         coordinator.coordinate(mid);return inspect(mid);
     }
 }

@@ -62,7 +62,7 @@ public final class PaymentGatewayEvent {
             Instant receivedAt
     ) {
         if (webhook == null) {
-            throw new IllegalArgumentException("A verified payment gateway webhook is required");
+            throw new IllegalArgumentException("O webhook do gateway não foi verificado.");
         }
         return new PaymentGatewayEvent(
                 null, provider, webhook.externalEventId(), webhook.externalChargeId(), webhook.eventType(),

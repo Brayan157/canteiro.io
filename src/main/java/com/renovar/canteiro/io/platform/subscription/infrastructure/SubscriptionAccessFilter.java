@@ -27,6 +27,8 @@ import java.util.Set;
 public class SubscriptionAccessFilter extends OncePerRequestFilter {
 
     private static final String COMPANY_ROUTE = "/api/v1/company";
+    /** A empresa bloqueada ainda precisa ver as faturas para conseguir pagar. */
+    private static final String SUBSCRIPTION_ROUTE = "/api/v1/company/subscription";
     private static final Set<String> READ_ONLY_METHODS = Set.of(
             HttpMethod.GET.name(), HttpMethod.HEAD.name(), HttpMethod.OPTIONS.name()
     );
@@ -54,6 +56,10 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             return;
         }
         SubscriptionAccessLevel accessLevel = companySubscriptionAccessService.resolveAccessLevel(tenant.get().companyId());
+        if (isSubscriptionRead(request)) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         if (accessLevel == SubscriptionAccessLevel.BLOCKED) {
             writeAccessDenied(response, request, "Company access is blocked because of overdue subscription charges.");
             return;
@@ -68,6 +74,12 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
     private boolean isReadOnly(SubscriptionAccessLevel accessLevel) {
         return accessLevel == SubscriptionAccessLevel.READ_ONLY
                 || accessLevel == SubscriptionAccessLevel.DELINQUENT_READ_ONLY;
+    }
+
+    private boolean isSubscriptionRead(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return READ_ONLY_METHODS.contains(request.getMethod())
+                && (SUBSCRIPTION_ROUTE.equals(uri) || uri.startsWith(SUBSCRIPTION_ROUTE + "/"));
     }
 
     private boolean isCompanyRoute(String requestUri) {

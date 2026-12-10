@@ -68,6 +68,7 @@ class DownloadCorsHttpIntegrationTest extends AbstractPostgresIntegrationTest {
     @Autowired private CompanyUserRepository memberships;
     @Autowired private PasswordHasher passwords;
     @Autowired private AccessTokenIssuer tokens;
+    @Autowired private com.renovar.canteiro.io.identity.domain.RefreshTokenRepository refreshTokens;
     @Autowired private RoleRepository roles;
     @Autowired private PermissionRepository permissions;
     @Autowired private RolePermissionRepository rolePermissions;
@@ -236,6 +237,8 @@ class DownloadCorsHttpIntegrationTest extends AbstractPostgresIntegrationTest {
             rolePermissions.save(RolePermission.create(role.getId(), permission.getId()));
             userRoles.save(UserRole.create(user.getId(), role.getId(), target.getId()));
         }
-        return tokens.issue(user);
+        UUID session = UUID.randomUUID();
+        refreshTokens.save(com.renovar.canteiro.io.identity.domain.RefreshToken.create(user.getId(), session, suffix, Instant.now().plusSeconds(3600), false));
+        return tokens.issue(user, session);
     }
 }

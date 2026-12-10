@@ -23,7 +23,7 @@ public class JpaPlanRepository implements PlanRepository {
             return planPersistenceMapper.toDomain(planJpaRepository.save(planPersistenceMapper.toJpaEntity(plan)));
         }
         PlanJpaEntity entity = planJpaRepository.findById(plan.getId())
-                .orElseThrow(() -> new IllegalStateException("Plan must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O plano não existe."));
         planPersistenceMapper.updateJpaEntity(entity, plan);
         return planPersistenceMapper.toDomain(planJpaRepository.save(entity));
     }

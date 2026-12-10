@@ -48,7 +48,7 @@ public class ContractDocumentController {
 
     @PostMapping(value = {EMPLOYMENT, COMMERCIAL}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ApiResponse(responseCode = "201", description = "PDF stored", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "200", description = "Same PDF already stored", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "Este PDF já foi enviado.", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail")
     @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail")
     @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail")

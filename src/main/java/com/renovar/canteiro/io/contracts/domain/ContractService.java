@@ -44,23 +44,23 @@ public final class ContractService {
         this.unitPrice = requireNonNegative(unitPrice, "Contract service unit price must not be negative", 2);
         this.grossAmount = calculateGrossAmount(this.quantity, this.unitPrice);
         if (grossAmount != null && this.grossAmount.compareTo(requireNonNegative(grossAmount,
-                "Contract service gross amount must not be negative", 2)) != 0) {
-            throw new IllegalArgumentException("Contract service gross amount must equal quantity times unit price");
+                "O valor bruto do serviço não pode ser negativo.", 2)) != 0) {
+            throw new IllegalArgumentException("O valor bruto do serviço precisa ser a quantidade vezes o preço unitário.");
         }
         if (discountType == null && discountValue != null) {
-            throw new IllegalArgumentException("Contract service discount type is required when a discount value is provided");
+            throw new IllegalArgumentException("Informe o tipo do desconto do serviço.");
         }
         this.discountType = discountType;
         this.discountValue = discountType == null ? null : requireDiscountValue(discountType, discountValue);
         this.discountAmount = calculateDiscountAmount(this.grossAmount, this.discountType, this.discountValue);
         this.netAmount = this.grossAmount.subtract(this.discountAmount).setScale(2, RoundingMode.HALF_UP);
         if (discountAmount != null && this.discountAmount.compareTo(requireNonNegative(discountAmount,
-                "Contract service discount amount must not be negative", 2)) != 0) {
-            throw new IllegalArgumentException("Contract service discount amount is inconsistent");
+                "O desconto do serviço não pode ser negativo.", 2)) != 0) {
+            throw new IllegalArgumentException("O desconto do serviço está inconsistente.");
         }
         if (netAmount != null && this.netAmount.compareTo(requireNonNegative(netAmount,
-                "Contract service net amount must not be negative", 2)) != 0) {
-            throw new IllegalArgumentException("Contract service net amount is inconsistent");
+                "O valor líquido do serviço não pode ser negativo.", 2)) != 0) {
+            throw new IllegalArgumentException("O valor líquido do serviço está inconsistente.");
         }
         this.measurementCompositionAmount = measurementCompositionAmount == null ? BigDecimal.ZERO.setScale(2)
                 : requireNonNegative(measurementCompositionAmount,
@@ -135,7 +135,7 @@ public final class ContractService {
     public ContractService withReversedMeasurementComposition(BigDecimal amount) {
         BigDecimal reduction = requireNonNegative(amount, "Measurement reversal must not be negative", 2);
         BigDecimal resulting = measurementCompositionAmount.subtract(reduction);
-        if (resulting.signum() < 0) throw new IllegalStateException("Measurement reversal exceeds the commercial position");
+        if (resulting.signum() < 0) throw new IllegalStateException("O estorno passa do valor comercial da medição.");
         return new ContractService(id, companyId, contractId, sourceServiceTemplateId, name, description, status,
                 quantity, unitPrice, null, discountType, discountValue, null, null, resulting, createdAt, updatedAt);
     }
@@ -183,7 +183,7 @@ public final class ContractService {
         }
         BigDecimal percentage = requirePositive(normalized, "Contract service percentage discount must be positive", 4);
         if (percentage.compareTo(new BigDecimal("100.0000")) > 0) {
-            throw new IllegalArgumentException("Contract service percentage discount must not exceed 100");
+            throw new IllegalArgumentException("O desconto percentual do serviço não pode passar de 100%.");
         }
         return percentage;
     }
@@ -196,7 +196,7 @@ public final class ContractService {
                 ? value
                 : grossAmount.multiply(value).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         if (amount.compareTo(grossAmount) > 0) {
-            throw new IllegalArgumentException("Contract service discount must not exceed gross amount");
+            throw new IllegalArgumentException("O desconto do serviço não pode passar do valor bruto.");
         }
         return amount.setScale(2, RoundingMode.HALF_UP);
     }

@@ -45,14 +45,14 @@ public final class BillingAllocation {
         this.measurementContractCompositionId = validateComposition(type, measurementContractCompositionId);
         this.allocatedAmount = validateAmount(type, allocatedAmount);
         if ((netBillingGrossAmount == null) != (netBillingDiscountAmount == null)) {
-            throw new IllegalArgumentException("Net billing gross and discount basis must be provided together");
+            throw new IllegalArgumentException("Informe o valor bruto e o desconto juntos.");
         }
         this.netBillingGrossAmount = netBillingGrossAmount == null ? null : netBillingGrossAmount.setScale(2, RoundingMode.UNNECESSARY);
         this.netBillingDiscountAmount = netBillingDiscountAmount == null ? null : netBillingDiscountAmount.setScale(2, RoundingMode.UNNECESSARY);
         if (this.netBillingGrossAmount != null && (type != BillingAllocationType.SERVICE
                 || this.netBillingDiscountAmount.signum() < 0
                 || this.netBillingGrossAmount.subtract(this.netBillingDiscountAmount).compareTo(this.allocatedAmount) != 0)) {
-            throw new IllegalArgumentException("Net billing basis must equal the positive net amount plus its contract discount");
+            throw new IllegalArgumentException("A base da cobrança precisa ser o valor líquido mais o desconto do contrato.");
         }
         this.status = require(status, "Billing allocation status is required");
         this.createdAt = createdAt;
@@ -126,7 +126,7 @@ public final class BillingAllocation {
             return this;
         }
         if (status != BillingAllocationStatus.DRAFT) {
-            throw new IllegalStateException("Only draft billing allocations can be activated");
+            throw new IllegalStateException("Só itens em rascunho podem ser ativados.");
         }
         return new BillingAllocation(id, companyId, billingInstallmentId, contractId, contractServiceId, measurementContractCompositionId, type,
                 allocatedAmount, BillingAllocationStatus.ACTIVE, createdAt, updatedAt, netBillingGrossAmount, netBillingDiscountAmount);
@@ -143,7 +143,7 @@ public final class BillingAllocation {
             return require(contractServiceId, "Service billing allocation requires a contract service");
         }
         if (contractServiceId != null) {
-            throw new IllegalArgumentException("Contract discount billing allocation must not reference a contract service");
+            throw new IllegalArgumentException("O desconto do contrato na cobrança não pode apontar para um serviço.");
         }
         return null;
     }
@@ -151,17 +151,17 @@ public final class BillingAllocation {
     private static BigDecimal validateAmount(BillingAllocationType type, BigDecimal value) {
         BigDecimal normalized = require(value, "Billing allocation amount is required").setScale(2, RoundingMode.HALF_UP);
         if (type == BillingAllocationType.SERVICE && normalized.signum() <= 0) {
-            throw new IllegalArgumentException("Service billing allocation amount must be positive");
+            throw new IllegalArgumentException("O valor cobrado do serviço precisa ser positivo.");
         }
         if (type == BillingAllocationType.CONTRACT_DISCOUNT && normalized.signum() >= 0) {
-            throw new IllegalArgumentException("Contract discount billing allocation amount must be negative");
+            throw new IllegalArgumentException("O desconto do contrato na cobrança precisa ser negativo.");
         }
         return normalized;
     }
 
     private static UUID validateComposition(BillingAllocationType type, UUID measurementContractCompositionId) {
         if (type == BillingAllocationType.CONTRACT_DISCOUNT && measurementContractCompositionId != null) {
-            throw new IllegalArgumentException("Contract discount billing allocation must not reference a measurement composition");
+            throw new IllegalArgumentException("O desconto do contrato na cobrança não pode apontar para uma medição.");
         }
         return measurementContractCompositionId;
     }

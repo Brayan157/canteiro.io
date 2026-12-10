@@ -100,7 +100,7 @@ public class MeasurementLinkService {
 
     private void validateTarget(LinkMeasurementCommand command, UUID companyId) {
         if (command == null || command.measurementId() == null || command.workId() == null) {
-            throw new IllegalArgumentException("Measurement and work are required for linking");
+            throw new IllegalArgumentException("Informe a medição e a obra para vincular.");
         }
         if (workRepository.findByIdAndCompanyId(command.workId(), companyId).isEmpty()) {
             throw new TenantResourceNotFoundException("Work");
@@ -113,24 +113,24 @@ public class MeasurementLinkService {
         requireMeasurement(command.measurementId(), companyId).getCurrency().requireSame(contract.getCurrency());
         if (!command.workId().equals(contract.getWorkId())) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Measurement contract must belong to the selected work");
+                    "O contrato precisa ser da obra escolhida.");
         }
     }
 
     private void validateCurrentLink(Measurement measurement, LinkMeasurementCommand command) {
         if (measurement.getWorkId() != null && !measurement.getWorkId().equals(command.workId())) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Measurement work link cannot be changed");
+                    "A obra da medição não pode ser trocada.");
         }
         if (measurement.getContractId() != null && command.contractId() != null
                 && !measurement.getContractId().equals(command.contractId())) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Measurement contract link cannot be changed");
+                    "O contrato da medição não pode ser trocado.");
         }
         if (measurement.getStatus() == com.renovar.canteiro.io.measurements.domain.MeasurementStatus.FINALIZED
                 || measurement.getStatus() == com.renovar.canteiro.io.measurements.domain.MeasurementStatus.CANCELLED) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Finalized or cancelled measurement cannot change its work link");
+                    "Medição finalizada ou cancelada não pode mudar de obra.");
         }
     }
 

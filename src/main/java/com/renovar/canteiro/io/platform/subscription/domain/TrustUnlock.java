@@ -39,7 +39,7 @@ public final class TrustUnlock {
         this.startsAt = require(startsAt, "Trust unlock start is required");
         this.expiresAt = require(expiresAt, "Trust unlock expiration is required");
         if (!expiresAt.isAfter(startsAt)) {
-            throw new IllegalArgumentException("Trust unlock expiration must be after its start");
+            throw new IllegalArgumentException("O fim do desbloqueio precisa ser depois do início.");
         }
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -82,7 +82,7 @@ public final class TrustUnlock {
 
     private static String requireReason(String value) {
         if (value == null || value.isBlank() || value.trim().length() > MAX_REASON_LENGTH) {
-            throw new IllegalArgumentException("Trust unlock reason must have between 1 and 500 characters");
+            throw new IllegalArgumentException("O motivo do desbloqueio precisa ter de 1 a 500 caracteres.");
         }
         return value.trim();
     }

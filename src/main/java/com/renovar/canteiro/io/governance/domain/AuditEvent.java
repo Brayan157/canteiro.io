@@ -123,7 +123,7 @@ public final class AuditEvent {
 
     private static String requireEntityType(String value) {
         if (value == null || value.isBlank() || value.length() > 100) {
-            throw new IllegalArgumentException("Entity type must have between 1 and 100 characters");
+            throw new IllegalArgumentException("O tipo do registro precisa ter de 1 a 100 caracteres.");
         }
         return value;
     }
@@ -131,7 +131,7 @@ public final class AuditEvent {
     private static UUID requireActorUserId(UUID actorUserId, AuditActorType actorType) {
         if (actorType == AuditActorType.SYSTEM) {
             if (actorUserId != null) {
-                throw new IllegalArgumentException("System audit actor cannot identify a user");
+                throw new IllegalArgumentException("A auditoria de sistema não pode ter usuário.");
             }
             return null;
         }

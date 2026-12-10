@@ -266,7 +266,7 @@ public class MeasurementController {
     @Operation(summary = "Adds a calculated item to a draft measurement version")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Measurement item created", content = @Content(schema = @Schema(implementation = MeasurementItemChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Measurement item creation submitted for approval", content = @Content(schema = @Schema(implementation = MeasurementItemChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Inclusão de item enviada para aprovação.", content = @Content(schema = @Schema(implementation = MeasurementItemChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
@@ -293,8 +293,8 @@ public class MeasurementController {
             description = "Atomically inserts a line after insertAfterItemId and renumbers only active lines. "
                     + "A pending approval never changes the official order or totals.")
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Item inserted and active order recalculated", content = @Content(schema = @Schema(implementation = MeasurementItemCorrectionResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Insertion submitted for approval without changing official order", content = @Content(schema = @Schema(implementation = MeasurementItemCorrectionResponse.class))),
+            @ApiResponse(responseCode = "201", description = "Item incluído e ordem recalculada.", content = @Content(schema = @Schema(implementation = MeasurementItemCorrectionResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Inclusão enviada para aprovação, sem mudar a ordem oficial.", content = @Content(schema = @Schema(implementation = MeasurementItemCorrectionResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
@@ -397,8 +397,8 @@ public class MeasurementController {
     @PutMapping("/{measurementId}/versions/{versionId}/items/{itemId}")
     @Operation(summary = "Corrects an item while its measurement version is draft")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Draft item corrected with official recalculated totals", content = @Content(schema = @Schema(implementation = MeasurementItemCorrectionResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Draft correction submitted for approval", content = @Content(schema = @Schema(implementation = MeasurementItemCorrectionResponse.class))),
+            @ApiResponse(responseCode = "200", description = "Item corrigido e totais recalculados.", content = @Content(schema = @Schema(implementation = MeasurementItemCorrectionResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Correção do rascunho enviada para aprovação.", content = @Content(schema = @Schema(implementation = MeasurementItemCorrectionResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
@@ -506,7 +506,7 @@ public class MeasurementController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Workflow advanced directly", content = @Content(schema = @Schema(implementation = MeasurementWorkflowResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Workflow change submitted for approval", content = @Content(schema = @Schema(implementation = MeasurementWorkflowResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Mudança de etapa enviada para aprovação.", content = @Content(schema = @Schema(implementation = MeasurementWorkflowResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
@@ -534,7 +534,7 @@ public class MeasurementController {
                     + "rejected source. The source version stays immutable.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Incremental draft revision created", content = @Content(schema = @Schema(implementation = MeasurementRevisionResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Incremental revision submitted for approval", content = @Content(schema = @Schema(implementation = MeasurementRevisionResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Revisão enviada para aprovação.", content = @Content(schema = @Schema(implementation = MeasurementRevisionResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
@@ -557,16 +557,16 @@ public class MeasurementController {
     private byte[] spreadsheetBytes(MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new com.renovar.canteiro.io.shared.api.error.ApiException(HttpStatus.BAD_REQUEST,
-                    com.renovar.canteiro.io.shared.api.error.ErrorCode.MALFORMED_REQUEST, "XLSX spreadsheet file is required");
+                    com.renovar.canteiro.io.shared.api.error.ErrorCode.MALFORMED_REQUEST, "Envie a planilha .xlsx.");
         }
         if (file.getSize() > 10L * 1024 * 1024) {
             throw new com.renovar.canteiro.io.shared.api.error.ApiException(HttpStatus.BAD_REQUEST,
-                    com.renovar.canteiro.io.shared.api.error.ErrorCode.MALFORMED_REQUEST, "XLSX spreadsheet must not exceed 10 MiB");
+                    com.renovar.canteiro.io.shared.api.error.ErrorCode.MALFORMED_REQUEST, "A planilha pode ter no máximo 10 MB.");
         }
         String filename = file.getOriginalFilename();
         if (filename == null || !filename.toLowerCase(java.util.Locale.ROOT).endsWith(".xlsx")) {
             throw new com.renovar.canteiro.io.shared.api.error.ApiException(HttpStatus.BAD_REQUEST,
-                    com.renovar.canteiro.io.shared.api.error.ErrorCode.MALFORMED_REQUEST, "Only .xlsx measurement spreadsheets are accepted");
+                    com.renovar.canteiro.io.shared.api.error.ErrorCode.MALFORMED_REQUEST, "Envie a planilha da medição em .xlsx.");
         }
         return file.getBytes();
     }

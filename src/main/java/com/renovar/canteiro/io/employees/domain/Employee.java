@@ -129,10 +129,10 @@ public final class Employee {
     public void linkUser(UUID userId) {
         require(userId, "Employee user is required");
         if (!active) {
-            throw new IllegalStateException("An inactive employee cannot receive system access");
+            throw new IllegalStateException("Funcionário inativo não pode receber acesso ao sistema.");
         }
         if (this.userId != null) {
-            throw new IllegalStateException("Employee already has a system user");
+            throw new IllegalStateException("Este funcionário já tem acesso ao sistema.");
         }
         this.userId = userId;
     }
@@ -164,22 +164,22 @@ public final class Employee {
     private static String normalizePis(String value) {
         String normalized = normalizeDocumentNumber(value);
         if (normalized == null) return null;
-        if (!normalized.matches("\\d{11}")) throw new IllegalArgumentException("Employee PIS must contain 11 digits");
+        if (!normalized.matches("\\d{11}")) throw new IllegalArgumentException("O PIS do funcionário precisa ter 11 dígitos.");
         return normalized;
     }
 
     private static void validateDocument(EmployeeDocumentType documentType, String documentNumber) {
         if ((documentType == null) != (documentNumber == null)) {
-            throw new IllegalArgumentException("Employee document type and number must be informed together");
+            throw new IllegalArgumentException("Informe o tipo e o número do documento juntos.");
         }
         if (documentType == EmployeeDocumentType.CPF && !isValidCpf(documentNumber)) {
-            throw new IllegalArgumentException("Employee CPF is invalid");
+            throw new IllegalArgumentException("CPF do funcionário inválido.");
         }
     }
 
     private static void requireIdentificationDocument(EmployeeDocumentType documentType, String documentNumber) {
         if (documentType == null || normalizeDocumentNumber(documentNumber) == null) {
-            throw new IllegalArgumentException("At least one employee identification document is required");
+            throw new IllegalArgumentException("Informe pelo menos um documento de identificação do funcionário.");
         }
     }
 
@@ -204,16 +204,16 @@ public final class Employee {
                                                 boolean currentlyEmployed) {
         if (employmentStartDate != null && employmentEndDate != null
                 && employmentEndDate.isBefore(employmentStartDate)) {
-            throw new IllegalArgumentException("Employee employment end date cannot precede the start date");
+            throw new IllegalArgumentException("O fim do vínculo não pode ser antes do início.");
         }
         if (!currentlyEmployed && employmentEndDate == null) {
-            throw new IllegalArgumentException("Employee employment end date is required when no longer employed");
+            throw new IllegalArgumentException("Informe a data de saída do funcionário.");
         }
     }
 
     private static BigDecimal validateSalary(BigDecimal compensationAmount) {
         if (compensationAmount != null && compensationAmount.signum() <= 0) {
-            throw new IllegalArgumentException("Employee compensation amount must be positive");
+            throw new IllegalArgumentException("A remuneração do funcionário precisa ser positiva.");
         }
         return compensationAmount;
     }

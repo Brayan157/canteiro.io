@@ -66,7 +66,7 @@ public class SupportActivityAuditService {
                 && operation != SupportOperation.CREATE_OPERATIONAL_DATA
                 && operation != SupportOperation.UPDATE_OPERATIONAL_DATA
                 && operation != SupportOperation.GENERATE_REPORT) {
-            throw new IllegalArgumentException("The support operation must be operational or report generation");
+            throw new IllegalArgumentException("A operação de suporte precisa ser operacional ou de relatório.");
         }
     }
 

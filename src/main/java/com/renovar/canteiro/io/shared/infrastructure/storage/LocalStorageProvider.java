@@ -10,7 +10,7 @@ final class LocalStorageProvider implements StorageProvider {
 
     LocalStorageProvider(LocalStorageProperties properties) {
         if (properties.basePath() == null || properties.basePath().isBlank()) {
-            throw new IllegalArgumentException("A local storage base path is required");
+            throw new IllegalArgumentException("Configure a pasta base do armazenamento local.");
         }
         this.basePath = Path.of(properties.basePath()).toAbsolutePath().normalize();
     }
@@ -22,7 +22,7 @@ final class LocalStorageProvider implements StorageProvider {
             Files.createDirectories(target.getParent());
             Files.write(target, content);
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not store attachment", exception);
+            throw new IllegalStateException("Não foi possível salvar o anexo.", exception);
         }
     }
 
@@ -31,7 +31,7 @@ final class LocalStorageProvider implements StorageProvider {
         try {
             return Files.readAllBytes(resolve(storageKey));
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not load attachment", exception);
+            throw new IllegalStateException("Não foi possível carregar o anexo.", exception);
         }
     }
 
@@ -40,20 +40,20 @@ final class LocalStorageProvider implements StorageProvider {
         try {
             Files.deleteIfExists(resolve(storageKey));
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not delete attachment", exception);
+            throw new IllegalStateException("Não foi possível apagar o anexo.", exception);
         }
     }
 
     @Override
     public java.io.InputStream openStream(String storageKey) {
         try { return Files.newInputStream(resolve(storageKey)); }
-        catch (IOException exception) { throw new IllegalStateException("Could not open attachment", exception); }
+        catch (IOException exception) { throw new IllegalStateException("Não foi possível abrir o anexo.", exception); }
     }
 
     private Path resolve(String storageKey) {
         Path target = basePath.resolve(storageKey).normalize();
         if (!target.startsWith(basePath)) {
-            throw new IllegalArgumentException("Storage key resolves outside the configured storage path");
+            throw new IllegalArgumentException("O arquivo está fora da pasta de armazenamento.");
         }
         return target;
     }

@@ -24,10 +24,10 @@ public final class PrivateAttachmentCipher {
         try {
             decoded = Base64.getDecoder().decode(secret);
         } catch (IllegalArgumentException exception) {
-            throw new IllegalStateException("The attachment key must use base64 encoding");
+            throw new IllegalStateException("A chave dos anexos precisa estar em base64.");
         }
         if (decoded.length != 32) {
-            throw new IllegalStateException("A dedicated 32-byte base64 key is required for private attachments");
+            throw new IllegalStateException("Os anexos privados exigem uma chave própria de 32 bytes em base64.");
         }
         key = new SecretKeySpec(decoded, "AES");
     }
@@ -39,9 +39,9 @@ public final class PrivateAttachmentCipher {
                 return Files.readString(path, StandardCharsets.US_ASCII).strip();
             }
         } catch (IOException exception) {
-            throw new IllegalStateException("Cannot read the private attachment key file");
+            throw new IllegalStateException("Não foi possível ler o arquivo da chave dos anexos.");
         }
-        throw new IllegalStateException("A private attachment key file is required");
+        throw new IllegalStateException("Configure o arquivo da chave dos anexos privados.");
     }
 
     public boolean usesSameKey(PrivateAttachmentCipher other) {
@@ -57,7 +57,7 @@ public final class PrivateAttachmentCipher {
 
     public byte[] decrypt(String context, int size, byte[] envelope) {
         if (envelope.length != size + NONCE_BYTES + TAG_BYTES) {
-            throw new IllegalStateException("Invalid encrypted private attachment");
+            throw new IllegalStateException("O anexo protegido está corrompido.");
         }
         var payload = ByteBuffer.wrap(envelope);
         byte[] nonce = new byte[NONCE_BYTES];
@@ -73,7 +73,7 @@ public final class PrivateAttachmentCipher {
             cipher.updateAAD(context.getBytes(StandardCharsets.UTF_8));
             return cipher.doFinal(bytes);
         } catch (GeneralSecurityException exception) {
-            throw new IllegalStateException("Cannot authenticate encrypted private attachment");
+            throw new IllegalStateException("Não foi possível validar o anexo protegido.");
         }
     }
 }

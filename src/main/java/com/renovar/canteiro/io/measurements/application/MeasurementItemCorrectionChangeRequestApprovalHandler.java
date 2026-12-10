@@ -23,7 +23,7 @@ class MeasurementItemCorrectionChangeRequestApprovalHandler implements ChangeReq
             case "MeasurementItemDraftUpdate" -> service.applyApprovedDraftUpdate(request);
             case "MeasurementItemDraftCancellation" -> service.applyApprovedDraftRemoval(request);
             case "MeasurementItemAcceptedCorrection" -> service.applyApprovedAcceptedCorrection(request);
-            default -> throw new IllegalStateException("Unsupported measurement item correction request");
+            default -> throw new IllegalStateException("Tipo de correção de item não suportado.");
         }
     }
 }

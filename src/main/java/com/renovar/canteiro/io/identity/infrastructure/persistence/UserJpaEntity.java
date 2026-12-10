@@ -40,6 +40,9 @@ public class UserJpaEntity extends BaseJpaEntity {
     @Column(name = "activated_at")
     private Instant activatedAt;
 
+    @Column(name = "display_name", length = 120)
+    private String displayName;
+
     public UserJpaEntity(String email, UserType userType, UserStatus status) {
         this.email = email;
         this.userType = userType;
@@ -60,6 +63,10 @@ public class UserJpaEntity extends BaseJpaEntity {
         this.passwordChangedAt = passwordChangedAt;
         this.activatedAt = activatedAt;
         this.status = status;
+    }
+
+    public void updateDisplayName(String displayName) {
+        this.displayName = displayName;
     }
 
     public void updateStatus(UserStatus status) {

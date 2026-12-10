@@ -111,7 +111,7 @@ public class FinancialCancellationService {
             case "ReceivableSettlement" -> persistSettlementReversal(request.getCompanyId(),
                     UUID.fromString((String) request.getSnapshot().proposedData().values().get("receivableId")),
                     request.getEntityId(), reason, "approved-change-request", request.getId());
-            default -> throw new IllegalStateException("Unsupported financial cancellation entity");
+            default -> throw new IllegalStateException("Tipo de cancelamento financeiro não suportado.");
         }
     }
 
@@ -151,14 +151,14 @@ public class FinancialCancellationService {
         contractRepository.findByIdAndCompanyIdWithBillingLock(installment.getContractId(), companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract"));
         if (invoiceRepository.existsRegisteredByBillingInstallmentIdAndCompanyId(installmentId, companyId)) {
-            throw new IllegalStateException("Billing installment invoices must be cancelled first");
+            throw new IllegalStateException("Cancele as NFs desta cobrança antes.");
         }
         Receivable receivable = receivableRepository.findByBillingInstallmentIdAndCompanyId(installmentId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
         receivable = receivableRepository.findByIdAndCompanyIdWithSettlementLock(receivable.getId(), companyId).orElseThrow();
-        if(receivable.getStatus()==ReceivableStatus.RENEGOTIATED)throw new IllegalStateException("Reverse the active renegotiation before cancelling billing");
+        if(receivable.getStatus()==ReceivableStatus.RENEGOTIATED)throw new IllegalStateException("Estorne a renegociação antes de cancelar a cobrança.");
         if (settlementRepository.confirmedAmountByReceivableIdAndCompanyId(receivable.getId(), companyId).signum() != 0) {
-            throw new IllegalStateException("Billing installment settlements must be reversed first");
+            throw new IllegalStateException("Estorne os recebimentos desta cobrança antes.");
         }
         for (BillingAllocation allocation : allocationRepository.findByBillingInstallmentIdAndCompanyId(installmentId, companyId)) {
             BillingAllocation cancelled = allocationRepository.updateStatus(allocation.cancel());
@@ -182,7 +182,7 @@ public class FinancialCancellationService {
         for (TaxObligation tax : taxObligationRepository.findByInvoiceIdAndCompanyId(invoiceId, companyId)) {
             if(tax.getReceivableId()!=null&&receivableRepository.findByIdAndCompanyId(tax.getReceivableId(),companyId)
                 .filter(r->r.getStatus()==ReceivableStatus.RENEGOTIATED).isPresent())
-                throw new IllegalStateException("Reverse the title renegotiation before changing its withholding");
+                throw new IllegalStateException("Estorne a renegociação do título antes de mudar a retenção.");
             payableRepository.findByTaxObligationIdAndCompanyId(tax.getId(), companyId)
                     .ifPresent(payable -> {
                         payableRepository.updateStatus(payable.cancel());
@@ -233,12 +233,12 @@ public class FinancialCancellationService {
         Receivable receivable = receivableRepository.findByIdAndCompanyIdWithSettlementLock(receivableId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));
         if(receivable.getStatus()==ReceivableStatus.RENEGOTIATED||receivable.getStatus()==ReceivableStatus.CANCELLED)
-            throw new IllegalStateException("Reopen the original title before reversing its receipt");
+            throw new IllegalStateException("Reabra o título original antes de estornar o recebimento.");
         ReceivableSettlement original = settlementRepository.findByIdAndCompanyId(settlementId, companyId)
                 .filter(value -> value.getReceivableId().equals(receivableId))
                 .orElseThrow(() -> new TenantResourceNotFoundException("Receivable settlement"));
         if (settlementRepository.existsReversalOfSettlementIdAndCompanyId(settlementId, companyId)) {
-            throw new IllegalStateException("Receivable settlement is already reversed");
+            throw new IllegalStateException("Este recebimento já foi estornado.");
         }
         ReceivableSettlement reversal = settlementRepository.save(ReceivableSettlement.reverse(
                 original, calendar.today(companyId), reason));
@@ -272,7 +272,7 @@ public class FinancialCancellationService {
 
     private void validateReason(CancelFinancialRecordCommand command) {
         if (command == null || command.reason() == null || command.reason().isBlank()) {
-            throw new IllegalArgumentException("Financial cancellation reason is required");
+            throw new IllegalArgumentException("Informe o motivo do cancelamento.");
         }
     }
 }

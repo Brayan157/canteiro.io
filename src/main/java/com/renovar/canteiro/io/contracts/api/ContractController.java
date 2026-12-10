@@ -104,7 +104,7 @@ public class ContractController {
             description = "A duplicate reference within the company (any work, case-insensitive) returns 409 with reason CONTRACT_REFERENCE_ALREADY_EXISTS and a reference field violation. Approval revalidates the reference.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Contract created", content = @Content(schema = @Schema(implementation = ContractChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Contract creation submitted for approval", content = @Content(schema = @Schema(implementation = ContractChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Criação de contrato enviada para aprovação.", content = @Content(schema = @Schema(implementation = ContractChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
@@ -213,7 +213,7 @@ public class ContractController {
     @Operation(summary = "Creates a service for a contract directly or submits it for approval")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Service created", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Service creation submitted for approval", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Criação de serviço enviada para aprovação.", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
@@ -260,7 +260,7 @@ public class ContractController {
     @Operation(summary = "Reverses the active service discount without deleting its audit history")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Service discount reversed", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Service discount reversal submitted for approval", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Estorno do desconto do serviço enviado para aprovação.", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
@@ -291,7 +291,7 @@ public class ContractController {
     @Operation(summary = "Reverses the active contract adjustment without physical deletion")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Contract discount reversed", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Contract discount reversal submitted for approval", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Estorno do desconto do contrato enviado para aprovação.", content = @Content(schema = @Schema(implementation = ContractServiceChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),

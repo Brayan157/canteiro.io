@@ -65,14 +65,14 @@ public final class Plan {
 
     private static String requireCode(String code) {
         if (code == null || !CODE_PATTERN.matcher(code.trim().toUpperCase(Locale.ROOT)).matches()) {
-            throw new IllegalArgumentException("Plan code must contain uppercase letters, numbers, or underscores");
+            throw new IllegalArgumentException("O código do plano só aceita letras maiúsculas, números e _.");
         }
         return code.trim().toUpperCase(Locale.ROOT);
     }
 
     private static String requireName(String name) {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Plan name is required");
+            throw new IllegalArgumentException("Informe o nome do plano.");
         }
         return name.trim();
     }

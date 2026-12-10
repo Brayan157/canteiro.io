@@ -386,7 +386,7 @@ class BillingReceiptsAndSettlementDateApiIntegrationTest extends AbstractPostgre
                 select 'title' kind,id::text,to_jsonb(r)::text data from receivable r where company_id=?
                 union all select 'settlement',id::text,to_jsonb(s)::text from receivable_settlement s where company_id=?
                 union all select 'attribution',settlement_id::text||billing_allocation_id::text,to_jsonb(s)::text from receivable_settlement_allocation s where company_id=?
-                union all select 'audit',id::text,to_jsonb(a)::text from audit_event a where company_id=?
+                union all select 'audit',id::text,to_jsonb(a)::text from audit_event a where company_id=? and module<>'SECURITY'
                 union all select 'request',id::text,to_jsonb(c)::text from change_request c where company_id=? order by 1,2
                 """, f.companyId(), f.companyId(), f.companyId(), f.companyId(), f.companyId());
     }

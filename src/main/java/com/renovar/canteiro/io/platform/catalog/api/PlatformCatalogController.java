@@ -102,10 +102,10 @@ public class PlatformCatalogController {
             @ApiResponse(responseCode = "200", description = "Plan price history", content = @Content(array = @ArraySchema(
                     schema = @Schema(implementation = CatalogPriceResponse.class)
             ))),
-            @ApiResponse(responseCode = "403", description = "Platform owner role is required", content = @Content(
+            @ApiResponse(responseCode = "403", description = "É preciso ser dono da plataforma.", content = @Content(
                     mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/ProblemDetail")
             )),
-            @ApiResponse(responseCode = "404", description = "Plan was not found", content = @Content(
+            @ApiResponse(responseCode = "404", description = "Plano não encontrado.", content = @Content(
                     mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/ProblemDetail")
             ))
     })
@@ -203,10 +203,10 @@ public class PlatformCatalogController {
             @ApiResponse(responseCode = "200", description = "Plan bundle price history", content = @Content(array = @ArraySchema(
                     schema = @Schema(implementation = CatalogPriceResponse.class)
             ))),
-            @ApiResponse(responseCode = "403", description = "Platform owner role is required", content = @Content(
+            @ApiResponse(responseCode = "403", description = "É preciso ser dono da plataforma.", content = @Content(
                     mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/ProblemDetail")
             )),
-            @ApiResponse(responseCode = "404", description = "Plan bundle was not found", content = @Content(
+            @ApiResponse(responseCode = "404", description = "Pacote não encontrado.", content = @Content(
                     mediaType = "application/problem+json", schema = @Schema(ref = "#/components/schemas/ProblemDetail")
             ))
     })

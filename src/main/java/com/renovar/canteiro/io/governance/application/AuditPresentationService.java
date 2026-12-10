@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 public class AuditPresentationService {
     private static final String HISTORICAL = "Registro histórico indisponível";
     private static final String UNKNOWN_ACTOR = "Usuário histórico indisponível";
+    private static final java.util.Set<String> GENERIC_ACTORS = java.util.Set.of("Usuário da empresa", "Proprietário da empresa");
     private static final Pattern UUID_TEXT = Pattern.compile("(?i)\\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\b");
     private final UserRepository userRepository;
     private final CompanyUserRepository companyUserRepository;
@@ -34,12 +35,26 @@ public class AuditPresentationService {
     private final com.renovar.canteiro.io.platform.company.domain.CompanyRepository companyRepository;
     private final com.renovar.canteiro.io.works.domain.WorkRepository workRepository;
     private final com.renovar.canteiro.io.contracts.domain.ContractRepository contractRepository;
+    private final com.renovar.canteiro.io.governance.domain.ChangeRequestRepository changeRequestRepository;
 
     public AuditPresentation capture(UUID companyId, UUID actorUserId, AuditActorType actorType, AuditAction action,
                                      String entityType, UUID entityId, Map<String, Object> metadata) {
         String actor = resolveActorDisplayName(companyId, actorUserId, actorType, null);
         String origin = origin(metadata, actorType);
         EntityLabel entity = entity(companyId, entityType, entityId, metadata);
+        if ("ContractAuthorizedTomador".equals(entityType) && metadata != null && metadata.get("tomadorName") instanceof String tomador) {
+            String name = safe(tomador, "empresa");
+            String text = action == AuditAction.CANCEL ? actor + " revogou a autorização de " + name + " para receber NF do contrato."
+                    : actor + " autorizou " + name + " a receber NF do contrato.";
+            return new AuditPresentation(actor, name + " (recebe NF do contrato)", null, safe(text, HISTORICAL), origin, null, correlationId(metadata));
+        }
+        if ("Receivable".equals(entityType) && metadata != null && metadata.get("payerName") instanceof String payerName) {
+            String payer = safe(payerName, "cliente");
+            String text = "receivable-payer-from-invoice".equals(metadata.get("operation"))
+                    ? actor + " confirmou o XML da NF e " + entity.name() + " passou a ser cobrado de " + payer + "."
+                    : actor + " mudou quem paga " + entity.name() + " para " + payer + ".";
+            return new AuditPresentation(actor, entity.name(), entity.reference(), safe(text, HISTORICAL), origin, null, correlationId(metadata));
+        }
         return new AuditPresentation(actor, entity.name(), entity.reference(), summary(actor, action, entity.name()), origin,
                 "support".equals(origin) ? "Atuação de suporte autorizada" : null, correlationId(metadata));
     }
@@ -59,6 +74,13 @@ public class AuditPresentationService {
         if (java.util.Objects.equals(actor, stored.actorDisplayName()) && java.util.Objects.equals(name, stored.entityDisplayName())) {
             return stored;
         }
+        if (java.util.Objects.equals(name, stored.entityDisplayName()) && stored.actorDisplayName() != null
+                && stored.summary().contains(stored.actorDisplayName())) {
+            // Só o nome de quem fez mudou: preserva o texto original (ex.: eventos de acesso, tomador da NF).
+            return new AuditPresentation(actor, name, stored.entityDisplayReference(),
+                    safe(stored.summary().replace(stored.actorDisplayName(), actor), HISTORICAL), stored.origin(),
+                    stored.supportContext(), stored.correlationId());
+        }
         return new AuditPresentation(actor, name, stored.entityDisplayReference(),
                 summary(actor, event.getAction(), name == null ? HISTORICAL : name), stored.origin(),
                 stored.supportContext(), stored.correlationId());
@@ -67,7 +89,7 @@ public class AuditPresentationService {
     private String recoverEntityName(AuditEvent event, String fallback) {
         String type = event.getEntityType();
         return switch (type) {
-            case "FinalCustomer", "Role", "RolePermissions", "User", "UserRoles", "Company", "Work", "Contract" -> {
+            case "FinalCustomer", "Role", "RolePermissions", "User", "UserRoles", "Company", "Work", "Contract", "ChangeRequest" -> {
                 String current = entity(event.getCompanyId(), type, event.getEntityId(), event.getMetadata().values()).name();
                 if (HISTORICAL.equals(current)) {
                     yield fallback;
@@ -98,8 +120,14 @@ public class AuditPresentationService {
             return "Sistema";
         }
         String recorded = safeDisplayName(storedName, UNKNOWN_ACTOR);
-        if (!UNKNOWN_ACTOR.equals(recorded)) {
+        boolean generic = GENERIC_ACTORS.contains(recorded);
+        if (!UNKNOWN_ACTOR.equals(recorded) && !generic) {
             return recorded;
+        }
+        if (generic) {
+            // Nome genérico gravado antes de a pessoa ter nome: mostra o nome atual, se houver.
+            if (type != AuditActorType.COMPANY_USER || companyId == null || userId == null) return recorded;
+            return companyUserDisplayName(companyId, userId).orElse(recorded);
         }
         if (type != AuditActorType.COMPANY_USER || companyId == null || userId == null) {
             return UNKNOWN_ACTOR;
@@ -111,7 +139,9 @@ public class AuditPresentationService {
         return companyUserRepository.findByUserIdAndCompanyId(userId, companyId).map(membership -> {
             String fallback = membership.isCompanyOwner() ? "Proprietário da empresa" : "Usuário da empresa";
             return employeeRepository.findFullNameByUserIdAndCompanyId(userId, companyId)
-                    .map(name -> safeDisplayName(name, fallback)).orElse(fallback);
+                    .map(name -> safeDisplayName(name, fallback))
+                    .or(() -> userRepository.findById(userId).map(user -> safeDisplayName(user.getDisplayName(), fallback)))
+                    .orElse(fallback);
         });
     }
 
@@ -123,6 +153,17 @@ public class AuditPresentationService {
         return name.isBlank() ? fallback : name;
     }
     private EntityLabel entity(UUID companyId, String type, UUID id, Map<String, Object> metadata) {
+        if ("UserSession".equals(type)) {
+            Object method = metadata == null ? null : metadata.get("method");
+            Object path = metadata == null ? null : metadata.get("path");
+            if (method instanceof String m && path instanceof String p) {
+                return new EntityLabel(safe(m + " " + p, "Acesso ao sistema"), null);
+            }
+            Object reason = metadata == null ? null : metadata.get("reason");
+            if ("RATE_LIMITED".equals(reason)) return new EntityLabel("bloqueio por excesso de tentativas", null);
+            if ("INVALID_CREDENTIALS".equals(reason)) return new EntityLabel("senha incorreta", null);
+            return new EntityLabel("Acesso ao sistema", null);
+        }
         if (companyId != null && id != null) {
             if ("Role".equals(type) || "RolePermissions".equals(type)) {
                 String name = roleRepository.findByIdAndCompanyId(id, companyId)
@@ -173,6 +214,11 @@ public class AuditPresentationService {
                     .map(contract -> new EntityLabel(safeDisplayName(contract.getName(), "Contrato"), safe(contract.getReference(), null)))
                     .orElse(new EntityLabel(HISTORICAL, null));
         }
+        if ("ChangeRequest".equals(type) && companyId != null && id != null) {
+            return changeRequestRepository.findByIdAndCompanyId(id, companyId)
+                    .map(request -> new EntityLabel(changeRequestLabel(request), null))
+                    .orElse(new EntityLabel(HISTORICAL, null));
+        }
         if("InvoiceXmlPreview".equals(type))return new EntityLabel("Prévia de XML de nota fiscal",null);
         if ("InvoiceXmlFiscalSnapshot".equals(type)) return new EntityLabel("Evidência fiscal de nota fiscal", null);
         if ("PayablePaymentInstruction".equals(type) && id != null) return payableRepository.findByIdAndCompanyId(id,companyId)
@@ -193,14 +239,42 @@ public class AuditPresentationService {
         }
         return new EntityLabel(safeType(type), null);
     }
+    /** Ex.: "Solicitação para criar conta a pagar", "Solicitação para registrar pagamento". */
+    private String changeRequestLabel(com.renovar.canteiro.io.governance.domain.ChangeRequest request) {
+        String type = request.getEntityType() == null ? "" : request.getEntityType();
+        boolean settlement = type.endsWith("Settlement");
+        String subject = settlement ? (type.startsWith("Receivable") ? "recebimento" : "pagamento")
+                : type.contains("Discount") ? "desconto"
+                : switch (request.getModule().name()) {
+                    case "PAYABLES" -> "conta a pagar"; case "CUSTOMERS" -> "cliente"; case "WORKS" -> "obra";
+                    case "CONTRACTS" -> "contrato"; case "SERVICES" -> "serviço"; case "DISCOUNTS" -> "desconto";
+                    case "MEASUREMENTS" -> "medição"; case "BILLING" -> "cobrança"; case "INVOICES" -> "nota fiscal";
+                    case "RECEIVABLES" -> "conta a receber"; case "USERS" -> "usuário"; case "EMPLOYEES" -> "funcionário";
+                    case "WORK_DIARY" -> "diário de obra"; case "COSTS_EXPENSES" -> "custo"; default -> "registro";
+                };
+        String verb = switch (request.getOperation()) {
+            case CREATE -> settlement ? "registrar" : "criar"; case UPDATE -> "alterar"; case CANCEL -> "cancelar";
+        };
+        return "Solicitação para " + verb + " " + subject;
+    }
+
     private String summary(String actor, AuditAction action, String entity) {
+        switch (action) {
+            case LOGIN: return safe(actor + " entrou no sistema.", HISTORICAL);
+            case LOGOUT: return safe(actor + " saiu do sistema.", HISTORICAL);
+            case LOGIN_FAILED: return safe("Tentativa de entrada recusada na conta de " + actor + " (" + entity + ").", HISTORICAL);
+            case ACTIVATE: return safe(actor + " ativou a própria conta.", HISTORICAL);
+            case ACCESS_DENIED: return safe(actor + " tentou uma ação sem permissão (" + entity + ").", HISTORICAL);
+            case REACTIVATE: return safe(actor + " reativou " + entity + ".", HISTORICAL);
+            default: break;
+        }
         if(action==AuditAction.VIEW_SENSITIVE&&"Prévia de XML de nota fiscal".equals(entity))return safe(actor+" consultou a prévia de um XML de nota fiscal.",HISTORICAL);
         return safe(actor + " " + switch (action) { case CREATE -> "criou"; case UPDATE -> "atualizou"; case DEACTIVATE -> "desativou"; case CANCEL -> "cancelou"; case APPROVE -> "aprovou"; case REJECT -> "rejeitou"; case VIEW_SENSITIVE -> "visualizou dados de pagamento de"; default -> "registrou uma ação em"; } + " " + entity + ".", HISTORICAL);
     }
     private String origin(Map<String,Object> metadata, AuditActorType type) { if (type == AuditActorType.SYSTEM) return "system"; Object value=metadata.get("origin"); return value instanceof String s && s.contains("approval") ? "approval" : type == AuditActorType.PLATFORM_USER ? "support" : "direct"; }
     private String correlationId(Map<String,Object> metadata) { Object value=metadata.get("correlationId"); return value instanceof String s ? safe(s, null) : null; }
     private UUID uuid(Object value) { try { return value instanceof String s ? UUID.fromString(s) : null; } catch (IllegalArgumentException ignored) { return null; } }
-    private String safeType(String type) { return switch (type) { case "EmployeeAddress" -> "Endereço principal do funcionário"; case "EmployeePaymentAccount" -> "Referência de pagamento do funcionário"; case "Invoice" -> "Nota fiscal"; case "Receivable" -> "Conta a receber"; case "Measurement" -> "Medição"; default -> HISTORICAL; }; }
+    private String safeType(String type) { return switch (type) { case "EmployeeAddress" -> "Endereço principal do funcionário"; case "EmployeePaymentAccount" -> "Referência de pagamento do funcionário"; case "Invoice" -> "Nota fiscal"; case "Receivable" -> "Conta a receber"; case "Measurement" -> "Medição"; case "ContractAuthorizedTomador" -> "Empresa autorizada a receber NF do contrato"; default -> HISTORICAL; }; }
     private String safe(String value, String fallback) { if (value == null || value.isBlank()) return fallback; String clean=value.replaceAll("[\\p{Cntrl}]", " ").trim(); return clean.length() > 160 ? clean.substring(0,160) : clean; }
     private record EntityLabel(String name, String reference) { }
 }

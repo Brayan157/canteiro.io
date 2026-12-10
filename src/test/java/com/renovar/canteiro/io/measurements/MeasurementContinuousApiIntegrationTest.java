@@ -486,8 +486,8 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
             String text=new PDFTextStripper().getText(document);
             assertTrue(text.contains("Linha de álcool"));assertTrue(text.contains("Atividade já aceita"));assertTrue(text.contains("Nova atividade"));
             assertTrue(text.contains("Aceito"));assertTrue(text.contains("Em revisão"));assertTrue(text.contains("Falta receber"));assertTrue(text.contains("Indisponível"));
-            assertEquals(text.replaceAll("Posição UTC: \\S+","Posição UTC: snapshot"),
-                    new PDFTextStripper().getText(previewDoc).replaceAll("Posição UTC: \\S+","Posição UTC: snapshot"));
+            assertEquals(text.replaceAll("Posição em: \\S+ \\S+","Posição em: snapshot"),
+                    new PDFTextStripper().getText(previewDoc).replaceAll("Posição em: \\S+ \\S+","Posição em: snapshot"));
         }
         try(var workbook=WorkbookFactory.create(new ByteArrayInputStream(xlsx))) {
             String text=workbook.getSheetAt(0).toString();
@@ -833,7 +833,7 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
         UUID av2=revision(f,a);item(f,a,av2,as,1,"Avanço A","1.0000","25.00");accept(f,a,av2);
         JsonNode bill=bill(f,first,"40.00");
         String path=originsPath(f);
-        long auditBefore=jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company.getId());
+        long auditBefore=jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company.getId());
         JsonNode before=officialBilling(f),list=call(f,get(path),null,200);
         assertEquals(3,list.path("totalItems").asInt());
         JsonNode origin=null;
@@ -847,7 +847,7 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
         assertEquals("40.00",origin.path("activeAllocatedAmount").asText());assertEquals("60.00",origin.path("availableToBillAmount").asText());
         assertEquals(av.toString(),origin.path("measurementVersionId").asText());assertEquals(as.toString(),origin.path("continuousServiceId").asText());
         assertEquals(before,officialBilling(f));
-        assertEquals(auditBefore,jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company.getId()));
+        assertEquals(auditBefore,jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company.getId()));
         assertEquals(2,call(f,get(path).param("measurementId",a.toString()),null,200).path("totalItems").asInt());
         Fixture requester=actor(f,Map.of(AccessModule.BILLING,List.of(AccessAction.READ,AccessAction.REQUEST_CREATE),
                 AccessModule.MEASUREMENTS,List.of(AccessAction.READ)));
@@ -990,7 +990,7 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
                 Map.of("contractServiceId",cb.getContractServiceId(),"measurementContractCompositionId",cb.getId(),"type","SERVICE","allocatedAmount","50.00"),
                 Map.of("type","CONTRACT_DISCOUNT","allocatedAmount","-10.00"))),201);
         String id=created.at("/billingInstallment/id").asText();
-        long events=jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company.getId());
+        long events=jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company.getId());
         JsonNode billing=officialBilling(f),list=call(f,get("/api/v1/company/billing-installments"),null,200),detail=call(f,get("/api/v1/company/billing-installments/"+id),null,200);
         assertEquals(1,list.path("totalItems").asInt());assertEquals(id,list.at("/items/0/id").asText());
         assertEquals("140.00",list.at("/items/0/netAmount").asText());assertEquals("140.00",detail.path("netAmount").asText());
@@ -1013,7 +1013,7 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
         assertTrue(detail.path("receivableReferencesAvailable").asBoolean());
         assertEquals(created.at("/receivable/id").asText(),detail.at("/receivables/0/id").asText());
         assertEquals(java.util.Set.of("id","reference"),fieldNames(detail.at("/receivables/0")));
-        assertEquals(events,jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company.getId()));
+        assertEquals(events,jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company.getId()));
         assertEquals(billing,officialBilling(f));
     }
 
@@ -1109,8 +1109,8 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
         var before=accumulated(f,mid).path("financialSummary");
         assertEquals("100.00",before.path("acceptedAmount").asText());assertEquals("90.00",before.path("acceptedAvailableToBill").asText());
         assertEquals("90.00",before.path("remainingToReceive").asText());assertEquals("10.00",before.path("financialAdjustmentAmount").asText());
-        JsonNode capacity=netCapacity(f);long auditCount=jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company.getId());
-        assertEquals(capacity,netCapacity(f));assertEquals(auditCount,jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company.getId()));
+        JsonNode capacity=netCapacity(f);long auditCount=jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company.getId());
+        assertEquals(capacity,netCapacity(f));assertEquals(auditCount,jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company.getId()));
         Map<String,Object> payload=netPayload(f,capacity,origin.getContractServiceId(),origin.getId(),"90.00");
         JsonNode created=call(f,post("/api/v1/company/billing-installments/net"),payload,201);
         String allocation=created.at("/billingInstallment/allocations/0/id").asText(),rid=created.at("/receivable/id").asText();
@@ -1444,7 +1444,7 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
                 Map.of("billingAllocationId",lines.get(1).path("id").asText(),"allocatedAmount",lines.get(1).path("allocatedAmount").asText()))),201);
         String invoice=created.at("/invoice/id").asText();
         jdbc.update("delete from role_permission where role_id in (select role_id from user_role where user_id=?) and permission_id not in (select id from permission where module='INVOICES' and action='READ')",f.user.getId());
-        long auditCount=jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company.getId());
+        long auditCount=jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company.getId());
         var detail=call(f,get("/api/v1/company/invoices/"+invoice),null,200);
         assertEquals("70.00",detail.at("/invoice/totalAmount").asText());
         assertEquals(2,detail.path("items").size());
@@ -1457,7 +1457,7 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
         }
         assertEquals(java.util.Set.of(ca.getId().toString(),cb.getId().toString()),origins);
         assertEquals(1,call(f,get("/api/v1/company/invoices").param("installmentReference","de origens"),null,200).path("totalItems").asInt());
-        assertEquals(auditCount,jdbc.queryForObject("select count(*) from audit_event where company_id=?",Long.class,f.company.getId()));
+        assertEquals(auditCount,jdbc.queryForObject("select count(*) from audit_event where company_id=? and module<>'SECURITY'",Long.class,f.company.getId()));
         call(f,get(base(a)),null,403);
     }
 

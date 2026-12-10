@@ -71,9 +71,9 @@ public class PlatformSupportUserManagementService {
 
     private void requirePlatformOwner() {
         PlatformOperatorContext operator = platformOperatorContextHolder.currentOperator()
-                .orElseThrow(() -> new AccessDeniedException("A platform owner is required"));
+                .orElseThrow(() -> new AccessDeniedException("É preciso ser dono da plataforma."));
         if (operator.globalRole() != PlatformUserRole.PLATFORM_OWNER) {
-            throw new AccessDeniedException("A platform owner is required");
+            throw new AccessDeniedException("É preciso ser dono da plataforma.");
         }
     }
 

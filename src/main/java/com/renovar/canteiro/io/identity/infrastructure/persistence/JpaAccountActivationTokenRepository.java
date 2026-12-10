@@ -24,7 +24,7 @@ public class JpaAccountActivationTokenRepository implements AccountActivationTok
         }
 
         AccountActivationTokenJpaEntity entity = accountActivationTokenJpaRepository.findById(accountActivationToken.getId())
-                .orElseThrow(() -> new IllegalStateException("Activation token must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O link de ativação não existe."));
         accountActivationTokenPersistenceMapper.updateJpaEntity(entity, accountActivationToken);
         return accountActivationTokenPersistenceMapper.toDomain(accountActivationTokenJpaRepository.save(entity));
     }

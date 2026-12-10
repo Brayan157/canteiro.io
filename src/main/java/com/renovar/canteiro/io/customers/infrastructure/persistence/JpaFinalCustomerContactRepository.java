@@ -20,7 +20,7 @@ public class JpaFinalCustomerContactRepository implements FinalCustomerContactRe
     public FinalCustomerContact save(FinalCustomerContact contact) {
         if (contact.getId() != null) {
             FinalCustomerContactJpaEntity entity = finalCustomerContactJpaRepository.findById(contact.getId())
-                    .orElseThrow(() -> new IllegalStateException("Final customer contact must exist before it can be updated"));
+                    .orElseThrow(() -> new IllegalStateException("O contato do cliente não existe."));
             finalCustomerContactPersistenceMapper.updateJpaEntity(entity, contact);
             return finalCustomerContactPersistenceMapper.toDomain(finalCustomerContactJpaRepository.save(entity));
         }

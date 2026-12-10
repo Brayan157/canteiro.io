@@ -17,7 +17,7 @@ public class JpaCompanyOnboardingPlanSelectionRepository implements CompanyOnboa
     @Override
     public CompanyOnboardingPlanSelection save(CompanyOnboardingPlanSelection selection) {
         if (selection.getId() != null) {
-            throw new IllegalStateException("Onboarding plan selections are immutable");
+            throw new IllegalStateException("Os planos escolhidos no cadastro não podem ser alterados.");
         }
         return toDomain(jpaRepository.save(new CompanyOnboardingPlanSelectionJpaEntity(
                 selection.getCompanyId(), selection.getPlanId(), selection.getSelectedAt()

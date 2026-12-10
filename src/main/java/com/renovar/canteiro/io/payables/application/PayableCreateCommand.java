@@ -11,7 +11,7 @@ import java.util.UUID;
 public record PayableCreateCommand(UUID operationId, PayableFinancialScope financialScope, UUID workId, UUID contractId,
         UUID supplierId, UUID financialCategoryId, CurrencyCode currency, List<Title> titles, String justification) {
     public PayableCreateCommand {
-        if(operationId==null||titles==null||titles.isEmpty()||titles.size()>100)throw new IllegalArgumentException("Operation ID and 1 to 100 titles are required");
+        if(operationId==null||titles==null||titles.isEmpty()||titles.size()>100)throw new IllegalArgumentException("Informe o ID da operação e de 1 a 100 títulos.");
         titles=List.copyOf(titles);
         justification=PayableCatalogValues.text(justification,1000,false);
     }

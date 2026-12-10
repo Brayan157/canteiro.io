@@ -107,25 +107,25 @@ public class ReceivableRenegotiationService {
     }
     private void validate(UUID company,Receivable r,RenegotiateReceivableRequest request) {
         reason(request.reason());
-        if(r.getStatus()==ReceivableStatus.CANCELLED||r.getStatus()==ReceivableStatus.RENEGOTIATED) conflict("The title is not open for renegotiation");
+        if(r.getStatus()==ReceivableStatus.CANCELLED||r.getStatus()==ReceivableStatus.RENEGOTIATED) conflict("Este título não pode ser renegociado.");
         BigDecimal total=BigDecimal.ZERO;
-        if(request.installments()==null||request.installments().isEmpty()||request.installments().size()>100)throw new IllegalArgumentException("Provide 1 to 100 new titles");
+        if(request.installments()==null||request.installments().isEmpty()||request.installments().size()>100)throw new IllegalArgumentException("Informe de 1 a 100 títulos novos.");
         for(var installment:request.installments()) {
             BigDecimal amount=new BigDecimal(installment.amount());
             if(amount.signum()<=0||amount.scale()!=2||installment.dueOn()==null||installment.dueOn().isBefore(calendar.today(company)))
-                throw new IllegalArgumentException("A positive canonical amount and present/future due date are required");
+                throw new IllegalArgumentException("Informe um valor positivo e um vencimento a partir de hoje.");
             total=total.add(amount);
         }
-        if(total.compareTo(balances.calculate(company,r.getId()).outstandingAmount())!=0)conflict("New titles must total exactly the current unpaid balance");
+        if(total.compareTo(balances.calculate(company,r.getId()).outstandingAmount())!=0)conflict("Os novos títulos precisam somar exatamente o saldo em aberto.");
     }
     private void validateReversal(UUID company,Receivable r,String reason) {
         reason(reason);
-        if(r.getStatus()!=ReceivableStatus.RENEGOTIATED)conflict("The title has no active renegotiation");
+        if(r.getStatus()!=ReceivableStatus.RENEGOTIATED)conflict("Este título não tem renegociação ativa.");
         for(Receivable child:titles.findRenegotiatedChildren(r.getId(),company)) {
             if(child.getStatus()==ReceivableStatus.CANCELLED)continue;
             ReceivableBalance b=balances.calculate(company,child.getId());
             if(child.getStatus()==ReceivableStatus.RENEGOTIATED||b.confirmedSettlementAmount().signum()!=0||b.withheldAmount().signum()!=0||b.creditedAmount().signum()!=0)
-                conflict("Reverse descendant renegotiations, receipts and adjustments first");
+                conflict("Estorne antes as renegociações, os recebimentos e os ajustes ligados a este título.");
         }
     }
     private ReceivableRenegotiationResponse persist(UUID company,Receivable r,RenegotiateReceivableRequest request,String origin,UUID cr) {
@@ -162,6 +162,6 @@ public class ReceivableRenegotiationService {
             .map(r->new ReceivableRenegotiationResponse.Title(r.getId(),r.getBillingInstallmentId(),r.getFinancialGroupId(),r.getDueOn(),r.getOriginalAmount().toPlainString(),r.getStatus())).toList(),null,ChangeAuthorizationMode.DIRECT);
     }
     private Receivable require(UUID company,UUID rid){return titles.findByIdAndCompanyId(rid,company).orElseThrow(()->new TenantResourceNotFoundException("Receivable"));}
-    private void reason(String r){if(r==null||r.isBlank()||r.length()>1000)throw new IllegalArgumentException("A reason of 1 to 1000 characters is required");}
+    private void reason(String r){if(r==null||r.isBlank()||r.length()>1000)throw new IllegalArgumentException("Informe o motivo, com 1 a 1.000 caracteres.");}
     private void conflict(String message){throw new ApiException(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,message);}
 }

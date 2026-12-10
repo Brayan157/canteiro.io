@@ -54,7 +54,7 @@ public class NetBillingCapacityService {
         BigDecimal grossUsed = active.stream().map(BillingAllocation::getCapacityAmount).reduce(zero(), BigDecimal::add);
         BigDecimal remainingNet = amount.netAmount().subtract(allocatedNet).setScale(2);
         BigDecimal remainingDiscount = amount.contractDiscountAmount().subtract(grossUsed.subtract(allocatedNet)).setScale(2);
-        if (remainingDiscount.signum() < 0) throw new IllegalStateException("Committed discounts require financial reconciliation before net billing");
+        if (remainingDiscount.signum() < 0) throw new IllegalStateException("Os descontos já usados precisam de conciliação financeira antes da cobrança líquida.");
         var origins = compositions.findActiveContractFinancialOrigins(company, contractId);
         var legacy = operations.legacyConvertedServiceIds(company, contractId);
         Map<UUID, BigDecimal> baseUsed = new LinkedHashMap<>(), compositionUsed = new LinkedHashMap<>();
@@ -82,7 +82,7 @@ public class NetBillingCapacityService {
         BigDecimal totalGross = weights.values().stream().reduce(zero(), BigDecimal::add);
         if (totalGross.compareTo(amount.serviceSubtotal().subtract(grossUsed)) != 0
                 || totalGross.subtract(remainingDiscount).compareTo(remainingNet) != 0) {
-            throw new IllegalStateException("Contract origins require financial reconciliation before net billing");
+            throw new IllegalStateException("As origens do contrato precisam de conciliação financeira antes da cobrança líquida.");
         }
         var netShares = NetBillingDistribution.allocate(remainingNet, weights);
         var positions = grossPositions.stream().map(p -> new Position(p.key(), p.contractServiceId(), p.serviceName(), p.origin(),
@@ -97,13 +97,13 @@ public class NetBillingCapacityService {
     }
 
     private Position position(UUID service, String name, MeasurementContractFinancialOrigin origin, BigDecimal gross, boolean eligible, String reason) {
-        if (gross.signum() < 0) throw new IllegalStateException("An origin is committed above its official gross capacity");
+        if (gross.signum() < 0) throw new IllegalStateException("Uma origem foi comprometida acima do valor bruto oficial.");
         return new Position(key(service, origin == null ? null : origin.id()), service, name, origin, gross.setScale(2), zero(), zero(), eligible, eligible ? "AVAILABLE" : reason);
     }
     public static String key(UUID service, UUID origin) { return origin == null ? "BASE/" + service : "COMPOSITION/" + service + "/" + origin; }
     public static String hash(String value) {
         try { return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException("SHA-256 is unavailable", e); }
+        catch (NoSuchAlgorithmException e) { throw new IllegalStateException("SHA-256 não está disponível.", e); }
     }
     private static BigDecimal zero() { return BigDecimal.ZERO.setScale(2); }
     public record Position(String key, UUID contractServiceId, String serviceName, MeasurementContractFinancialOrigin origin,

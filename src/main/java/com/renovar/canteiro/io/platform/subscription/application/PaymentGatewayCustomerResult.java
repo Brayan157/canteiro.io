@@ -4,7 +4,7 @@ public record PaymentGatewayCustomerResult(String externalCustomerId) {
 
     public PaymentGatewayCustomerResult {
         if (externalCustomerId == null || externalCustomerId.isBlank()) {
-            throw new IllegalArgumentException("A payment gateway customer result requires an external id");
+            throw new IllegalArgumentException("O retorno do cliente no gateway precisa ter ID externo.");
         }
         externalCustomerId = externalCustomerId.trim();
     }

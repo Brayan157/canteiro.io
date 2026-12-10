@@ -248,7 +248,7 @@ public class MeasurementManagementService {
     }
 
     private com.renovar.canteiro.io.shared.domain.CurrencyCode resolveCurrency(UUID companyId, CreateMeasurementCommand command) {
-        if (command == null) throw new IllegalArgumentException("Measurement creation command is required");
+        if (command == null) throw new IllegalArgumentException("Informe os dados da medição.");
         if (command.contractId() == null) return com.renovar.canteiro.io.shared.domain.CurrencyCode.defaultIfAbsent(command.currency());
         Contract contract = contractRepository.findByIdAndCompanyId(command.contractId(), companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract"));
@@ -258,13 +258,13 @@ public class MeasurementManagementService {
 
     private void validateMeasurementContext(UUID companyId, CreateMeasurementCommand command) {
         if (command == null) {
-            throw new IllegalArgumentException("Measurement creation command is required");
+            throw new IllegalArgumentException("Informe os dados da medição.");
         }
         com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId),
                 command.measuredOn(), "measuredOn", "A data da medição");
         if (command.workId() == null) {
             if (command.contractId() != null) {
-                throw new IllegalArgumentException("Measurement contract requires workId");
+                throw new IllegalArgumentException("Para vincular um contrato, informe a obra.");
             }
             return;
         }
@@ -290,11 +290,11 @@ public class MeasurementManagementService {
         }
         if (measurement.getStatus() != MeasurementStatus.DRAFT || version.getStatus() != MeasurementVersionStatus.DRAFT) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Measurement items can only be changed while the current version is draft");
+                    "Os itens só podem ser alterados enquanto a versão está em rascunho.");
         }
         if (!measurementVersionRepository.findLatestByMeasurementIdAndCompanyId(measurementId, companyId)
                 .map(latest -> latest.getId().equals(versionId)).orElse(false)) {
-            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Only the current DRAFT version is editable");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Só a versão atual em rascunho pode ser editada.");
         }
     }
 
@@ -309,13 +309,13 @@ public class MeasurementManagementService {
                 .anyMatch(item -> item.isActive() && item.getItemNumber() == command.itemNumber());
         if (duplicate) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Measurement item number is already in use in this version");
+                    "Este número de item já existe nesta versão.");
         }
     }
 
     private MeasurementItem createItem(UUID companyId, CreateMeasurementItemCommand command) {
         if (command == null || command.chargeType() == null) {
-            throw new IllegalArgumentException("Measurement item charge type is required");
+            throw new IllegalArgumentException("Informe o tipo de cobrança do item.");
         }
         com.renovar.canteiro.io.measurements.domain.MeasurementItemQuantityFields.requireOnlyApplicable(command.chargeType(),
                 command.areaSquareMeters(), command.linearMeters(), command.kilogramsPerSquareMeter(), command.kilogramsPerLinearMeter());

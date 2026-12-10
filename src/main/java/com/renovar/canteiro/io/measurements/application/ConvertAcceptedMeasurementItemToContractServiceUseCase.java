@@ -139,7 +139,7 @@ public class ConvertAcceptedMeasurementItemToContractServiceUseCase {
     private ConversionContext requireAcceptedContext(UUID companyId, ConvertAcceptedMeasurementItemCommand command) {
         if (command == null || command.measurementId() == null || command.measurementVersionId() == null
                 || command.measurementItemId() == null) {
-            throw new IllegalArgumentException("Measurement, version and item are required for conversion");
+            throw new IllegalArgumentException("Informe a medição, a versão e o item para converter.");
         }
         continuity.lockMeasurement(companyId,command.measurementId());
         Measurement measurement = measurementRepository.findByIdAndCompanyId(command.measurementId(), companyId)
@@ -153,11 +153,11 @@ public class ConvertAcceptedMeasurementItemToContractServiceUseCase {
         }
         if (version.getStatus() != MeasurementVersionStatus.ACCEPTED) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Only an accepted measurement item can be converted to a contract service");
+                    "Só item aceito pode virar serviço do contrato.");
         }
         if (measurement.getContractId() == null) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "An accepted measurement must be linked to a contract before converting its items");
+                    "Vincule a medição aceita a um contrato antes de converter os itens.");
         }
         Contract contract = contractRepository.findByIdAndCompanyIdWithBillingLock(measurement.getContractId(), companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract"));
@@ -166,17 +166,17 @@ public class ConvertAcceptedMeasurementItemToContractServiceUseCase {
         UUID root=continuity.recognitionForItem(companyId,item.getId()).map(com.renovar.canteiro.io.measurements.domain.MeasurementItemRecognition::rootItemId).orElse(item.getId());
         if(compositions.findByMeasurementIdAndCompanyId(measurement.getId(),companyId).stream().flatMap(c->c.getMeasurementItemIds().stream())
             .anyMatch(id->root.equals(continuity.recognitionForItem(companyId,id).map(com.renovar.canteiro.io.measurements.domain.MeasurementItemRecognition::rootItemId).orElse(id))))
-            throw new ApiException(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,"An origin already composed continuously cannot be converted individually");
+            throw new ApiException(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,"Uma origem já composta não pode ser convertida sozinha.");
         if (!measurement.getWorkId().equals(contract.getWorkId())) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Measurement contract must belong to the same work");
+                    "O contrato precisa ser da mesma obra da medição.");
         }
         return new ConversionContext(measurement, version, item, contract);
     }
 
     private ContractService requireContractService(UUID contractServiceId, UUID companyId) {
         return contractServiceRepository.findByIdAndCompanyId(contractServiceId, companyId)
-                .orElseThrow(() -> new IllegalStateException("Measurement conversion references a missing contract service"));
+                .orElseThrow(() -> new IllegalStateException("A conversão aponta para um serviço que não existe."));
     }
 
     private BigDecimal serviceQuantity(MeasurementItem item) {

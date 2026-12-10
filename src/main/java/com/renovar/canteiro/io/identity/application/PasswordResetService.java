@@ -40,10 +40,10 @@ public class PasswordResetService {
         Instant currentInstant = clock.instant();
         PasswordResetToken passwordResetToken = passwordResetTokenRepository
                 .findByTokenHash(passwordResetTokenHasher.hash(command.passwordResetToken()))
-                .orElseThrow(() -> new InvalidAuthenticationException("Password reset token is invalid or expired"));
+                .orElseThrow(() -> new InvalidAuthenticationException("O link de troca de senha é inválido ou expirou."));
         User user = userRepository.findById(passwordResetToken.getUserId())
                 .filter(currentUser -> currentUser.getStatus() == UserStatus.ACTIVE)
-                .orElseThrow(() -> new InvalidAuthenticationException("Password reset token is invalid or expired"));
+                .orElseThrow(() -> new InvalidAuthenticationException("O link de troca de senha é inválido ou expirou."));
 
         if (user.getPasswordHash() != null && passwordHasher.matches(command.newPassword(), user.getPasswordHash())) {
             // O token não é consumido: a transação é desfeita e o usuário pode tentar outra senha com o mesmo link.

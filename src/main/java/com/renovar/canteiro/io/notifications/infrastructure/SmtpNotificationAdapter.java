@@ -18,11 +18,11 @@ public class SmtpNotificationAdapter implements NotificationPort {
     @Override
     public void send(EmailNotification notification) {
         if (notificationEmailProperties.from() == null || notificationEmailProperties.from().isBlank()) {
-            throw new IllegalStateException("Notification email sender is not configured");
+            throw new IllegalStateException("O envio de notificações por e-mail não está configurado.");
         }
         JavaMailSender javaMailSender = javaMailSenderProvider.getIfAvailable();
         if (javaMailSender == null) {
-            throw new IllegalStateException("SMTP is not configured");
+            throw new IllegalStateException("O envio de e-mail (SMTP) não está configurado.");
         }
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(notificationEmailProperties.from());

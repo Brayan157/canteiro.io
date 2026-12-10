@@ -26,7 +26,7 @@ public class JpaPayableRepository implements PayableRepository {
 
     @Override
     public Payable save(Payable payable) {
-        if(payable.getId()!=null)throw new IllegalArgumentException("Use versioned status update for existing payables");
+        if(payable.getId()!=null)throw new IllegalArgumentException("Para contas existentes, use a alteração de situação.");
         UUID group=payable.getFinancialGroupId()==null?createGroup(payable.getCompanyId(),null,null):payable.getFinancialGroupId();
         return toDomain(payableJpaRepository.saveAndFlush(new PayableJpaEntity(payable,group)));
     }

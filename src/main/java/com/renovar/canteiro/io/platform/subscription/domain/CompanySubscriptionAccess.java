@@ -77,10 +77,10 @@ public final class CompanySubscriptionAccess {
 
     private static void requireRestriction(SubscriptionAccessLevel accessLevel, UUID restrictionChargeId) {
         if (accessLevel == SubscriptionAccessLevel.FULL && restrictionChargeId != null) {
-            throw new IllegalArgumentException("Full company access cannot identify a restriction charge");
+            throw new IllegalArgumentException("Acesso completo não pode ter cobrança de restrição.");
         }
         if (accessLevel != SubscriptionAccessLevel.FULL && restrictionChargeId == null) {
-            throw new IllegalArgumentException("Restricted company access requires a restriction charge");
+            throw new IllegalArgumentException("O acesso restrito precisa de uma cobrança de restrição.");
         }
     }
 

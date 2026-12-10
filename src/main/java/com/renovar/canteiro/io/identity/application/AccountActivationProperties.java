@@ -16,12 +16,12 @@ public record AccountActivationProperties(
 ) {
     public AccountActivationProperties {
         if (frontendActivationUrl == null || frontendActivationUrl.isBlank()) {
-            throw new IllegalArgumentException("Account activation frontend URL is required");
+            throw new IllegalArgumentException("Configure o endereço do front para a ativação de conta.");
         }
         URI uri = URI.create(frontendActivationUrl);
         if (!uri.isAbsolute() || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
                 || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("Account activation frontend URL must be an absolute HTTP(S) URL without a fragment");
+            throw new IllegalArgumentException("O endereço de ativação precisa ser uma URL HTTP(S) completa, sem #.");
         }
     }
 }

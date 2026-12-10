@@ -30,9 +30,9 @@ public final class MeasurementDocument {
         this.measurementId = require(measurementId, "Measurement document measurement is required");
         this.measurementVersionId = require(measurementVersionId, "Measurement document version is required");
         this.documentType = require(documentType, "Measurement document type is required");
-        this.originalFilename = requireText(originalFilename, "Measurement document filename is required");
+        this.originalFilename = requireText(originalFilename, "Informe o nome do arquivo da medição.");
         this.contentType = requireText(contentType, "Measurement document content type is required");
-        if (contentSize <= 0) throw new IllegalArgumentException("Measurement document content size must be positive");
+        if (contentSize <= 0) throw new IllegalArgumentException("O arquivo da medição está vazio.");
         this.contentSize = contentSize;
         this.sha256 = requireText(sha256, "Measurement document hash is required");
         this.storageKey = requireText(storageKey, "Measurement document storage key is required");

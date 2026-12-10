@@ -54,7 +54,7 @@ public class JpaInvoiceRepository implements InvoiceRepository {
                 case "contractName" -> "c.name";
                 case "contractReference" -> "c.reference";
                 case "contractIdentifier" -> "c.contract_identifier";
-                default -> throw new IllegalArgumentException("Sort field is not allowed");
+                default -> throw new IllegalArgumentException("Este campo não pode ser usado na ordenação.");
             };
             orders.add(column + (order.isAscending() ? " asc" : " desc") + " nulls last");
         });
@@ -117,7 +117,7 @@ public class JpaInvoiceRepository implements InvoiceRepository {
                 case "issuedOn" -> "issued_on";
                 case "status" -> "status";
                 case "createdAt" -> "created_at";
-                default -> throw new IllegalArgumentException("Sort field is not allowed");
+                default -> throw new IllegalArgumentException("Este campo não pode ser usado na ordenação.");
             };
             orders.add("i." + column + (order.isAscending() ? " asc" : " desc") + " nulls last");
         });

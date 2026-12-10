@@ -167,14 +167,14 @@ public final class ChangeRequest {
 
     private static String requireEntityType(String value) {
         if (value == null || value.isBlank() || value.length() > 100) {
-            throw new IllegalArgumentException("Entity type must have between 1 and 100 characters");
+            throw new IllegalArgumentException("O tipo do registro precisa ter de 1 a 100 caracteres.");
         }
         return value;
     }
 
     private static UUID requireEntityId(ChangeRequestOperation operation, UUID entityId) {
         if (operation != ChangeRequestOperation.CREATE && entityId == null) {
-            throw new IllegalArgumentException("Entity id is required for an existing entity change request");
+            throw new IllegalArgumentException("Informe o registro que será alterado.");
         }
         return entityId;
     }
@@ -185,7 +185,7 @@ public final class ChangeRequest {
         }
         String normalizedValue = value.trim();
         if (normalizedValue.isEmpty() || normalizedValue.length() > 1000) {
-            throw new IllegalArgumentException("Justification must have between 1 and 1000 characters when provided");
+            throw new IllegalArgumentException("A justificativa precisa ter de 1 a 1.000 caracteres.");
         }
         return normalizedValue;
     }
@@ -196,7 +196,7 @@ public final class ChangeRequest {
         }
         String normalizedValue = value.trim();
         if (normalizedValue.isEmpty() || normalizedValue.length() > 1000) {
-            throw new IllegalArgumentException("Decision reason must have between 1 and 1000 characters when provided");
+            throw new IllegalArgumentException("O motivo da decisão precisa ter de 1 a 1.000 caracteres.");
         }
         return normalizedValue;
     }
@@ -204,33 +204,33 @@ public final class ChangeRequest {
     private static String requireDecisionReason(String value) {
         String normalizedValue = normalizeDecisionReason(value);
         if (normalizedValue == null) {
-            throw new IllegalArgumentException("Decision reason is required when rejecting a change request");
+            throw new IllegalArgumentException("Informe o motivo para recusar a solicitação.");
         }
         return normalizedValue;
     }
 
     private void requirePending() {
         if (status != ChangeRequestStatus.PENDING) {
-            throw new IllegalStateException("Only pending change requests can be decided");
+            throw new IllegalStateException("Esta solicitação já foi decidida.");
         }
     }
 
     private void validateDecisionFields() {
         if (status == ChangeRequestStatus.PENDING && (decidedByUserId != null || decisionReason != null || decidedAt != null)) {
-            throw new IllegalArgumentException("Pending change requests cannot have a decision");
+            throw new IllegalArgumentException("Solicitação pendente não pode ter decisão.");
         }
         if (status == ChangeRequestStatus.APPROVED && (decidedByUserId == null || decidedAt == null)) {
-            throw new IllegalArgumentException("Approved change requests require a decision actor and timestamp");
+            throw new IllegalArgumentException("A solicitação aprovada precisa registrar quem aprovou e quando.");
         }
         if (status == ChangeRequestStatus.REJECTED
                 && (decidedByUserId == null || decisionReason == null || decidedAt == null)) {
-            throw new IllegalArgumentException("Rejected change requests require a decision actor, reason and timestamp");
+            throw new IllegalArgumentException("A solicitação recusada precisa registrar quem recusou, o motivo e quando.");
         }
     }
 
     private static int requireRevision(int value) {
         if (value < 1) {
-            throw new IllegalArgumentException("Revision must be at least one");
+            throw new IllegalArgumentException("A revisão precisa ser pelo menos 1.");
         }
         return value;
     }

@@ -76,7 +76,7 @@ public class AsoAttachmentController {
             case MediaType.APPLICATION_PDF_VALUE -> "pdf";
             case MediaType.IMAGE_JPEG_VALUE -> "jpg";
             case MediaType.IMAGE_PNG_VALUE -> "png";
-            default -> throw new IllegalStateException("Unsupported stored ASO content type");
+            default -> throw new IllegalStateException("Formato de ASO salvo não aceito.");
         };
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(file.contentType()))
                 .header("X-Content-Type-Options", "nosniff")

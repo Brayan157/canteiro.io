@@ -58,7 +58,7 @@ public class ReadCashDueUseCase {
 
     Result read(UUID workId, int horizonDays, boolean readReceipts, boolean readPayments) {
         UUID companyId = tenants.requireCurrentTenant().companyId();
-        if (!readReceipts && !readPayments) throw new AccessDeniedException("Cash forecast requires a financial read permission.");
+        if (!readReceipts && !readPayments) throw new AccessDeniedException("A previsão de caixa exige permissão de leitura financeira.");
         if (workId != null) {
             authorization.requirePermission(AccessModule.WORKS, AccessAction.READ);
             works.findByIdAndCompanyId(workId, companyId).orElseThrow(() -> new TenantResourceNotFoundException("Work"));

@@ -76,7 +76,7 @@ public class EmployeeController {
     @Operation(summary = "Registers an operational employee without creating system access")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Employee registered", content = @Content(schema = @Schema(implementation = EmployeeChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Employee creation submitted for approval", content = @Content(schema = @Schema(implementation = EmployeeChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Cadastro de funcionário enviado para aprovação.", content = @Content(schema = @Schema(implementation = EmployeeChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail")
     })
@@ -169,7 +169,7 @@ public class EmployeeController {
         byte[] content = file.getBytes();
         if (file.isEmpty() || file.getSize() > MAX_EMPLOYEE_PHOTO_SIZE_BYTES || !EMPLOYEE_PHOTO_TYPES.contains(file.getContentType())
                 || !hasValidPhoto(content, file.getContentType())) {
-            throw new IllegalArgumentException("Employee photo must be a valid PNG or JPEG image up to 2 MiB and 2048 x 2048 pixels");
+            throw new IllegalArgumentException("A foto precisa ser PNG ou JPEG, com até 2 MB e 2048 × 2048 pixels.");
         }
         return new EmployeePhotoUploadResponse(employeePhotoService.upload(employeeId, content, file.getContentType()));
     }
@@ -286,7 +286,7 @@ public class EmployeeController {
     @PostMapping("/{employeeId}/payment-accounts/{accountId}/payment-details/reveal")
     @Operation(summary = "Explicitly reveals complete employee payment data for a manual payment and records the consultation")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Complete payment data revealed for this interaction", content = @Content(schema = @Schema(implementation = EmployeePaymentDetailsResponse.class))),
+            @ApiResponse(responseCode = "200", description = "Dados de pagamento completos exibidos nesta consulta.", content = @Content(schema = @Schema(implementation = EmployeePaymentDetailsResponse.class))),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     })

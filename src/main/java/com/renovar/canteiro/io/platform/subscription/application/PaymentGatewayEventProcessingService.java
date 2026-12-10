@@ -31,7 +31,7 @@ public class PaymentGatewayEventProcessingService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void process(UUID eventId) {
         PaymentGatewayEvent event = eventRepository.findByIdForUpdate(eventId)
-                .orElseThrow(() -> new IllegalArgumentException("Payment gateway event does not exist"));
+                .orElseThrow(() -> new IllegalArgumentException("O evento do gateway não existe."));
         if (event.getStatus() == PaymentGatewayEventStatus.PROCESSED) {
             return;
         }
@@ -39,7 +39,7 @@ public class PaymentGatewayEventProcessingService {
                 event.getProvider(), event.getExternalChargeId()
         ).orElse(null);
         if (charge == null) {
-            fail(event, "Platform charge was not found");
+            fail(event, "Cobrança da plataforma não encontrada.");
             return;
         }
 
@@ -67,7 +67,7 @@ public class PaymentGatewayEventProcessingService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markFailed(UUID eventId, String reason) {
         PaymentGatewayEvent event = eventRepository.findByIdForUpdate(eventId)
-                .orElseThrow(() -> new IllegalArgumentException("Payment gateway event does not exist"));
+                .orElseThrow(() -> new IllegalArgumentException("O evento do gateway não existe."));
         if (event.getStatus() != PaymentGatewayEventStatus.PROCESSED) {
             fail(event, reason);
         }

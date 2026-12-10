@@ -65,6 +65,7 @@ public class ReceivableController {
     private final GetReceivableBalanceUseCase getReceivableBalanceUseCase;
     private final FinancialCancellationService financialCancellationService;
     private final ReadReceivablesUseCase readReceivablesUseCase;
+    private final com.renovar.canteiro.io.receivables.application.ReceivablePayerService receivablePayerService;
     private final ReadReceivableSettlementsUseCase readReceivableSettlementsUseCase;
 
     @GetMapping(value = "/{receivableId}/settlements", produces = "application/json")
@@ -111,6 +112,7 @@ public class ReceivableController {
             @Parameter(description = "Optional internal contract context ID; foreign/nonmatching yields empty page.") @RequestParam(required = false) UUID contractId,
             @Parameter(description = "Optional internal work context ID; foreign/nonmatching yields empty page.") @RequestParam(required = false) UUID workId,
             @Parameter(description = "Optional internal final customer context ID; foreign/nonmatching yields empty page.") @RequestParam(required = false) UUID finalCustomerId,
+            @Parameter(description = "Optional customer ID of who pays: the company that received the invoice, or the work customer when none.") @RequestParam(required = false) UUID payerCustomerId,
             @Parameter(description = "Exact persisted status; omit for all including cancelled/renegotiated. Does not filter derived overdue/current balance status.") @RequestParam(required = false) ReceivableStatus status,
             @Parameter(description = "ALL (default): historical titles; OUTSTANDING: active titles with official outstandingAmount > 0, including partial receipts; RECEIVED: active titles with outstandingAmount = 0 AND confirmed cash > 0. Fully adjusted titles with no cash appear only in ALL. Credits/withholding never become cash. Combined with other filters before count/pagination.", schema = @Schema(defaultValue = "ALL", allowableValues = {"ALL", "OUTSTANDING", "RECEIVED"})) @RequestParam(required = false) ReceivableFinancialView financialView,
             @Parameter(description = "Exact immutable contract currency. No conversion or mixed-currency total.") @RequestParam(required = false) CurrencyCode currency,
@@ -118,11 +120,11 @@ public class ReceivableController {
             @Parameter(description = "Inclusive upper bound; must not precede dueFrom.") @RequestParam(required = false) LocalDate dueTo,
             @Parameter(schema = @Schema(minimum = "0", defaultValue = "0")) @RequestParam(required = false) Integer page,
             @Parameter(schema = @Schema(minimum = "1", maximum = "100", defaultValue = "20")) @RequestParam(required = false) Integer size,
-            @Parameter(description = "Allowed: dueOn, issuedOn, reference, status, createdAt, contractName, workName, finalCustomerName. field,asc or field,desc; repeat for multiple fields. Nulls last, ties id asc.") @RequestParam(required = false) List<String> sort) {
+            @Parameter(description = "Allowed: dueOn, issuedOn, reference, status, createdAt, contractName, workName, finalCustomerName, payerName. field,asc or field,desc; repeat for multiple fields. Nulls last, ties id asc.") @RequestParam(required = false) List<String> sort) {
         return PageResponse.from(readReceivablesUseCase.find(new ReceivableFilter(search, reference, contractSearch, workSearch,
-                customerName, billingReference, contractId, workId, finalCustomerId, status, currency, dueFrom, dueTo, financialView),
+                customerName, billingReference, contractId, workId, finalCustomerId, status, currency, dueFrom, dueTo, financialView, payerCustomerId),
                 new PageQuery(page, size, sort).toPageable(Set.of("dueOn", "issuedOn", "reference", "status", "createdAt",
-                        "contractName", "workName", "finalCustomerName"))), ReceivableSummaryResponse::from);
+                        "contractName", "workName", "finalCustomerName", "payerName"))), ReceivableSummaryResponse::from);
     }
 
     @GetMapping(value = "/{receivableId}", produces = "application/json")
@@ -138,6 +140,25 @@ public class ReceivableController {
     public ReceivableDetailsResponse get(@PathVariable UUID receivableId) {
         return ReceivableDetailsResponse.from(readReceivablesUseCase.get(receivableId));
     }
+
+    @org.springframework.web.bind.annotation.PutMapping(value = "/{receivableId}/payer", produces = "application/json")
+    @Operation(summary = "Changes who pays the title",
+            description = "Requires RECEIVABLES.READ and direct RECEIVABLES update (no approval request: the change is applied and audited with before/after, author and justification). customerId must be the work customer (or null, same effect) or a company currently authorized to receive the contract invoice. Cancelled or renegotiated titles return 409. Confirming an invoice XML issued to an authorized company sets the payer automatically, except when it was changed by hand.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Title with the new payer", useReturnTypeSchema = true),
+            @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "409", ref = "#/components/responses/ProblemDetail")
+    })
+    public ReceivableDetailsResponse changePayer(@PathVariable UUID receivableId, @org.springframework.web.bind.annotation.RequestBody ChangePayerRequest request) {
+        return ReceivableDetailsResponse.from(receivablePayerService.change(receivableId, request.customerId(), request.justification()));
+    }
+
+    @Schema(name = "ChangeReceivablePayerRequest", requiredProperties = {"justification"})
+    public record ChangePayerRequest(@Schema(types = {"string", "null"}, format = "uuid", description = "Null or the work customer returns the title to the work customer.") UUID customerId,
+                                     @Schema(minLength = 10, maxLength = 500) String justification) { }
 
     @PostMapping("/{receivableId}/settlements/{settlementId}/reversal")
     @Operation(summary = "Reverses a settlement and reopens the receivable balance atomically")

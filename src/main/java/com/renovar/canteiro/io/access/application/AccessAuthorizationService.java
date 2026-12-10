@@ -35,14 +35,14 @@ public class AccessAuthorizationService {
     @Transactional(readOnly = true)
     public void requirePermission(AccessModule module, AccessAction action) {
         if (!activeActionsForCurrentTenant(module).contains(action)) {
-            throw new AccessDeniedException("The authenticated user does not have the required permission");
+            throw new AccessDeniedException("Você não tem permissão para esta ação.");
         }
     }
 
     @Transactional(readOnly = true)
     public ChangeAuthorizationMode requireChangeAuthorization(AccessModule module, ChangeOperation operation) {
         return changeAuthorizationIfAllowed(module, operation)
-                .orElseThrow(() -> new AccessDeniedException("The authenticated user does not have the required permission"));
+                .orElseThrow(() -> new AccessDeniedException("Você não tem permissão para esta ação."));
     }
 
     @Transactional(readOnly = true)

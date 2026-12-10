@@ -81,14 +81,14 @@ public final class Role {
 
     private static UUID requireCompanyId(UUID companyId) {
         if (companyId == null) {
-            throw new IllegalArgumentException("Role company is required");
+            throw new IllegalArgumentException("O papel precisa estar ligado a uma empresa.");
         }
         return companyId;
     }
 
     private static String requireName(String name) {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Role name is required");
+            throw new IllegalArgumentException("Informe o nome do papel.");
         }
         return name.trim();
     }

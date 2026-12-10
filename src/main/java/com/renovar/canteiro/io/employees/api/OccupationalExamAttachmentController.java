@@ -39,13 +39,13 @@ public class OccupationalExamAttachmentController {
     @Operation(summary = "Quarantines administrative proof of an occupational exam",
             description = "Requires occupational health read and management. Send only administrative proof, without clinical results.")
     @ApiResponse(responseCode = "201", description = "Quarantined", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "200", description = "The same PDF is already stored", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "409", description = "The exam already has a different attachment")
+    @ApiResponse(responseCode = "200", description = "Este PDF já foi enviado.", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "O exame já tem outro anexo.")
     public ResponseEntity<OccupationalExamAttachmentResponse> upload(@PathVariable UUID employeeId,
             @PathVariable UUID recordId, @RequestPart("file") MultipartFile file,
             @Schema(allowableValues = "true") @RequestPart("administrativeOnly") String administrativeOnly) {
         if (!"true".equals(administrativeOnly)) {
-            throw new IllegalArgumentException("Confirm that the PDF is administrative proof without clinical results");
+            throw new IllegalArgumentException("Confirme que o PDF é só o comprovante administrativo, sem resultados clínicos.");
         }
         var result = service.upload(Kind.OCCUPATIONAL_EXAM, employeeId, recordId, file);
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)

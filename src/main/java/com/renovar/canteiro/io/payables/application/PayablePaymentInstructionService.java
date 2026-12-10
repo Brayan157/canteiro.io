@@ -84,7 +84,7 @@ public class PayablePaymentInstructionService {
         requireSensitive();var mode=authorization.requireChangeAuthorization(AccessModule.PAYABLES,ChangeOperation.UPDATE);
         instructions.lockPayable(company(),payableId);requireMutable(requirePayable(payableId));
         var before=latest(payableId);requireVersion(expectedVersion,before);
-        if(before==null||before.type()!=PayablePaymentInstructionType.BOLETO)throw new IllegalStateException("Save official BOLETO instructions before attaching a PDF");
+        if(before==null||before.type()!=PayablePaymentInstructionType.BOLETO)throw new IllegalStateException("Salve os dados do boleto antes de anexar o PDF.");
         validatePdf(filename,contentType,bytes);
         String key="payables/"+company()+"/"+payableId+"/"+UUID.randomUUID()+".enc";
         storage.store(key,cipher.encryptFile(bytes,context(payableId)));
@@ -163,10 +163,10 @@ public class PayablePaymentInstructionService {
     }
     private void validatePdf(String name,String mime,byte[] bytes){
         if(name==null||!name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")||!"application/pdf".equals(mime)
-                ||bytes==null||bytes.length<5||bytes.length>10*1024*1024)throw new IllegalArgumentException("A PDF of up to 10 MB is required");
-        if(bytes[0]!='%'||bytes[1]!='P'||bytes[2]!='D'||bytes[3]!='F'||bytes[4]!='-')throw new IllegalArgumentException("Invalid PDF content");
-        try(var pdf=Loader.loadPDF(bytes)){if(pdf.isEncrypted()||pdf.getNumberOfPages()<1)throw new IllegalArgumentException("PDF must be readable, non-encrypted and contain pages");}
-        catch(java.io.IOException e){throw new IllegalArgumentException("Invalid PDF content");}
+                ||bytes==null||bytes.length<5||bytes.length>10*1024*1024)throw new IllegalArgumentException("Envie um PDF de até 10 MB.");
+        if(bytes[0]!='%'||bytes[1]!='P'||bytes[2]!='D'||bytes[3]!='F'||bytes[4]!='-')throw new IllegalArgumentException("Conteúdo de PDF inválido.");
+        try(var pdf=Loader.loadPDF(bytes)){if(pdf.isEncrypted()||pdf.getNumberOfPages()<1)throw new IllegalArgumentException("O PDF precisa abrir, não ter senha e ter páginas.");}
+        catch(java.io.IOException e){throw new IllegalArgumentException("Conteúdo de PDF inválido.");}
     }
     private String sha256(byte[] value){try{return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value));}
         catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException("SHA-256 unavailable");}}

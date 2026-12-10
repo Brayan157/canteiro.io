@@ -54,7 +54,7 @@ public class FinalCustomerController {
     @Operation(summary = "Creates a final customer in the authenticated company")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Final customer created", content = @Content(schema = @Schema(implementation = FinalCustomerChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Final customer creation submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Cadastro de cliente enviado para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "409", ref = "#/components/responses/ProblemDetail")
@@ -79,7 +79,7 @@ public class FinalCustomerController {
     @Operation(summary = "Updates a final customer in the authenticated company")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Final customer updated", content = @Content(schema = @Schema(implementation = FinalCustomerChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Final customer update submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Alteração de cliente enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
@@ -135,7 +135,7 @@ public class FinalCustomerController {
     @Operation(summary = "Creates a final customer contact directly or submits it for approval")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Contact created", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Contact creation submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Inclusão de contato enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
@@ -152,7 +152,7 @@ public class FinalCustomerController {
     @Operation(summary = "Updates a final customer contact directly or submits it for approval")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Contact updated", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Contact update submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Alteração de contato enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
@@ -170,7 +170,7 @@ public class FinalCustomerController {
     @Operation(summary = "Defines the active primary contact directly or submits the change for approval")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Primary contact updated", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Primary contact change submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Troca do contato principal enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerContactChangeResponse.class))),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     })
@@ -185,8 +185,8 @@ public class FinalCustomerController {
     @DeleteMapping("/{customerId}/contacts/{contactId}")
     @Operation(summary = "Logically deactivates a final customer contact directly or submits the cancellation for approval")
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Contact deactivated without physical deletion"),
-            @ApiResponse(responseCode = "202", description = "Contact deactivation submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerChangeRequestResponse.class))),
+            @ApiResponse(responseCode = "204", description = "Contato desativado, sem apagar o histórico."),
+            @ApiResponse(responseCode = "202", description = "Desativação de contato enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerChangeRequestResponse.class))),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     })
@@ -214,7 +214,7 @@ public class FinalCustomerController {
     @Operation(summary = "Creates a final customer address directly or submits it for approval")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Address created", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Address creation submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Inclusão de endereço enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
@@ -231,7 +231,7 @@ public class FinalCustomerController {
     @Operation(summary = "Updates a final customer address directly or submits it for approval")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Address updated", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Address update submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Alteração de endereço enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
             @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
@@ -249,7 +249,7 @@ public class FinalCustomerController {
     @Operation(summary = "Defines the active primary address directly or submits the change for approval")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Primary address updated", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
-            @ApiResponse(responseCode = "202", description = "Primary address change submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
+            @ApiResponse(responseCode = "202", description = "Troca do endereço principal enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerAddressChangeResponse.class))),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     })
@@ -264,8 +264,8 @@ public class FinalCustomerController {
     @DeleteMapping("/{customerId}/addresses/{addressId}")
     @Operation(summary = "Logically deactivates a final customer address directly or submits the cancellation for approval")
     @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Address deactivated without physical deletion"),
-            @ApiResponse(responseCode = "202", description = "Address deactivation submitted for approval", content = @Content(schema = @Schema(implementation = FinalCustomerChangeRequestResponse.class))),
+            @ApiResponse(responseCode = "204", description = "Endereço desativado, sem apagar o histórico."),
+            @ApiResponse(responseCode = "202", description = "Desativação de endereço enviada para aprovação.", content = @Content(schema = @Schema(implementation = FinalCustomerChangeRequestResponse.class))),
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
             @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail")
     })

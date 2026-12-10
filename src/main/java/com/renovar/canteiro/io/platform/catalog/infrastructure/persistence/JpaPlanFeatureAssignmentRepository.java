@@ -23,7 +23,7 @@ public class JpaPlanFeatureAssignmentRepository implements PlanFeatureAssignment
             );
         }
         PlanFeatureAssignmentJpaEntity entity = planFeatureAssignmentJpaRepository.findById(assignment.getId())
-                .orElseThrow(() -> new IllegalStateException("Plan feature assignment must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("O recurso do plano não existe."));
         planFeatureAssignmentPersistenceMapper.updateJpaEntity(entity, assignment);
         return planFeatureAssignmentPersistenceMapper.toDomain(planFeatureAssignmentJpaRepository.save(entity));
     }

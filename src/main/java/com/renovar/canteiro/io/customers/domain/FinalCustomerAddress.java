@@ -85,7 +85,7 @@ public final class FinalCustomerAddress {
         }
         String normalized = postalCode.replaceAll("\\D", "");
         if (normalized.length() != 8) {
-            throw new IllegalArgumentException("Final customer address postal code must contain eight digits");
+            throw new IllegalArgumentException("O CEP precisa ter 8 dígitos.");
         }
         return normalized;
     }

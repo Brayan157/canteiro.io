@@ -33,7 +33,7 @@ public class JpaContractRepository implements ContractRepository {
     public Contract save(Contract contract) {
         if (contract.getId() != null) {
             ContractJpaEntity entity = contractJpaRepository.findById(contract.getId())
-                    .orElseThrow(() -> new IllegalStateException("Contract must exist before it can be updated"));
+                    .orElseThrow(() -> new IllegalStateException("O contrato não existe."));
             entity.getCurrency().requireSame(contract.getCurrency());
             String reference = Objects.equals(Contract.normalizeReference(entity.getReference()), contract.getReference())
                     ? entity.getReference() : contract.getReference();

@@ -114,13 +114,13 @@ public class PayableSettlementService {
                 PayableSettlementCommand.class);
         if (!command.operationId().equals(request.getEntityId())
                 || (command.reversalOfId() != null) != (request.getOperation() == ChangeRequestOperation.CANCEL)) {
-            throw conflict("PAYABLE_SETTLEMENT_OPERATION_CONFLICT", "Payment proposal does not match its operation.");
+            throw conflict("PAYABLE_SETTLEMENT_OPERATION_CONFLICT", "A proposta de pagamento não bate com a operação.");
         }
         ledger.lockOperation(tenant.companyId(), command.operationId());
         var intent = ledger.findOperation(tenant.companyId(), command.operationId()).orElseThrow();
         if (!request.getId().equals(intent.changeRequestId()) || !command.payableId().equals(intent.payableId())
                 || !fingerprint(command).equals(intent.fingerprint())) {
-            throw conflict("PAYABLE_SETTLEMENT_OPERATION_CONFLICT", "Payment proposal does not match its operation.");
+            throw conflict("PAYABLE_SETTLEMENT_OPERATION_CONFLICT", "A proposta de pagamento não bate com a operação.");
         }
         var current = position(lockTitle(tenant.companyId(), command.payableId()));
         return persist(current, prepare(current, command), request.getId()).settlement();
@@ -129,13 +129,13 @@ public class PayableSettlementService {
     private Result replay(Payable title, PayableSettlementCommand command,
                           PayableSettlementRepository.Operation operation, String fingerprint) {
         if (!title.getId().equals(operation.payableId()) || !fingerprint.equals(operation.fingerprint())) {
-            throw conflict("PAYABLE_SETTLEMENT_OPERATION_CONFLICT", "Payment operation already used with different data.");
+            throw conflict("PAYABLE_SETTLEMENT_OPERATION_CONFLICT", "Esta operação de pagamento já foi enviada com outros dados.");
         }
         var applied = ledger.findApplied(title.getCompanyId(), title.getId(), command.operationId());
         if (applied.isPresent()) return new Result(applied.get(), position(title), null, ChangeAuthorizationMode.DIRECT, true);
         var request = requests.findByIdAndCompanyId(operation.changeRequestId(), title.getCompanyId()).orElseThrow();
         if (request.getStatus() != ChangeRequestStatus.PENDING) {
-            throw conflict("PAYABLE_SETTLEMENT_OPERATION_DECIDED", "Payment operation has already been decided.");
+            throw conflict("PAYABLE_SETTLEMENT_OPERATION_DECIDED", "Esta operação de pagamento já foi decidida.");
         }
         return new Result(null, null, request.getId(), ChangeAuthorizationMode.REQUEST_APPROVAL, true);
     }
@@ -144,28 +144,28 @@ public class PayableSettlementService {
         Payable title = current.payable();
         UUID company = title.getCompanyId();
         if (command.effectiveOn() == null || command.effectiveOn().isAfter(current.asOf())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "Payment or reversal date cannot be in the future.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "A data do pagamento ou do estorno não pode ser futura.");
         }
         if (!current.available() || !title.acceptsSettlements()) {
-            throw conflict("PAYABLE_SETTLEMENT_UNAVAILABLE", "Payment history is unavailable or the payable is closed to settlements.");
+            throw conflict("PAYABLE_SETTLEMENT_UNAVAILABLE", "O histórico de pagamentos não está disponível ou a conta não aceita mais pagamentos.");
         }
         BigDecimal amount;
         PayablePaymentMethod method;
         if (command.reversalOfId() == null) {
             amount = command.amount().setScale(2, RoundingMode.UNNECESSARY);
             method = command.paymentMethod();
-            if (amount.signum() <= 0 || method == null) throw new IllegalArgumentException("Positive amount and payment method are required.");
+            if (amount.signum() <= 0 || method == null) throw new IllegalArgumentException("Informe um valor positivo e a forma de pagamento.");
             if (amount.compareTo(current.outstandingAmount()) > 0) {
-                throw conflict("PAYABLE_SETTLEMENT_EXCEEDS_BALANCE", "Payment exceeds the outstanding amount.");
+                throw conflict("PAYABLE_SETTLEMENT_EXCEEDS_BALANCE", "O pagamento passa do saldo em aberto.");
             }
         } else {
             var original = ledger.find(company, title.getId(), command.reversalOfId())
                     .orElseThrow(() -> new TenantResourceNotFoundException("Payable settlement"));
             if (original.reversalOfId() != null || ledger.hasReversal(company, title.getId(), original.id())) {
-                throw conflict("PAYABLE_SETTLEMENT_ALREADY_REVERSED", "Only an unreversed payment can be reversed.");
+                throw conflict("PAYABLE_SETTLEMENT_ALREADY_REVERSED", "Este pagamento já foi estornado.");
             }
             if (command.effectiveOn().isBefore(original.effectiveOn())) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "Reversal date cannot precede the payment date.");
+                throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "O estorno não pode ser antes do pagamento.");
             }
             amount = original.amount().negate();
             method = original.paymentMethod();

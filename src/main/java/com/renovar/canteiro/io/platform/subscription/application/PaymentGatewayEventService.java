@@ -29,7 +29,7 @@ public class PaymentGatewayEventService {
 
     private PaymentGatewayEvent requireSameEvent(PaymentGatewayEvent event, PaymentGatewayWebhook webhook) {
         if (!event.matches(webhook)) {
-            throw new IllegalArgumentException("External event id was already used for a different webhook");
+            throw new IllegalArgumentException("Este ID de evento já foi usado em outro webhook.");
         }
         return event;
     }

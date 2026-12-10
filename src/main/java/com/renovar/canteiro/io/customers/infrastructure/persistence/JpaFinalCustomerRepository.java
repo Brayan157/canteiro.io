@@ -21,15 +21,22 @@ public class JpaFinalCustomerRepository implements FinalCustomerRepository {
 
     @Override
     public FinalCustomer save(FinalCustomer finalCustomer) {
-        if (finalCustomer.getId() == null) {
-            return finalCustomerPersistenceMapper.toDomain(
-                    finalCustomerJpaRepository.save(finalCustomerPersistenceMapper.toJpaEntity(finalCustomer))
-            );
+        try {
+            if (finalCustomer.getId() == null) {
+                return finalCustomerPersistenceMapper.toDomain(
+                        finalCustomerJpaRepository.saveAndFlush(finalCustomerPersistenceMapper.toJpaEntity(finalCustomer))
+                );
+            }
+            FinalCustomerJpaEntity entity = finalCustomerJpaRepository.findById(finalCustomer.getId())
+                    .orElseThrow(() -> new IllegalStateException("O cliente não existe."));
+            finalCustomerPersistenceMapper.updateJpaEntity(entity, finalCustomer);
+            return finalCustomerPersistenceMapper.toDomain(finalCustomerJpaRepository.saveAndFlush(entity));
+        } catch (org.springframework.dao.DataIntegrityViolationException duplicated) {
+            // Corrida entre duas gravações com o mesmo documento: uk_final_customer_company_document.
+            throw new com.renovar.canteiro.io.shared.api.error.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION,
+                    "Já existe um cliente com esse CPF/CNPJ nesta empresa.", java.util.List.of(), "CUSTOMER_DOCUMENT_ALREADY_EXISTS");
         }
-        FinalCustomerJpaEntity entity = finalCustomerJpaRepository.findById(finalCustomer.getId())
-                .orElseThrow(() -> new IllegalStateException("Final customer must exist before it can be updated"));
-        finalCustomerPersistenceMapper.updateJpaEntity(entity, finalCustomer);
-        return finalCustomerPersistenceMapper.toDomain(finalCustomerJpaRepository.save(entity));
     }
 
     @Override

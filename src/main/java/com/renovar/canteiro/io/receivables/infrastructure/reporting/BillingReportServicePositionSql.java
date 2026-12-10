@@ -2,7 +2,7 @@ package com.renovar.canteiro.io.receivables.infrastructure.reporting;
 
 import com.renovar.canteiro.io.measurements.infrastructure.persistence.MeasurementCompositionEligibilitySql;
 
-/** Bounded projection equivalent to NetBillingDistribution: floor, then reverse-key residual. */
+/** Bounded projection equivalent to NetBillingDistribution: discount HALF_UP, residual to the largest weight. */
 final class BillingReportServicePositionSql {
     private BillingReportServicePositionSql() { }
     static final String QUERY = """
@@ -63,14 +63,20 @@ final class BillingReportServicePositionSql {
         ), weights as (
             select coalesce(sum(weight),0) total,coalesce(min(weight),0) minimum from positions
         ), floors as (
-            select p.*,case when w.total=0 then 0 else trunc(p.weight*(:net-t.net)/nullif(w.total,0),2) end share
+            -- Parte do DESCONTO (bruto − líquido) de cada posição, HALF_UP, como NetBillingDistribution.
+            select p.*,w.total-(:net-t.net) discount,
+                case when w.total=0 then 0 else round(p.weight*(w.total-(:net-t.net))/nullif(w.total,0),2) end raw
             from positions p cross join weights w cross join totals t
         ), residuals as (
-            select f.*,(:net-t.net)-sum(share) over() residual,
-                coalesce(sum(weight-share) over(order by key desc rows between unbounded preceding and 1 preceding),0) above
-            from floors f cross join totals t
+            select f.*,discount-sum(raw) over() residual,
+                coalesce(sum(weight-raw) over(order by weight desc,key rows between unbounded preceding and 1 preceding),0) above_up,
+                coalesce(sum(raw) over(order by weight desc,key rows between unbounded preceding and 1 preceding),0) above_down
+            from floors f
         ), distributed as (
-            select service_id,sum(share+least(weight-share,greatest(residual-above,0))) net,
+            -- Sobra de centavos no maior peso (empate: menor chave), sem passar do bruto nem ficar negativa.
+            select service_id,sum(weight-(raw
+                    +least(weight-raw,greatest(residual-above_up,0))
+                    -least(raw,greatest(-residual-above_down,0)))) net,
                 bool_and(eligible or weight=0) eligible from residuals group by service_id
         ), checks as (
             select not t.legacy and w.minimum>=0 and w.total=:subtotal-t.gross

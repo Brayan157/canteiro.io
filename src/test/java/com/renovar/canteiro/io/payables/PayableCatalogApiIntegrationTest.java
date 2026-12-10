@@ -194,7 +194,7 @@ class PayableCatalogApiIntegrationTest extends AbstractPostgresIntegrationTest {
         call(f,post(SUPPLIERS),Map.of("name","Erro","contactEmail","invalid-email"),400);
         call(f,post(SUPPLIERS),Map.of("name","Erro","contactPhone","x".repeat(41)),400);
         call(owner(),get(SUPPLIERS+"/"+id),null,404);
-        String audit=jdbc.queryForObject("select string_agg(coalesce(before_data::text,'')||coalesce(after_data::text,'')||coalesce(metadata::text,''),'') from audit_event where company_id=?",String.class,f.company());
+        String audit=jdbc.queryForObject("select string_agg(coalesce(before_data::text,'')||coalesce(after_data::text,'')||coalesce(metadata::text,''),'') from audit_event where company_id=? and module<>'SECURITY'",String.class,f.company());
         for(String value:List.of("contact-private","new-private","Contato responsável","+55 62"))assertFalse(audit.contains(value));
         var cleared=call(f,put(SUPPLIERS+"/"+id),Map.of("expectedVersion",1,"name","Fornecedor contato"),200).path("supplier");assertTrue(cleared.path("contactEmail").isNull());
     }

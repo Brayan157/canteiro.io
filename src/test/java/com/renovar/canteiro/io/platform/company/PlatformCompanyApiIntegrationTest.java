@@ -70,7 +70,7 @@ class PlatformCompanyApiIntegrationTest extends AbstractPostgresIntegrationTest 
         UUID ownerId = owner.getId();
         platformUserRepository.save(PlatformUser.create(ownerId, PlatformUserRole.PLATFORM_OWNER));
         Company company = companyRepository.save(Company.create(
-                "Renovar Engenharia Ltda.", "Renovar", "12345678000199", "financeiro@renovar.example",
+                "Renovar Engenharia Ltda.", "Renovar", String.format("%014d", java.util.concurrent.ThreadLocalRandom.current().nextLong(100_000_000_000_000L)), "financeiro-" + java.util.UUID.randomUUID() + "@renovar.example",
                 null, null, null
         ));
         UUID planId = planRepository.save(Plan.create("PRO", "Professional", null)).getId();

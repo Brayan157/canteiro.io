@@ -231,7 +231,7 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals("#/components/schemas/ReceivableSummaryResponse", root.at("/components/schemas/PageResponseReceivableSummaryResponse/properties/items/items/$ref").asText());
         Set<String> parameters = new TreeSet<>();
         root.path("paths").path(base).path("get").path("parameters").forEach(parameter -> parameters.add(parameter.path("name").asText()));
-        assertEquals(Set.of("search", "reference", "contractSearch", "workSearch", "customerName", "billingReference", "contractId", "workId", "finalCustomerId",
+        assertEquals(Set.of("search", "reference", "contractSearch", "workSearch", "customerName", "billingReference", "contractId", "workId", "finalCustomerId", "payerCustomerId",
                 "status", "financialView", "currency", "dueFrom", "dueTo", "page", "size", "sort"), parameters);
         var views = new TreeSet<String>();
         root.path("paths").path(base).path("get").path("parameters").forEach(parameter -> {
@@ -879,8 +879,8 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
             assertTrue(properties.at("/receivedAmount/description").asText().contains("RECEIVABLES.READ"));
         }
         assertEquals("date", document.at("/components/schemas/ReceivableBalanceResponse/properties/maxReceivedOn/format").asText());
-        assertTrue(document.at("/components/schemas/ReceivableBalanceResponse/properties/maxReceivedOn/description").asText().contains("UTC"));
-        assertTrue(document.at("/components/schemas/CreateReceivableSettlementRequest/properties/receivedOn/description").asText().contains("UTC"));
+        assertTrue(document.at("/components/schemas/ReceivableBalanceResponse/properties/maxReceivedOn/description").asText().contains("company time zone"));
+        assertTrue(document.at("/components/schemas/CreateReceivableSettlementRequest/properties/receivedOn/description").asText().contains("company time zone"));
         assertEquals("boolean", document.at("/components/schemas/ReceivableBalanceResponse/properties/settlementCreationAvailable/type").asText());
         assertTrue(document.at("/components/schemas/ReceivableBalanceResponse/properties/settlementCreationBlockReason").toString().contains("SETTLEMENT_INVOICE_LINK_REQUIRED"));
         var blockReason = document.at("/components/schemas/ReceivableBalanceResponse/properties/settlementCreationBlockReason");

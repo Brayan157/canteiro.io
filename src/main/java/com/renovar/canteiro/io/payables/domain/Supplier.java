@@ -12,8 +12,8 @@ public record Supplier(UUID id, UUID companyId, String name, String document, St
         contactPhone=PayableCatalogValues.text(contactPhone,40,false);
         contactEmail=PayableCatalogValues.text(contactEmail,254,false);
         if(contactEmail!=null){try{new jakarta.mail.internet.InternetAddress(contactEmail,true).validate();}
-            catch(jakarta.mail.internet.AddressException e){throw new IllegalArgumentException("Invalid contact email");}}
-        if(version<0)throw new IllegalArgumentException("Version must be non-negative");
+            catch(jakarta.mail.internet.AddressException e){throw new IllegalArgumentException("E-mail do contato inválido.");}}
+        if(version<0)throw new IllegalArgumentException("Versão inválida.");
     }
     public Supplier(UUID id,UUID companyId,String name,String document,boolean active,long version,Instant createdAt,Instant updatedAt){
         this(id,companyId,name,document,null,null,null,active,version,createdAt,updatedAt);
@@ -24,5 +24,5 @@ public record Supplier(UUID id, UUID companyId, String name, String document, St
         return new Supplier(id,companyId,name,document,contactName,contactPhone,contactEmail,active,version,createdAt,updatedAt);
     }
     public Supplier deactivate() {requireActive();return new Supplier(id,companyId,name,document,contactName,contactPhone,contactEmail,false,version,createdAt,updatedAt);}
-    private void requireActive(){if(!active)throw new IllegalStateException("Inactive supplier cannot be changed");}
+    private void requireActive(){if(!active)throw new IllegalStateException("Fornecedor inativo não pode ser alterado.");}
 }

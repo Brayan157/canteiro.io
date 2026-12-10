@@ -31,7 +31,7 @@ public class CompanyLogoController {
         byte[] content = file.getBytes();
         if (file.isEmpty() || file.getSize() > MAX_LOGO_SIZE_BYTES || !ALLOWED_CONTENT_TYPES.contains(file.getContentType())
                 || !hasExpectedSignature(content, file.getContentType())) {
-            throw new IllegalArgumentException("Logo must be a PNG, JPEG or WebP image up to 2 MiB");
+            throw new IllegalArgumentException("O logotipo precisa ser PNG, JPEG ou WebP, com até 2 MB.");
         }
         return new LogoUploadResponse(companyProfileApplicationService.uploadLogo(content, file.getContentType()));
     }

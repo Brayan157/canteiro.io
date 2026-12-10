@@ -57,7 +57,7 @@ public class PlatformOperatorAuthenticationFilter extends OncePerRequestFilter {
     private void writeUnauthenticatedProblem(HttpServletResponse response, HttpServletRequest request) throws IOException {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.UNAUTHORIZED,
-                "The authenticated user does not have a valid platform context."
+                "Seu usuário não tem acesso à plataforma."
         );
         problem.setType(URI.create("urn:canteiro:problem:unauthenticated"));
         problem.setTitle(ErrorCode.UNAUTHENTICATED.name());

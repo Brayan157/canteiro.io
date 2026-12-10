@@ -39,6 +39,13 @@ import java.util.UUID;
 /** Bounded 100-service x 3-NF windows; PDFBox page streams use disk cache. */
 @Component
 public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGenerator, WorkBillingPdfGenerator {
+    private static volatile com.renovar.canteiro.io.shared.domain.BusinessCalendar calendar;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCalendar(com.renovar.canteiro.io.shared.domain.BusinessCalendar value) { calendar = value; }
+    private static String generatedAt(Data data) {
+        java.time.ZoneId zone = calendar == null ? com.renovar.canteiro.io.shared.domain.BusinessCalendar.DEFAULT_ZONE : calendar.zone(data.companyId());
+        return java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(zone).format(data.generatedAt());
+    }
     @Override public Result write(Data data, ContractBillingReportRepository source, OutputStream output) throws IOException {
         try(var pdf=new PDDocument(IOUtils.createTempFileOnlyStreamCache())) {
             var layout=new Layout(pdf,data,null);
@@ -151,7 +158,6 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
         return cnpj.matches("[0-9A-Za-z]{12}[0-9]{2}")?cnpj.substring(0,2)+"."+cnpj.substring(2,5)+"."+cnpj.substring(5,8)+"/"+cnpj.substring(8,12)+"-"+cnpj.substring(12):"Não informado";
     }
     private static final DateTimeFormatter BRAZILIAN_DATE=DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter GENERATED_AT=DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneOffset.UTC);
     private static String date(java.time.LocalDate value){return value==null?"Não informado":BRAZILIAN_DATE.format(value);}
     private static final class Layout implements AutoCloseable {
         private static final PDFont REGULAR=new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -227,7 +233,7 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
             text(title,(page.getMediaBox().getWidth()-width(title,14,true))/2,y,14,true);y-=20;
             header("Cliente: "+optional(data.customer()));header("Obra / unidade: "+optional(data.work()));
             header("Contrato: "+optional(data.contract())+" | Situação: "+contractStatus(data.contractStatus()));
-            header("Moeda: "+data.currency()+" | Gerado em: "+GENERATED_AT.format(data.generatedAt())+" (UTC)");
+            header("Moeda: "+data.currency()+" | Gerado em: "+generatedAt(data));
             y-=5;text(section,28,y,10,true);y-=20;
             if(matrixColumns!=null) headings();else if(tableHeadings!=null) drawRow(tableHeadings,true);
         }

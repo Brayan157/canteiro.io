@@ -29,11 +29,11 @@ public class ReadInvoiceContractsUseCase {
     public Page<InvoiceContractSummary> find(String search, Pageable pageable) {
         UUID companyId = requireRead();
         if (pageable.getOffset() > Integer.MAX_VALUE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         }
         String normalized = search == null || search.isBlank() ? null : search.trim();
         if (normalized != null && normalized.length() > 200) {
-            throw new IllegalArgumentException("Invoice contract search exceeds 200 characters");
+            throw new IllegalArgumentException("A busca de contrato passou de 200 caracteres.");
         }
         return invoices.findContractsWithInvoices(companyId, normalized, pageable);
     }

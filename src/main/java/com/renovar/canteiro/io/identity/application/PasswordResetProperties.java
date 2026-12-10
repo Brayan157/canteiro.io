@@ -16,12 +16,12 @@ public record PasswordResetProperties(
 ) {
     public PasswordResetProperties {
         if (frontendPasswordResetUrl == null || frontendPasswordResetUrl.isBlank()) {
-            throw new IllegalArgumentException("Password reset frontend URL is required");
+            throw new IllegalArgumentException("Configure o endereço do front para a troca de senha.");
         }
         URI uri = URI.create(frontendPasswordResetUrl);
         if (!uri.isAbsolute() || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
                 || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("Password reset frontend URL must be an absolute HTTP(S) URL without a fragment");
+            throw new IllegalArgumentException("O endereço de troca de senha precisa ser uma URL HTTP(S) completa, sem #.");
         }
     }
 }

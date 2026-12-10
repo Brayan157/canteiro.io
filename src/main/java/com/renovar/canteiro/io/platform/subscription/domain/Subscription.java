@@ -54,7 +54,7 @@ public final class Subscription {
 
     public static Subscription create(UUID companyId, CatalogPriceQuote quote) {
         if (quote == null) {
-            throw new IllegalArgumentException("A subscription requires a price quote");
+            throw new IllegalArgumentException("A assinatura precisa de uma cotação.");
         }
         return new Subscription(
                 null,
@@ -104,7 +104,7 @@ public final class Subscription {
             return false;
         }
         if (startedOn == null) {
-            throw new IllegalArgumentException("A trial start date is required");
+            throw new IllegalArgumentException("Informe a data de início do teste.");
         }
         status = SubscriptionStatus.TRIAL;
         trialStartedOn = startedOn;
@@ -114,7 +114,7 @@ public final class Subscription {
 
     public boolean advanceTrial(LocalDate currentDate) {
         if (currentDate == null) {
-            throw new IllegalArgumentException("A subscription transition date is required");
+            throw new IllegalArgumentException("Informe a data da mudança da assinatura.");
         }
         if (status != SubscriptionStatus.TRIAL || currentDate.isBefore(trialEndsOn)) {
             return false;
@@ -125,49 +125,49 @@ public final class Subscription {
 
     private static UUID requireCompanyId(UUID companyId) {
         if (companyId == null) {
-            throw new IllegalArgumentException("A subscription company is required");
+            throw new IllegalArgumentException("A assinatura precisa estar ligada a uma empresa.");
         }
         return companyId;
     }
 
     private static SubscriptionStatus requireStatus(SubscriptionStatus status) {
         if (status == null) {
-            throw new IllegalArgumentException("A subscription status is required");
+            throw new IllegalArgumentException("Informe a situação da assinatura.");
         }
         return status;
     }
 
     private static BigDecimal requireQuotedAmount(BigDecimal quotedAmount) {
         if (quotedAmount == null || quotedAmount.signum() < 0) {
-            throw new IllegalArgumentException("A subscription quoted amount must be greater than or equal to zero");
+            throw new IllegalArgumentException("O valor cotado da assinatura não pode ser negativo.");
         }
         try {
             return quotedAmount.setScale(2, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException("A subscription quoted amount must have at most two decimal places", exception);
+            throw new IllegalArgumentException("O valor cotado da assinatura pode ter no máximo duas casas decimais.", exception);
         }
     }
 
     private static CatalogPricingSource requirePricingSource(CatalogPricingSource pricingSource) {
         if (pricingSource == null) {
-            throw new IllegalArgumentException("A subscription pricing source is required");
+            throw new IllegalArgumentException("Informe a origem do preço da assinatura.");
         }
         return pricingSource;
     }
 
     private static UUID requirePlanBundle(CatalogPricingSource pricingSource, UUID planBundleId) {
         if (pricingSource == CatalogPricingSource.PLAN_BUNDLE && planBundleId == null) {
-            throw new IllegalArgumentException("A bundled subscription requires its plan bundle");
+            throw new IllegalArgumentException("A assinatura de pacote precisa do pacote de planos.");
         }
         if (pricingSource == CatalogPricingSource.INDIVIDUAL_PLANS && planBundleId != null) {
-            throw new IllegalArgumentException("An individual-plan subscription cannot identify a plan bundle");
+            throw new IllegalArgumentException("Uma assinatura de plano avulso não pode ter pacote.");
         }
         return planBundleId;
     }
 
     private static LocalDate requirePricingEffectiveDate(LocalDate pricingEffectiveDate) {
         if (pricingEffectiveDate == null) {
-            throw new IllegalArgumentException("A subscription pricing effective date is required");
+            throw new IllegalArgumentException("Informe a data de vigência do preço da assinatura.");
         }
         return pricingEffectiveDate;
     }
@@ -179,11 +179,11 @@ public final class Subscription {
     ) {
         if (status == SubscriptionStatus.PENDING_ACTIVATION
                 && (trialStartedOn != null || trialEndsOn != null)) {
-            throw new IllegalArgumentException("A pending subscription cannot have trial dates");
+            throw new IllegalArgumentException("Uma assinatura pendente não pode ter datas de teste.");
         }
         if (status != SubscriptionStatus.PENDING_ACTIVATION
                 && (trialStartedOn == null || trialEndsOn == null || !trialEndsOn.equals(trialStartedOn.plusDays(30)))) {
-            throw new IllegalArgumentException("A trial subscription must retain its 30-day trial period");
+            throw new IllegalArgumentException("A assinatura em teste precisa manter os 30 dias de teste.");
         }
     }
 }

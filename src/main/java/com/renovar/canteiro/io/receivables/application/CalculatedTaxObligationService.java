@@ -54,7 +54,7 @@ public class CalculatedTaxObligationService {
         UUID company = tenants.requireCurrentTenant().companyId();
         authorization.requireChangeAuthorization(AccessModule.INVOICES, ChangeOperation.CREATE);
         var invoice = invoices.findByIdAndCompanyId(invoiceId, company).orElseThrow(() -> new TenantResourceNotFoundException("Invoice"));
-        if (invoice.getStatus() != InvoiceStatus.REGISTERED) throw new IllegalStateException("A registered invoice is required");
+        if (invoice.getStatus() != InvoiceStatus.REGISTERED) throw new IllegalStateException("Informe uma NF registrada.");
         return new Preview(invoiceId, null, calculation, currencies.forContract(invoice.getContractId()), false);
     }
 
@@ -80,7 +80,7 @@ public class CalculatedTaxObligationService {
         var existing = operations.find(company, command.operationId());
         if (existing.isPresent()) {
             var op = existing.get();
-            if (!op.fingerprint().equals(fingerprint) || !op.invoiceId().equals(command.invoiceId())) throw new IllegalStateException("Tax operation ID already used with different inputs");
+            if (!op.fingerprint().equals(fingerprint) || !op.invoiceId().equals(command.invoiceId())) throw new IllegalStateException("Esta operação de imposto já foi enviada com outros dados.");
             if (op.taxId() != null) {
                 var tax = taxRecords.findByIdAndCompanyId(op.taxId(), company).orElseThrow(() -> new TenantResourceNotFoundException("Tax obligation"));
                 return new Result(new TaxObligationCreationResult(tax, payables.findByTaxObligationIdAndCompanyId(tax.getId(), company).orElse(null), null, ChangeAuthorizationMode.DIRECT), op.calculation(), true);
@@ -115,7 +115,7 @@ public class CalculatedTaxObligationService {
     private void require(CreateCalculatedTaxCommand c) {
         if (c == null || c.operationId() == null || c.invoiceId() == null || c.treatment() == null || c.name() == null || c.name().isBlank() || c.name().length() > 100
                 || c.description() != null && c.description().length() > 1000 || c.justification() != null && c.justification().length() > 2000
-                || c.calculation() == null || c.confirmedAmount() == null || c.confirmedAmount().compareTo(c.calculation().amount()) != 0) throw new IllegalArgumentException("Provide valid tax inputs and confirm exactly the official calculated amount before registering");
+                || c.calculation() == null || c.confirmedAmount() == null || c.confirmedAmount().compareTo(c.calculation().amount()) != 0) throw new IllegalArgumentException("Informe os dados do imposto e confirme o valor calculado antes de registrar.");
     }
     private Map<String, Object> proposal(CreateCalculatedTaxCommand c) {
         Map<String, Object> p = new LinkedHashMap<>();

@@ -31,7 +31,7 @@ public final class BillingInstallment {
         this.issuedOn = issuedOn;
         this.dueOn = require(dueOn, "Billing installment due date is required");
         if (issuedOn != null && dueOn.isBefore(issuedOn)) {
-            throw new IllegalArgumentException("Billing installment due date must not precede its issue date");
+            throw new IllegalArgumentException("O vencimento da cobrança não pode ser antes da emissão.");
         }
         this.status = require(status, "Billing installment status is required");
         this.createdAt = createdAt;
@@ -58,9 +58,9 @@ public final class BillingInstallment {
     }
 
     public BillingInstallment cancel() {
-        if (status == BillingInstallmentStatus.CANCELLED) throw new IllegalStateException("Billing installment is already cancelled");
+        if (status == BillingInstallmentStatus.CANCELLED) throw new IllegalStateException("Esta cobrança já está cancelada.");
         if (status == BillingInstallmentStatus.RECEIVED || status == BillingInstallmentStatus.PARTIALLY_RECEIVED) {
-            throw new IllegalStateException("A received billing installment cannot be cancelled before reversing its settlements");
+            throw new IllegalStateException("Estorne os recebimentos antes de cancelar esta cobrança.");
         }
         return new BillingInstallment(id, companyId, contractId, reference, description, issuedOn, dueOn,
                 BillingInstallmentStatus.CANCELLED, createdAt, updatedAt);

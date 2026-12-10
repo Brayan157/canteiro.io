@@ -88,7 +88,10 @@ Regras arquiteturais:
 - Responses terminam em Response; casos de uso terminam em UseCase ou Service somente quando representam uma aplicação clara.
 - IDs são UUID. Valores monetários usam BigDecimal, nunca double/float.
 - Moedas de contrato/medição: BRL, USD ou EUR, duas casas. Persistir código ISO imutável desde a criação; legado é BRL sem conversão. Medição/contrato vinculados exigem a mesma moeda. Descendentes herdam a unidade pela cadeia imutável. Não somar moedas diferentes em consolidações, nem converter silenciosamente; separar por código. Formatação monetária recebe BigDecimal diretamente e símbolos são apenas apresentação, nunca parte do decimal JSON.
-- Datas de negócio usam LocalDate; data/hora de auditoria usa Instant/UTC.
+- Datas de negócio usam LocalDate; data/hora de auditoria usa Instant/UTC. O "hoje" de negócio (data futura, `maxReceivedOn`, aceites, vencimentos, cortes de caixa, PDFs) é a data atual no fuso da empresa (`company.time_zone`, padrão America/Sao_Paulo) via `BusinessCalendar`, nunca o calendário UTC.
+- Sessão: o access token carrega a sessão de login (claim `sid`) e só é aceito enquanto a sessão tiver refresh token vivo; logout, reuso de refresh roubado ou troca de senha derrubam o acesso na hora.
+- `/v3/api-docs` e Swagger exigem login, salvo `security.api-docs.public=true` (ligado só no perfil de teste; `API_DOCS_PUBLIC=true` para abrir em desenvolvimento).
+- Migrations novas desta linha começam após a maior versão do repositório principal; nunca reutilizar número já usado lá.
 - Use enums para status, tipo de cobrança, escopo financeiro e tratamento tributário.
 
 ### 4.2 Banco de dados
@@ -229,7 +232,7 @@ Nunca substitua Work por Contract, nem mova faturamento de Contract para Work.
 
 ### Guardrail de recebimentos confirmado em 26/10/2026
 
-- Novas baixas não aceitam `receivedOn` futura: comparar com o calendário UTC do Clock oficial, inclusive solicitação, aprovação e aplicação transacional. Expor `maxReceivedOn` no saldo para orientação do frontend, sem converter a data de negócio em timestamp nem alterar lançamentos antigos.
+- Novas baixas não aceitam `receivedOn` futura: comparar com a data atual no fuso da empresa (Clock oficial + `BusinessCalendar`), inclusive solicitação, aprovação e aplicação transacional. Expor `maxReceivedOn` no saldo para orientação do frontend, sem converter a data de negócio em timestamp nem alterar lançamentos antigos.
 - Contenção temporária autorizada: bloquear TODOS os novos recebimentos no fluxo legado, mesmo com NF, em aplicação direta, solicitação e aprovação. Usar `409 BUSINESS_RULE_VIOLATION` com motivo controlado `SETTLEMENT_INVOICE_LINK_REQUIRED`; não criar `202`, reserva ou lançamento. Consultas e estornos históricos autorizados continuam disponíveis. Nenhum bypass por configuração ou mera presença de NF no contrato.
 - O controle de faturamento pode expor recebido contratual oficial, confirmado e líquido de estornos, apenas com `RECEIVABLES.READ` adicional a `BILLING.READ`; sem a permissão, indisponível/null, não zero. Retenções, créditos, valor de NF e títulos de renegociação não são dinheiro recebido.
 - O futuro vínculo manual por NF/item/alocação/origem não está entregue pela contenção. Não ratear automaticamente recebimento entre itens/serviços/NFs, não reconstruir vínculo histórico fictício e não aplicar migration no banco real por autorização limitada a criar/testar. Registrar/cancelar NF não registra baixa nem cancela cobrança automaticamente; não orientar estorno fictício de recebimento verdadeiro para trocar documento.

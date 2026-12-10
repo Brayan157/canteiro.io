@@ -176,7 +176,7 @@ public class MeasurementItemCorrectionService {
         int largest = activeItems.stream().mapToInt(MeasurementItem::getItemNumber).max().orElse(0);
         long base = (long) largest + activeItems.size() + 1L;
         if (base + activeItems.size() > Integer.MAX_VALUE) {
-            conflict("Measurement item numbering capacity was reached");
+            conflict("Esta versão chegou ao limite de itens.");
         }
         List<MeasurementItem> temporary = new ArrayList<>();
         for (int index = 0; index < activeItems.size(); index++) {
@@ -248,13 +248,13 @@ public class MeasurementItemCorrectionService {
         Measurement measurement = requireMeasurement(companyId, measurementId);
         MeasurementVersion version = requireVersion(companyId, versionId);
         if (!measurement.getId().equals(version.getMeasurementId())) throw new TenantResourceNotFoundException("Measurement version");
-        if (measurement.getStatus() != MeasurementStatus.DRAFT || version.getStatus() != MeasurementVersionStatus.DRAFT) conflict("Measurement items can only be changed while the current version is draft");
+        if (measurement.getStatus() != MeasurementStatus.DRAFT || version.getStatus() != MeasurementVersionStatus.DRAFT) conflict("Os itens só podem ser alterados enquanto a versão está em rascunho.");
         if(!measurementVersionRepository.findLatestByMeasurementIdAndCompanyId(measurementId,companyId).orElseThrow().getId().equals(versionId))
-            conflict("Only the latest DRAFT version is editable");
+            conflict("Só a última versão em rascunho pode ser editada.");
         MeasurementItem item = measurementItemRepository.findWithLockByIdAndCompanyId(itemId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Measurement item"));
         if (!versionId.equals(item.getMeasurementVersionId())) throw new TenantResourceNotFoundException("Measurement item");
-        if (!item.isActive()) conflict("Measurement item is already logically removed");
+        if (!item.isActive()) conflict("Este item já foi removido.");
         return item;
     }
 
@@ -265,7 +265,7 @@ public class MeasurementItemCorrectionService {
         MeasurementVersion latest = measurementVersionRepository.findLatestByMeasurementIdAndCompanyId(measurementId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Measurement version"));
         if (measurement.getStatus() != MeasurementStatus.ACCEPTED || version.getStatus() != MeasurementVersionStatus.ACCEPTED
-                || !latest.getId().equals(versionId)) conflict("Only the latest accepted measurement version can receive a corrective revision");
+                || !latest.getId().equals(versionId)) conflict("Só a última versão aceita pode ter revisão corretiva.");
         MeasurementItem item = measurementItemRepository.findWithLockByIdAndCompanyId(itemId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Measurement item"));
         if (!versionId.equals(item.getMeasurementVersionId()) || !item.isActive()) throw new TenantResourceNotFoundException("Measurement item");
@@ -281,10 +281,10 @@ public class MeasurementItemCorrectionService {
     private void rejectDuplicateActiveNumber(UUID companyId, UUID versionId, int number, UUID except) {
         boolean duplicate = measurementItemRepository.findByMeasurementVersionIdAndCompanyId(versionId, companyId).stream()
                 .anyMatch(item -> item.isActive() && item.getItemNumber() == number && !item.getId().equals(except));
-        if (duplicate) conflict("Measurement item number is already in use in this version");
+        if (duplicate) conflict("Este número de item já existe nesta versão.");
     }
     private void validateCorrection(CorrectAcceptedMeasurementItemCommand command) {
-        if (command.action() == null) throw new IllegalArgumentException("Measurement item correction action is required");
+        if (command.action() == null) throw new IllegalArgumentException("Informe a correção do item.");
         if (command.action() == MeasurementItemCorrectionAction.REPLACE) {
             buildItem(UUID.randomUUID(), UUID.randomUUID(), requiredItemNumber(command), command.serviceTitle(), command.activity(),
                     command.description(), command.measuredOn(), command.chargeType(), command.areaSquareMeters(), command.linearMeters(),
@@ -293,14 +293,14 @@ public class MeasurementItemCorrectionService {
         }
     }
     private int requiredItemNumber(CorrectAcceptedMeasurementItemCommand command) {
-        if (command.itemNumber() == null || command.itemNumber() < 1) throw new IllegalArgumentException("Measurement item number must be positive");
+        if (command.itemNumber() == null || command.itemNumber() < 1) throw new IllegalArgumentException("O número do item precisa ser positivo.");
         return command.itemNumber();
     }
     private MeasurementItem buildItem(UUID companyId, UUID versionId, int itemNumber, String serviceTitle, String activity,
                                       String description, LocalDate measuredOn, MeasurementChargeType chargeType,
                                       BigDecimal area, BigDecimal linear, BigDecimal kgPerArea, BigDecimal kgPerLinear,
                                       BigDecimal unitQuantity, BigDecimal unitPrice, BigDecimal previewWeight, BigDecimal previewAmount) {
-        if (chargeType == null) throw new IllegalArgumentException("Measurement item charge type is required");
+        if (chargeType == null) throw new IllegalArgumentException("Informe o tipo de cobrança do item.");
         com.renovar.canteiro.io.measurements.domain.MeasurementItemQuantityFields.requireOnlyApplicable(chargeType, area, linear, kgPerArea, kgPerLinear);
         com.renovar.canteiro.io.shared.api.error.BusinessDateViolation.requireNotFuture(calendar.today(companyId), measuredOn, "measuredOn", "A data do item de medição");
         MeasurementItem item = switch (chargeType) {

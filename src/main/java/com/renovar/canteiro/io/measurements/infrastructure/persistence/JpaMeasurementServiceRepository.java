@@ -16,7 +16,7 @@ public class JpaMeasurementServiceRepository implements MeasurementServiceReposi
 
     @Override public MeasurementService save(MeasurementService service) {
         if (service.getId() != null) return repository.findByIdAndCompanyId(service.getId(), service.getCompanyId())
-                .map(this::toDomain).orElseThrow(() -> new IllegalArgumentException("Measurement service does not exist"));
+                .map(this::toDomain).orElseThrow(() -> new IllegalArgumentException("O serviço da medição não existe."));
         return toDomain(repository.save(new MeasurementServiceJpaEntity(service)));
     }
     @Override public Optional<MeasurementService> findByIdAndCompanyId(UUID id, UUID companyId) {

@@ -22,7 +22,7 @@ public class JpaFinancialCategoryRepository implements FinancialCategoryReposito
         if(value.id()!=null&&entity.getVersion()!=value.version())throw new OptimisticLockingFailureException("Financial category changed concurrently");
         entity.apply(value);
         try{return repository.saveAndFlush(entity).domain();}
-        catch(DataIntegrityViolationException e){throw new com.renovar.canteiro.io.payables.domain.PayableCatalogConflictException("Financial category code is already registered or conflicts with catalog integrity",e);}
+        catch(DataIntegrityViolationException e){throw new com.renovar.canteiro.io.payables.domain.PayableCatalogConflictException("Já existe uma categoria financeira com esse código.",e);}
     }
     @Override public Optional<FinancialCategory> find(UUID company,UUID id){return repository.findByIdAndCompanyId(id,company).map(FinancialCategoryJpaEntity::domain);}
     @Override public boolean codeExists(UUID company,String code){return repository.existsByCompanyIdAndCode(company,code);}

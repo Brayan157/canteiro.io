@@ -7,7 +7,15 @@ import java.util.UUID;
 public record ReceivableFilter(String search, String reference, String contractSearch, String workSearch,
         String customerName, String billingReference, UUID contractId, UUID workId, UUID finalCustomerId,
         ReceivableStatus status, CurrencyCode currency, LocalDate dueFrom, LocalDate dueTo,
-        ReceivableFinancialView financialView) {
+        ReceivableFinancialView financialView, UUID payerCustomerId) {
+    public ReceivableFilter(String search, String reference, String contractSearch, String workSearch,
+            String customerName, String billingReference, UUID contractId, UUID workId, UUID finalCustomerId,
+            ReceivableStatus status, CurrencyCode currency, LocalDate dueFrom, LocalDate dueTo,
+            ReceivableFinancialView financialView) {
+        this(search, reference, contractSearch, workSearch, customerName, billingReference, contractId, workId,
+                finalCustomerId, status, currency, dueFrom, dueTo, financialView, null);
+    }
+
     public ReceivableFilter(String search, String reference, String contractSearch, String workSearch,
             String customerName, String billingReference, UUID contractId, UUID workId, UUID finalCustomerId,
             ReceivableStatus status, CurrencyCode currency, LocalDate dueFrom, LocalDate dueTo) {
@@ -24,14 +32,14 @@ public record ReceivableFilter(String search, String reference, String contractS
         customerName = text(customerName, 200);
         billingReference = text(billingReference, 100);
         if (dueFrom != null && dueTo != null && dueFrom.isAfter(dueTo)) {
-            throw new IllegalArgumentException("Receivable due date range is invalid");
+            throw new IllegalArgumentException("O período de vencimento é inválido.");
         }
     }
 
     private static String text(String value, int limit) {
         String normalized = value == null || value.isBlank() ? null : value.trim();
         if (normalized != null && normalized.length() > limit) {
-            throw new IllegalArgumentException("Receivable filter exceeds its maximum length of " + limit);
+            throw new IllegalArgumentException("O filtro de títulos passou do tamanho máximo de " + limit);
         }
         return normalized;
     }

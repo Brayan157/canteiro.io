@@ -52,10 +52,10 @@ public final class AccountActivationToken {
 
     public void consume(Instant currentInstant) {
         if (consumedAt != null) {
-            throw new IllegalStateException("Activation token has already been consumed");
+            throw new IllegalStateException("Este link de ativação já foi usado.");
         }
         if (!expiresAt.isAfter(currentInstant)) {
-            throw new IllegalStateException("Activation token has expired");
+            throw new IllegalStateException("Este link de ativação expirou.");
         }
         consumedAt = currentInstant;
     }
@@ -63,10 +63,10 @@ public final class AccountActivationToken {
     /** Replaces an outstanding invitation without creating a second token for the user. */
     public void replace(String replacementTokenHash, Instant replacementExpiresAt) {
         if (replacementTokenHash == null || replacementTokenHash.isBlank()) {
-            throw new IllegalArgumentException("Replacement activation token hash is required");
+            throw new IllegalArgumentException("Falta o novo link de ativação.");
         }
         if (replacementExpiresAt == null) {
-            throw new IllegalArgumentException("Replacement activation token expiration is required");
+            throw new IllegalArgumentException("Informe a validade do novo link de ativação.");
         }
         tokenHash = replacementTokenHash;
         expiresAt = replacementExpiresAt;

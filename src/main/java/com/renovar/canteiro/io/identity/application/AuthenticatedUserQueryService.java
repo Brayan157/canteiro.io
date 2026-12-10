@@ -44,11 +44,12 @@ public class AuthenticatedUserQueryService {
     private final CompanySubscriptionAccessService companySubscriptionAccessService;
     private final PlatformUserRepository platformUserRepository;
     private final OwnerCatalogPermissions ownerCatalogPermissions;
+    private final com.renovar.canteiro.io.shared.domain.BusinessCalendar businessCalendar;
 
     @Transactional(readOnly = true)
     public AuthenticatedUserResponse currentUser(UUID userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new TenantAuthenticationException("Authenticated user was not found"));
+                .orElseThrow(() -> new TenantAuthenticationException("O usuário da sessão não foi encontrado."));
         return switch (user.getUserType()) {
             case COMPANY -> companyResponse(user);
             case PLATFORM -> platformResponse(user);
@@ -58,7 +59,7 @@ public class AuthenticatedUserQueryService {
     private AuthenticatedUserResponse companyResponse(User user) {
         UUID companyId = tenantContextHolder.requireCurrentTenant().companyId();
         Company company = companyRepository.findById(companyId)
-                .orElseThrow(() -> new TenantAuthenticationException("Authenticated company was not found"));
+                .orElseThrow(() -> new TenantAuthenticationException("A empresa da sessão não foi encontrada."));
         List<Role> roles = userRoleRepository.findByUserIdAndCompanyId(user.getId(), companyId).stream()
                 .filter(UserRole::isActive)
                 .map(UserRole::getRoleId)
@@ -95,7 +96,9 @@ public class AuthenticatedUserQueryService {
                         company.getCorporateName(),
                         company.getTradeName(),
                         company.getLogo() == null ? null : "/api/v1/company/logo",
-                        company.isActive()
+                        company.isActive(),
+                        businessCalendar.zone(companyId).getId(),
+                        businessCalendar.today(companyId).toString()
                 ),
                 null,
                 roles.stream()
@@ -110,7 +113,7 @@ public class AuthenticatedUserQueryService {
 
     private AuthenticatedUserResponse platformResponse(User user) {
         PlatformUser platformUser = platformUserRepository.findByUserId(user.getId())
-                .orElseThrow(() -> new TenantAuthenticationException("Authenticated platform user was not found"));
+                .orElseThrow(() -> new TenantAuthenticationException("O usuário da plataforma não foi encontrado."));
         return new AuthenticatedUserResponse(
                 user.getId(),
                 user.getEmail(),

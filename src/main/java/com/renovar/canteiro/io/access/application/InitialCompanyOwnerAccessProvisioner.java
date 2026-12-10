@@ -36,7 +36,7 @@ public class InitialCompanyOwnerAccessProvisioner {
                 .filter(Permission::isActive)
                 .toList();
         if (activePermissions.isEmpty()) {
-            throw new IllegalStateException("The active permission catalog is required to onboard a company");
+            throw new IllegalStateException("Não há catálogo de permissões ativo para cadastrar a empresa.");
         }
 
         Role role = roleRepository.save(Role.createInitialOwnerRole(companyId, ROLE_NAME, ROLE_DESCRIPTION));

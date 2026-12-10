@@ -21,15 +21,16 @@ public class ActivateAccountService {
     private final ActivationTokenHasher activationTokenHasher;
     private final SubscriptionTrialService subscriptionTrialService;
     private final Clock clock;
+    private final com.renovar.canteiro.io.governance.application.SecurityAuditRecorder securityAudit;
 
     @Transactional
     public void activate(ActivateAccountCommand command) {
         String tokenHash = activationTokenHasher.hash(command.activationToken());
         AccountActivationToken accountActivationToken = accountActivationTokenRepository.findByTokenHash(tokenHash)
-                .orElseThrow(() -> new IllegalArgumentException("Activation token is invalid"));
+                .orElseThrow(() -> new IllegalArgumentException("Link de ativação inválido."));
 
         User user = userRepository.findById(accountActivationToken.getUserId())
-                .orElseThrow(() -> new IllegalStateException("Activation token user must exist"));
+                .orElseThrow(() -> new IllegalStateException("O usuário deste link de ativação não existe."));
         String passwordHash = passwordHasher.hash(command.password());
         accountActivationToken.consume(clock.instant());
         user.activate(passwordHash, clock.instant());
@@ -37,5 +38,6 @@ public class ActivateAccountService {
         userRepository.save(user);
         accountActivationTokenRepository.save(accountActivationToken);
         subscriptionTrialService.startTrialForCompanyUser(user.getId());
+        securityAudit.recordForUser(user.getId(), com.renovar.canteiro.io.governance.domain.AuditAction.ACTIVATE, java.util.Map.of());
     }
 }

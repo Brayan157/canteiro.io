@@ -23,7 +23,7 @@ public class TenantContextResolver {
     public Optional<TenantContext> resolve(UUID authenticatedUserId) {
         var user = userRepository.findById(authenticatedUserId)
                 .filter(currentUser -> currentUser.getStatus() == UserStatus.ACTIVE)
-                .orElseThrow(() -> new TenantAuthenticationException("Authenticated user is inactive or does not exist"));
+                .orElseThrow(() -> new TenantAuthenticationException("O usuário está inativo ou não existe."));
 
         if (user.getUserType() == UserType.PLATFORM) {
             return Optional.empty();
@@ -32,7 +32,7 @@ public class TenantContextResolver {
         return companyUserRepository.findByUserId(user.getId())
                 .map(companyUser -> new TenantContext(user.getId(), companyUser.getCompanyId()))
                 .or(() -> {
-                    throw new TenantAuthenticationException("Company user does not have a company link");
+                    throw new TenantAuthenticationException("O usuário não está ligado a nenhuma empresa.");
                 });
     }
 }

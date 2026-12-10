@@ -31,11 +31,11 @@ public final class ContractNetAmountCalculator {
                 .add(nonNegativeMoney(measurementAdjustmentAmount, "Measurement adjustment amount must not be negative"))
                 .setScale(2, RoundingMode.HALF_UP);
         if (discountAmount.compareTo(subtotal) > 0) {
-            throw new IllegalArgumentException("Contract adjustments must not exceed the service subtotal");
+            throw new IllegalArgumentException("Os ajustes do contrato não podem passar do subtotal dos serviços.");
         }
         BigDecimal netAmount = subtotal.subtract(discountAmount).setScale(2, RoundingMode.HALF_UP);
         if (netAmount.signum() < 0) {
-            throw new IllegalArgumentException("Contract net amount must not be negative");
+            throw new IllegalArgumentException("O valor líquido do contrato não pode ser negativo.");
         }
         return new ContractNetAmount(subtotal, discountAmount, netAmount);
     }
@@ -50,7 +50,7 @@ public final class ContractNetAmountCalculator {
                         .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
         amount = amount.setScale(2, RoundingMode.HALF_UP);
         if (amount.compareTo(subtotal) > 0) {
-            throw new IllegalArgumentException("Contract discount must not exceed the service subtotal");
+            throw new IllegalArgumentException("O desconto do contrato não pode passar do subtotal dos serviços.");
         }
         return amount;
     }

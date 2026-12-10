@@ -21,7 +21,8 @@ public record AuthenticatedUserResponse(
         AccessStatus access
 ) {
 
-    public record CompanySummary(UUID id, String corporateName, String tradeName, String logoUrl, boolean active) {
+    public record CompanySummary(UUID id, String corporateName, String tradeName, String logoUrl, boolean active,
+                                 String timeZone, String today) {
     }
 
     public record RoleSummary(UUID id, String name) {

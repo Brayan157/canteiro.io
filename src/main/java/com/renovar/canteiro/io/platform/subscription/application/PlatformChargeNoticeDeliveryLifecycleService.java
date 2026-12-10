@@ -56,7 +56,7 @@ public class PlatformChargeNoticeDeliveryLifecycleService {
 
     private void update(UUID noticeId, NoticeStateChange stateChange) {
         PlatformChargeNotice notice = platformChargeNoticeRepository.findByIdForUpdate(noticeId)
-                .orElseThrow(() -> new IllegalArgumentException("Platform charge notice was not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Aviso de cobrança não encontrado."));
         Map<String, Object> beforeData = auditData(notice);
         stateChange.apply(notice);
         PlatformChargeNotice saved = platformChargeNoticeRepository.save(notice);

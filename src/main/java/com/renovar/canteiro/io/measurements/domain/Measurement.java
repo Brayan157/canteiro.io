@@ -29,7 +29,7 @@ public final class Measurement {
         this.id = id;
         this.companyId = require(companyId, "Measurement company is required");
         if (workId == null && contractId != null) {
-            throw new IllegalArgumentException("Measurement contract requires a work link");
+            throw new IllegalArgumentException("Para vincular um contrato, vincule a medição a uma obra.");
         }
         this.workId = workId;
         this.contractId = contractId;
@@ -40,7 +40,7 @@ public final class Measurement {
         this.measuredOn = measuredOn;
         this.status = require(status, "Measurement status is required");
         if (lockVersion < 0) {
-            throw new IllegalArgumentException("Measurement lock version must not be negative");
+            throw new IllegalArgumentException("Versão de controle da medição inválida.");
         }
         this.lockVersion = lockVersion;
         this.createdAt = createdAt;
@@ -102,7 +102,7 @@ public final class Measurement {
 
     public void finalizeMeasurement() {
         if (workId == null || contractId == null) {
-            throw new IllegalStateException("Measurement must be linked to a work and contract before finalization");
+            throw new IllegalStateException("Vincule a medição a uma obra e a um contrato antes de finalizar.");
         }
         transition(MeasurementStatus.ACCEPTED, MeasurementStatus.FINALIZED);
     }
@@ -110,13 +110,13 @@ public final class Measurement {
     public void linkToWork(UUID workId, UUID contractId) {
         UUID requiredWorkId = require(workId, "Measurement work is required for linking");
         if (status == MeasurementStatus.FINALIZED || status == MeasurementStatus.CANCELLED) {
-            throw new IllegalStateException("Finalized or cancelled measurement cannot change its work link");
+            throw new IllegalStateException("Medição finalizada ou cancelada não pode mudar de obra.");
         }
         if (this.workId != null && !this.workId.equals(requiredWorkId)) {
-            throw new IllegalStateException("Measurement work link cannot be changed");
+            throw new IllegalStateException("A obra da medição não pode ser trocada.");
         }
         if (this.contractId != null && contractId != null && !this.contractId.equals(contractId)) {
-            throw new IllegalStateException("Measurement contract link cannot be changed");
+            throw new IllegalStateException("O contrato da medição não pode ser trocado.");
         }
         this.workId = requiredWorkId;
         if (contractId != null) {
@@ -126,21 +126,21 @@ public final class Measurement {
 
     public void cancel() {
         if (contractId != null) {
-            throw new IllegalStateException("Measurement linked to a contract cannot be cancelled");
+            throw new IllegalStateException("Medição vinculada a contrato não pode ser cancelada.");
         }
         status = MeasurementStatus.CANCELLED;
     }
 
     public void startRevision() {
         if (status != MeasurementStatus.ACCEPTED && status != MeasurementStatus.REJECTED) {
-            throw new IllegalStateException("Measurement must be accepted or rejected before starting a revision");
+            throw new IllegalStateException("A medição precisa estar aceita ou recusada para abrir uma revisão.");
         }
         status = MeasurementStatus.DRAFT;
     }
 
     private void transition(MeasurementStatus expected, MeasurementStatus target) {
         if (status != expected) {
-            throw new IllegalStateException("Measurement must be " + expected + " before changing to " + target);
+            throw new IllegalStateException("A medição precisa estar em " + expected + " para passar para " + target);
         }
         status = target;
     }
@@ -152,10 +152,10 @@ public final class Measurement {
     private static String requireTitle(String value) {
         String normalized = normalize(value);
         if (normalized == null) {
-            throw new IllegalArgumentException("Measurement title is required");
+            throw new IllegalArgumentException("Informe o título da medição.");
         }
         if (normalized.length() > 200) {
-            throw new IllegalArgumentException("Measurement title must not exceed 200 characters");
+            throw new IllegalArgumentException("O título da medição pode ter no máximo 200 caracteres.");
         }
         return normalized;
     }

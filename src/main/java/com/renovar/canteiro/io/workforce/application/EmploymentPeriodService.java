@@ -73,7 +73,7 @@ public class EmploymentPeriodService implements ChangeRequestApprovalHandler {
         Set<Kind> visible = Arrays.stream(Kind.values()).filter(candidate -> kind == null || candidate == kind)
                 .filter(this::canRead).collect(Collectors.toUnmodifiableSet());
         if (visible.isEmpty()) {
-            throw new AccessDeniedException("No employment date category is authorized");
+            throw new AccessDeniedException("Você não tem permissão para ver nenhum tipo de prazo.");
         }
         LocalDate asOf = today();
         return new DeadlinePage(asOf, periods.deadlines(tenants.requireCurrentTenant().companyId(), visible, asOf, offset, limit + 1));
@@ -133,13 +133,13 @@ public class EmploymentPeriodService implements ChangeRequestApprovalHandler {
                 || change.operation() == ChangeOperation.CREATE && change.expectedVersion() != 0
                 || change.operation() != ChangeOperation.CREATE && change.expectedVersion() == 0
                 || change.operation() != ChangeOperation.CREATE && change.reason() == null) {
-            throw badRequest("Use a valid revision and provide a reason for correction or cancellation");
+            throw badRequest("Informe uma revisão válida e o motivo da correção ou do cancelamento.");
         }
         boolean cancellation = change.operation() == ChangeOperation.CANCEL;
         if (cancellation ? change.startedOn() != null || change.plannedEndOn() != null
                 : change.startedOn() == null || change.plannedEndOn() == null
                     || change.plannedEndOn().isBefore(change.startedOn())) {
-            throw badRequest("Use ordered start and end dates, or omit both when cancelling");
+            throw badRequest("O fim precisa ser depois do início. Ao cancelar, não informe datas.");
         }
     }
 
@@ -151,19 +151,19 @@ public class EmploymentPeriodService implements ChangeRequestApprovalHandler {
         }
         if (current != null && (creation || current.version() != change.expectedVersion()
                 || current.operation() == ChangeOperation.CANCEL)) {
-            throw conflict("Employment period is closed or its version has changed");
+            throw conflict("O período está encerrado ou foi alterado por outra pessoa.");
         }
         if (employment.endedOn() != null) {
-            throw conflict("Employment has already ended");
+            throw conflict("O vínculo já terminou.");
         }
         boolean cancellation = change.operation() == ChangeOperation.CANCEL;
         LocalDate start = cancellation ? current.startedOn() : change.startedOn();
         LocalDate end = cancellation ? current.plannedEndOn() : change.plannedEndOn();
         if (start.isBefore(employment.startedOn())) {
-            throw badRequest("Period cannot start before the employment");
+            throw badRequest("O período não pode começar antes do vínculo.");
         }
         if (!cancellation && periods.conflicts(company, employment.id(), kind, id, start, end)) {
-            throw conflict("Employment already has a conflicting administrative period");
+            throw conflict("O vínculo já tem um período administrativo nessas datas.");
         }
         return new EmploymentPeriod(id, change.expectedVersion() + 1, kind, change.operation(), start, end,
                 change.reason(), author, clock.instant());

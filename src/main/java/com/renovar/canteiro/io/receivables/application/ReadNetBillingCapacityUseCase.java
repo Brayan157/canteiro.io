@@ -36,7 +36,7 @@ public class ReadNetBillingCapacityUseCase {
         UUID company = tenants.requireCurrentTenant().companyId();
         authorization.requirePermission(AccessModule.BILLING, AccessAction.READ);
         authorization.requirePermission(AccessModule.MEASUREMENTS, AccessAction.READ);
-        if (pageable.getOffset() > Integer.MAX_VALUE) throw new IllegalArgumentException("Page offset is too large");
+        if (pageable.getOffset() > Integer.MAX_VALUE) throw new IllegalArgumentException("Página muito alta.");
         var state = capacities.calculate(company, contractId);
         var ids = state.positions().stream().map(NetBillingCapacityService.Position::contractServiceId).distinct().sorted(java.util.Comparator.comparing(UUID::toString)).toList();
         int start = (int) Math.min(pageable.getOffset(), ids.size());

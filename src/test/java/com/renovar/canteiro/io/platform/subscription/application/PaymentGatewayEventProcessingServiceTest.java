@@ -72,7 +72,7 @@ class PaymentGatewayEventProcessingServiceTest {
         service().process(eventId);
 
         assertEquals(PaymentGatewayEventStatus.FAILED, event.getStatus());
-        assertEquals("Platform charge was not found", event.getFailureReason());
+        assertEquals("Cobrança da plataforma não encontrada.", event.getFailureReason());
         verify(eventRepository).save(event);
         verify(dunningCompanyService, never()).reevaluateCompany(any());
     }

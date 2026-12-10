@@ -23,18 +23,18 @@ final class InvoiceAttachmentContentValidator {
             else validateXml(content);
         } catch (IOException | SAXException exception) {
             // Never propagate parser messages, file contents, paths or external identifiers to the API/logs.
-            throw new IllegalArgumentException("Invoice attachment content is not a supported valid " + type.name() + " document");
+            throw new IllegalArgumentException("O arquivo da NF não é um " + type.name() + " válido.");
         }
     }
 
     private static void validatePdf(byte[] content) throws IOException {
         if (content.length < 5 || content[0] != '%' || content[1] != 'P' || content[2] != 'D'
                 || content[3] != 'F' || content[4] != '-') {
-            throw new IOException("Invalid PDF signature");
+            throw new IOException("O arquivo não é um PDF válido.");
         }
         try (PDDocument document = Loader.loadPDF(content)) {
             if (document.isEncrypted() || document.getNumberOfPages() < 1) {
-                throw new IOException("Unsupported PDF");
+                throw new IOException("PDF não suportado.");
             }
         }
     }
@@ -61,7 +61,7 @@ final class InvoiceAttachmentContentValidator {
                     if (++depth > 128 || ++elements > 100_000 || attributes.getLength() > 100) {
                         throw new SAXException("XML structural limit exceeded");
                     }
-                    if ("http://www.w3.org/2001/XInclude".equals(uri)) throw new SAXException("XInclude is not supported");
+                    if ("http://www.w3.org/2001/XInclude".equals(uri)) throw new SAXException("O XML não pode usar XInclude.");
                 }
 
                 @Override
@@ -73,12 +73,12 @@ final class InvoiceAttachmentContentValidator {
                 @Override
                 public void fatalError(org.xml.sax.SAXParseException exception) throws SAXException { throw exception; }
             };
-            reader.setEntityResolver((publicId, systemId) -> { throw new SAXException("External entities are not supported"); });
+            reader.setEntityResolver((publicId, systemId) -> { throw new SAXException("O XML não pode ter entidades externas."); });
             reader.setContentHandler(handler);
             reader.setErrorHandler(handler);
             reader.parse(new InputSource(new ByteArrayInputStream(content)));
         } catch (javax.xml.parsers.ParserConfigurationException exception) {
-            throw new IllegalStateException("Secure XML validation is unavailable");
+            throw new IllegalStateException("A validação segura do XML não está disponível.");
         }
     }
 }

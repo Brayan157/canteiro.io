@@ -31,6 +31,7 @@ public class AuthenticationService {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final LoginAttemptPolicy loginAttempts;
+    private final com.renovar.canteiro.io.governance.application.SecurityAuditRecorder securityAudit;
     private String dummyPasswordHash;
 
     @PostConstruct
@@ -48,10 +49,19 @@ public class AuthenticationService {
         // Backoff por conta + IP: quem erra a senha de outro IP não bloqueia o dono legítimo.
         // A origem continua limitada separadamente (admitOrigin), o que contém força bruta distribuída por IP.
         String key = loginAttempts.key(email + "|" + remoteAddress);
-        AuthenticationTokens tokens = transactions.execute(status -> authenticate(command, email, key));
-        if (tokens == null) {
-            throw new InvalidAuthenticationException("Invalid email or password");
+        AuthenticationTokens tokens;
+        try {
+            tokens = transactions.execute(status -> authenticate(command, email, key));
+        } catch (LoginRateLimitException limited) {
+            securityAudit.recordLoginFailureAsync(email, "RATE_LIMITED", remoteAddress);
+            throw limited;
         }
+        if (tokens == null) {
+            securityAudit.recordLoginFailureAsync(email, "INVALID_CREDENTIALS", remoteAddress);
+            throw new InvalidAuthenticationException("E-mail ou senha incorretos.");
+        }
+        userRepository.findByEmail(email).ifPresent(user -> securityAudit.recordForUser(user.getId(),
+                com.renovar.canteiro.io.governance.domain.AuditAction.LOGIN, java.util.Map.of("ip", String.valueOf(remoteAddress))));
         return tokens;
     }
 
@@ -67,7 +77,7 @@ public class AuthenticationService {
             return null;
         }
         loginAttempts.success(key);
-        return issueTokens(user, command.rememberAccess());
+        return issueTokens(user, command.rememberAccess(), java.util.UUID.randomUUID());
     }
 
     /** Abas concorrentes podem trocar o mesmo token quase ao mesmo tempo; nesse intervalo o reuso só é recusado. */
@@ -78,22 +88,22 @@ public class AuthenticationService {
     public AuthenticationTokens refresh(RefreshSessionCommand command) {
         Instant currentInstant = clock.instant();
         RefreshToken presented = refreshTokenRepository.findByTokenHash(refreshTokenHasher.hash(command.refreshToken()))
-                .orElseThrow(() -> new InvalidAuthenticationException("Refresh token is invalid or expired"));
+                .orElseThrow(() -> new InvalidAuthenticationException("Sua sessão expirou. Entre novamente."));
         if (!presented.isUsableAt(currentInstant)) {
             if (presented.getReplacedByTokenId() != null && presented.getRevokedAt() != null
                     && presented.getRevokedAt().plus(REUSE_GRACE).isBefore(currentInstant)) {
                 revokeFamily(presented, currentInstant);
             }
-            throw new InvalidAuthenticationException("Refresh token is invalid or expired");
+            throw new InvalidAuthenticationException("Sua sessão expirou. Entre novamente.");
         }
         RefreshToken currentRefreshToken = presented;
         User user = userRepository.findById(currentRefreshToken.getUserId())
                 .filter(this::isActiveWithPassword)
-                .orElseThrow(() -> new InvalidAuthenticationException("Refresh token is invalid or expired"));
+                .orElseThrow(() -> new InvalidAuthenticationException("Sua sessão expirou. Entre novamente."));
 
-        AuthenticationTokens authenticationTokens = issueTokens(user, currentRefreshToken.isRememberAccess());
+        AuthenticationTokens authenticationTokens = issueTokens(user, currentRefreshToken.isRememberAccess(), currentRefreshToken.getSessionId());
         RefreshToken replacement = refreshTokenRepository.findByTokenHash(refreshTokenHasher.hash(authenticationTokens.refreshToken()))
-                .orElseThrow(() -> new IllegalStateException("Replacement refresh token must exist"));
+                .orElseThrow(() -> new IllegalStateException("A nova sessão não existe."));
         currentRefreshToken.replaceWith(replacement.getId(), currentInstant);
         refreshTokenRepository.save(currentRefreshToken);
         return authenticationTokens;
@@ -103,22 +113,27 @@ public class AuthenticationService {
     public void logout(LogoutCommand command) {
         refreshTokenRepository.findByTokenHash(refreshTokenHasher.hash(command.refreshToken()))
                 .ifPresent(refreshToken -> {
+                    boolean active = refreshToken.getRevokedAt() == null;
                     refreshToken.revoke(clock.instant());
                     refreshTokenRepository.save(refreshToken);
+                    if (active) {
+                        securityAudit.recordForUser(refreshToken.getUserId(), com.renovar.canteiro.io.governance.domain.AuditAction.LOGOUT, java.util.Map.of());
+                    }
                 });
     }
 
-    private AuthenticationTokens issueTokens(User user, boolean rememberAccess) {
+    private AuthenticationTokens issueTokens(User user, boolean rememberAccess, java.util.UUID sessionId) {
         String rawRefreshToken = refreshTokenGenerator.generate();
         Instant currentInstant = clock.instant();
         refreshTokenRepository.save(RefreshToken.create(
                 user.getId(),
+                sessionId,
                 refreshTokenHasher.hash(rawRefreshToken),
                 currentInstant.plus(authenticationProperties.refreshTokenTtl()),
                 rememberAccess
         ));
         return new AuthenticationTokens(
-                accessTokenIssuer.issue(user),
+                accessTokenIssuer.issue(user, sessionId),
                 rawRefreshToken,
                 authenticationProperties.accessTokenTtl().toSeconds(),
                 authenticationProperties.refreshTokenTtl().toSeconds(),

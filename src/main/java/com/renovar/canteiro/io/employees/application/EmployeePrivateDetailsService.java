@@ -133,13 +133,13 @@ public class EmployeePrivateDetailsService {
             throw new IllegalArgumentException("Pix receiver details require a Pix key");
         }
         if (replacingAccountCheckDigit && !replacingAccountNumber && account.getAccountNumberCiphertext() == null) {
-            throw new IllegalArgumentException("An account check digit requires a bank account");
+            throw new IllegalArgumentException("O dígito da conta só vale com uma conta bancária.");
         }
         EmployeeBankAccountType accountType = replacingAccountNumber
-                ? required(request.accountType(), "Bank account type is required")
+                ? required(request.accountType(), "Informe o tipo da conta bancária.")
                 : request.accountType() == null ? account.getAccountType() : request.accountType();
         EmployeePixKeyType pixKeyType = replacingPixKey
-                ? required(request.pixKeyType(), "Pix key type is required")
+                ? required(request.pixKeyType(), "Informe o tipo da chave Pix.")
                 : request.pixKeyType() == null ? account.getPixKeyType() : request.pixKeyType();
         if (replacingPixKey || replacingPixReceiver) {
             requirePixReceiver(request);
@@ -229,16 +229,16 @@ public class EmployeePrivateDetailsService {
 
     private void validateNewPaymentDetails(EmployeePaymentAccountRequest request) {
         if (blank(request.accountNumber()) && blank(request.pixKey())) {
-            throw new IllegalArgumentException("A bank account or Pix key is required");
+            throw new IllegalArgumentException("Informe uma conta bancária ou uma chave Pix.");
         }
         if (!blank(request.accountNumber()) && request.accountType() == null) {
-            throw new IllegalArgumentException("Bank account type is required");
+            throw new IllegalArgumentException("Informe o tipo da conta bancária.");
         }
         if (!blank(request.accountCheckDigit()) && blank(request.accountNumber())) {
-            throw new IllegalArgumentException("An account check digit requires a bank account");
+            throw new IllegalArgumentException("O dígito da conta só vale com uma conta bancária.");
         }
         if (!blank(request.pixKey()) && request.pixKeyType() == null) {
-            throw new IllegalArgumentException("Pix key type is required");
+            throw new IllegalArgumentException("Informe o tipo da chave Pix.");
         }
         if (!blank(request.pixKey())) {
             requirePixReceiver(request);
@@ -252,13 +252,13 @@ public class EmployeePrivateDetailsService {
     private void validateStoredPaymentDetails(EmployeeBankAccountType accountType, String accountCiphertext,
                                               EmployeePixKeyType pixKeyType, String pixCiphertext) {
         if (accountCiphertext == null && pixCiphertext == null) {
-            throw new IllegalArgumentException("A bank account or Pix key is required");
+            throw new IllegalArgumentException("Informe uma conta bancária ou uma chave Pix.");
         }
         if (accountCiphertext != null && accountType == null) {
-            throw new IllegalArgumentException("Bank account type is required");
+            throw new IllegalArgumentException("Informe o tipo da conta bancária.");
         }
         if (pixCiphertext != null && pixKeyType == null) {
-            throw new IllegalArgumentException("Pix key type is required");
+            throw new IllegalArgumentException("Informe o tipo da chave Pix.");
         }
     }
 
@@ -286,7 +286,7 @@ public class EmployeePrivateDetailsService {
 
     private void requirePixReceiver(EmployeePaymentAccountRequest request) {
         if (blank(request.pixReceiverName()) || blank(request.pixReceiverCity())) {
-            throw new IllegalArgumentException("Confirmed Pix receiver name and city are required");
+            throw new IllegalArgumentException("Confirme o nome e a cidade do recebedor do Pix.");
         }
     }
 

@@ -66,10 +66,10 @@ public class CompanyOnboardingService {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Este e-mail já está em uso");
         }
         if (companyRepository.findByDocument(document).isPresent()) {
-            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Company document is already in use");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Já existe uma empresa com esse CNPJ.");
         }
         if (companyRepository.findByEmail(companyEmail).isPresent()) {
-            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Company email is already in use");
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, "Este e-mail de empresa já está em uso.");
         }
 
         LocalDate pricingDate = LocalDate.now(clock);

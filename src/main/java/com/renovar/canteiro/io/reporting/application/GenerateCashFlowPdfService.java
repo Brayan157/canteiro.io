@@ -44,7 +44,7 @@ public class GenerateCashFlowPdfService {
         boolean receipts = canExport(AccessModule.RECEIVABLES);
         boolean payments = canExport(AccessModule.PAYABLES);
         if (!receipts && !payments) {
-            throw new AccessDeniedException("Cash report requires read and export permissions for a financial source.");
+            throw new AccessDeniedException("O relatório de caixa exige permissão de leitura e exportação de uma área financeira.");
         }
         String workName = null;
         if (workId != null) {

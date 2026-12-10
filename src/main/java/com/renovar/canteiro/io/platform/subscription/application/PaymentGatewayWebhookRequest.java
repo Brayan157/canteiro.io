@@ -13,10 +13,10 @@ public record PaymentGatewayWebhookRequest(
 
     public PaymentGatewayWebhookRequest {
         if (rawPayload == null || rawPayload.length == 0) {
-            throw new IllegalArgumentException("A payment gateway webhook payload is required");
+            throw new IllegalArgumentException("O webhook do gateway veio sem conteúdo.");
         }
         if (headers == null || receivedAt == null) {
-            throw new IllegalArgumentException("Payment gateway webhook headers and receipt time are required");
+            throw new IllegalArgumentException("O webhook do gateway precisa ter cabeçalhos e horário de recebimento.");
         }
         rawPayload = rawPayload.clone();
         headers = normalizeHeaders(headers);
@@ -31,11 +31,11 @@ public record PaymentGatewayWebhookRequest(
         Map<String, String> normalizedHeaders = new LinkedHashMap<>();
         headers.forEach((name, value) -> {
             if (name == null || name.isBlank() || value == null) {
-                throw new IllegalArgumentException("Payment gateway webhook headers must have names and values");
+                throw new IllegalArgumentException("Os cabeçalhos do webhook precisam ter nome e valor.");
             }
             String normalizedName = name.trim().toLowerCase(Locale.ROOT);
             if (normalizedHeaders.put(normalizedName, value) != null) {
-                throw new IllegalArgumentException("Payment gateway webhook headers cannot repeat a name");
+                throw new IllegalArgumentException("O webhook do gateway tem cabeçalhos repetidos.");
             }
         });
         return Map.copyOf(normalizedHeaders);

@@ -1,6 +1,8 @@
 package com.renovar.canteiro.io.governance.domain;
 
 public enum AuditModule {
+    /** Entradas, saídas, senha errada, tentativas negadas e ativação de conta. */
+    SECURITY,
     PLATFORM,
     COMPANY,
     USERS,

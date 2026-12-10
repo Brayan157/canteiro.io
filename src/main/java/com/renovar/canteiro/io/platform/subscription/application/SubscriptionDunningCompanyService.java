@@ -56,7 +56,7 @@ class SubscriptionDunningCompanyService {
 
     private SubscriptionDunningRunResult evaluateCompanyInCurrentTransaction(UUID companyId) {
         if (companyId == null) {
-            throw new IllegalArgumentException("Subscription dunning requires a company");
+            throw new IllegalArgumentException("A inadimplência precisa estar ligada a uma empresa.");
         }
         companySubscriptionAccessRepository.lockCompanyId(companyId);
         LocalDate currentDate = LocalDate.now(clock);
@@ -115,7 +115,7 @@ class SubscriptionDunningCompanyService {
         }
 
         Company company = companyRepository.findById(companyId)
-                .orElseThrow(() -> new IllegalStateException("Dunning company does not exist"));
+                .orElseThrow(() -> new IllegalStateException("A empresa da cobrança de inadimplência não existe."));
         int noticesCreated = 0;
         for (PlatformCharge charge : chargesWithNotices) {
             for (PlatformChargeNoticeType noticeType : subscriptionDunningPolicy.noticesFor(charge, currentDate)) {

@@ -13,4 +13,8 @@ public record ReceivableReadProjection(UUID id, String reference, String descrip
         UUID renegotiationSourceReceivableId, String renegotiationSourceReference,
         LocalDate issuedOn, LocalDate dueOn, ReceivableStatus status, CurrencyCode currency,
         BigDecimal originalAmount, Instant createdAt, Instant updatedAt,
-        ReceivableFinancialPosition financialPosition) { }
+        ReceivableFinancialPosition financialPosition,
+        UUID payerCustomerId, String payerName, String payerSource) {
+    /** Quem paga: a empresa que recebeu a NF quando informada; senão, o cliente da obra. */
+    public boolean payerIsWorkCustomer() { return payerSource == null; }
+}

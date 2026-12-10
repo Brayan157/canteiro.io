@@ -33,7 +33,7 @@ public class ReadReceivableSettlementsUseCase {
         UUID company = tenants.requireCurrentTenant().companyId();
         authorization.requirePermission(AccessModule.RECEIVABLES, AccessAction.READ);
         if (pageable.getOffset() > Integer.MAX_VALUE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Page offset is too large.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PAGINATION, "Página muito alta.");
         }
         var title = receivables.findReadByIdAndCompanyId(receivableId, company)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Receivable"));

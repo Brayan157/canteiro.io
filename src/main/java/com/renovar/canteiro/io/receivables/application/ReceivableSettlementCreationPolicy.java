@@ -23,7 +23,7 @@ public class ReceivableSettlementCreationPolicy {
     public void requireAvailable() {
         // Deliberately no runtime bypass: generic invoice existence cannot establish exact coverage.
         throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                "New receipts are temporarily unavailable until explicit invoice-item attribution is supported. Historical reads and reversals remain available.",
+                "Novos recebimentos estão temporariamente indisponíveis. Consultas e estornos continuam funcionando.",
                 List.of(), INVOICE_LINK_REQUIRED);
     }
 }

@@ -24,7 +24,7 @@ public class JpaRefreshTokenRepository implements RefreshTokenRepository {
         }
 
         RefreshTokenJpaEntity entity = refreshTokenJpaRepository.findById(refreshToken.getId())
-                .orElseThrow(() -> new IllegalStateException("Refresh token must exist before it can be updated"));
+                .orElseThrow(() -> new IllegalStateException("A sessão não existe."));
         refreshTokenPersistenceMapper.updateJpaEntity(entity, refreshToken);
         return refreshTokenPersistenceMapper.toDomain(refreshTokenJpaRepository.save(entity));
     }
@@ -39,5 +39,10 @@ public class JpaRefreshTokenRepository implements RefreshTokenRepository {
         return refreshTokenJpaRepository.findByUserId(userId).stream()
                 .map(refreshTokenPersistenceMapper::toDomain)
                 .toList();
+    }
+
+    @Override
+    public boolean isSessionActive(java.util.UUID sessionId, java.time.Instant instant) {
+        return refreshTokenJpaRepository.existsBySessionIdAndRevokedAtIsNullAndExpiresAtAfter(sessionId, instant);
     }
 }
