@@ -1,9 +1,9 @@
-.git
-.gradle
-.idea
-build
-out
-.env
-src/test
-docs
-HELP.md
+# Lista do que entra na montagem da imagem: só o necessário para compilar a API.
+# Tudo o mais (segredos, .env, deploy/, tmp/, var/, build/, docs/) fica de fora.
+*
+!gradle/
+!gradlew
+!build.gradle.kts
+!settings.gradle.kts
+!src/
+src/test/

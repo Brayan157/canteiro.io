@@ -13,13 +13,21 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 
 @Configuration
-@EnableConfigurationProperties(LocalStorageProperties.class)
+@EnableConfigurationProperties({LocalStorageProperties.class, ObjectStorageProperties.class})
 class LocalStorageConfiguration {
+    private static final String LOCAL = "local";
+    private static final String OBJECT_STORAGE = "s3";
 
+    /** Desenvolvimento usa disco local; produção usa object storage compatível com S3 ({@code storage.provider=s3}). */
     @Bean
     @Primary
-    StorageProvider storageProvider(LocalStorageProperties properties) {
-        return new LocalStorageProvider(properties);
+    StorageProvider storageProvider(@Value("${storage.provider:local}") String provider, LocalStorageProperties properties,
+                                    ObjectStorageProperties objectStorage) {
+        return switch (provider) {
+            case LOCAL -> new LocalStorageProvider(properties);
+            case OBJECT_STORAGE -> ObjectStorageProvider.create(objectStorage, objectStorage.bucket());
+            default -> throw new IllegalStateException("Use storage.provider=local ou storage.provider=s3.");
+        };
     }
 
     @Bean("asoAttachmentStorage")
@@ -31,7 +39,17 @@ class LocalStorageConfiguration {
     @Bean("asoAttachmentStorage")
     @Profile("aso-local & !aso-synthetic")
     StorageProvider localAsoStorage(@Value("${security.aso.local-storage-directory}") String directory,
-                                    LocalStorageProperties commonStorage) {
+                                    LocalStorageProperties commonStorage,
+                                    @Value("${storage.provider:local}") String provider,
+                                    @Value("${security.aso.s3-bucket:}") String asoBucket,
+                                    ObjectStorageProperties objectStorage) {
+        if (OBJECT_STORAGE.equals(provider)) {
+            // ASO tem dado de saúde: fica num bucket próprio, separado dos demais anexos.
+            if (asoBucket.isBlank() || asoBucket.equals(objectStorage.bucket())) {
+                throw new IllegalStateException("Configure um bucket privado separado para os ASOs.");
+            }
+            return ObjectStorageProvider.create(objectStorage, asoBucket);
+        }
         Path path = Path.of(directory);
         if (!path.isAbsolute() || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
                 || path.normalize().equals(Path.of(commonStorage.basePath()).toAbsolutePath().normalize())) {

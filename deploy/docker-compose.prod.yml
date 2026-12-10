@@ -1,0 +1,72 @@
+# Produção em um servidor com Docker: API + antivírus (ClamAV) + HTTPS (Caddy).
+# O banco é um PostgreSQL gerenciado (DATABASE_URL) e os arquivos ficam em object storage (STORAGE_*).
+# Uso, a partir desta pasta:  docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Antes, siga o LEIA-ME.md desta pasta (segredos, variáveis e DNS).
+name: canteiro-prod
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: canteiro-api:${API_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,aso-local,training-certificates,occupational-exam-attachments
+      SERVER_PORT: 8080
+      REFRESH_COOKIE_SECURE: "true"
+      # Só o Caddy alcança a API, então os cabeçalhos X-Forwarded-* dele são confiáveis.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      SECURITY_ASO_CLAMD_SOCKET: /run/aso-clamd/clamd.sock
+      SECURITY_ASO_LOCAL_KEY_FILE: /run/canteiro-secrets/aso.key
+      SECURITY_TRAINING_CERTIFICATES_LOCAL_KEY_FILE: /run/canteiro-secrets/certificates.key
+      SECURITY_OCCUPATIONAL_EXAM_ATTACHMENTS_LOCAL_KEY_FILE: /run/canteiro-secrets/exams.key
+      SECURITY_CONTRACT_DOCUMENTS_KEY_FILE: /run/canteiro-secrets/contract-documents.key
+    volumes:
+      - clamd-socket:/run/aso-clamd:ro
+      - ./secrets:/run/canteiro-secrets:ro
+    depends_on:
+      clamav:
+        condition: service_healthy
+    expose:
+      - "8080"
+
+  clamav:
+    image: clamav/clamav:1.5
+    restart: unless-stopped
+    # O volume do socket nasce do root; o clamd roda como clamav e precisa poder criar o socket nele.
+    entrypoint: ["sh", "-c", "install -d -o clamav -g clamav -m 755 /run/clamav && exec /init"]
+    # A verificação padrão da imagem usa a porta 3310, que fica desligada; esta usa o socket.
+    healthcheck:
+      test: ["CMD", "clamdscan", "--config-file=/etc/clamav/clamd.conf", "--ping", "1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 6m
+    # A imagem atualiza a base de vírus sozinha (freshclam). Sem rede para fora, a base vence em 7 dias e o envio de anexos para.
+    volumes:
+      - clamav-db:/var/lib/clamav
+      - clamd-socket:/run/clamav
+      - ./clamd.conf:/etc/clamav/clamd.conf:ro
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?defina API_DOMAIN no .env.prod}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  clamav-db:
+  clamd-socket:
+  caddy-data:
+  caddy-config:

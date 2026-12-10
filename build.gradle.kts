@@ -54,6 +54,13 @@ dependencies {
 	implementation("org.apache.pdfbox:pdfbox:3.0.8")
 	implementation("com.google.zxing:core:3.5.3")
 	implementation("com.google.zxing:javase:3.5.3")
+	implementation(platform("software.amazon.awssdk:bom:2.60.3"))
+	implementation("software.amazon.awssdk:s3") {
+		// Usa o cliente HTTP da JDK (url-connection) no lugar do Apache/Netty.
+		exclude(group = "software.amazon.awssdk", module = "apache-client")
+		exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+	}
+	implementation("software.amazon.awssdk:url-connection-client")
 	compileOnly("org.projectlombok:lombok")
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	runtimeOnly("org.postgresql:postgresql")

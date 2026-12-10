@@ -49,3 +49,6 @@ out/
 /outputs/
 /build-*.log
 /var/storage/
+
+# Segredos de produção gerados por deploy/gerar-segredos.sh
+/deploy/secrets/
