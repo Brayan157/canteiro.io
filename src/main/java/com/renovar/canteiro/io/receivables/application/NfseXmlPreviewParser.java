@@ -24,6 +24,8 @@ public class NfseXmlPreviewParser {
     private static final String NS="http://www.sped.fazenda.gov.br/nfse";
     private static final String NF="/NFSe/infNFSe", DPS=NF+"/DPS/infDPS", VAL=DPS+"/valores", TAX=VAL+"/trib";
     private static final String ISSUED_AT_PATH = NF + "/dhProc";
+    private static final String IBS_CBS_PATH = NF + "/IBSCBS";
+    private static final String IBS_CBS_TOTALS_PATH = IBS_CBS_PATH + "/totCIBS";
     @Schema(name="InvoiceXmlWithholdingStatus")
     public enum WithholdingStatus { RETAINED, NOT_RETAINED, UNDETERMINED }
     @Schema(name="InvoiceXmlSourceValue",description="Source text and exact XML path; monetary values use canonical two-place decimals, percentages up to four places, never JSON numbers. No fiscal validity claim.")
@@ -69,8 +71,6 @@ public class NfseXmlPreviewParser {
             Reader r=new Reader(doc);List<Issue> issues=new ArrayList<>();
             issues.add(new Issue("FISCAL_VALIDATION_NOT_PERFORMED","source","XML schema, signature, authorization and current fiscal status have not been verified",false));
             issues.add(new Issue("NF_SERIES_REQUIRES_CONFIRMATION","header.series","DPS series is not automatically the NF series",false));
-            boolean unsupported=r.exists(NF+"/IBSCBS")||r.exists(DPS+"/IBSCBS");
-            if(unsupported)issues.add(new Issue("UNSUPPORTED_TAX_STRUCTURE","source","IBS/CBS monetary reconciliation is outside this preview profile",true));
             boolean substitution=r.exists(DPS+"/subst");
             if(substitution)issues.add(new Issue("SUBSTITUTION_REQUIRES_REVIEW","source","Review the reported substitution; extraction remains available and no existing NF will be cancelled or replaced",false));
             Field number=r.text(NF+"/nNFSe",100);if(number==null)throw new IllegalArgumentException("NFSe number is missing");
@@ -87,8 +87,10 @@ public class NfseXmlPreviewParser {
             var dps=new Dps(r.text(DPS+"/nDPS",100),r.text(DPS+"/serie",50),r.text(DPS+"/dhEmi",40),r.text(DPS+"/dCompet",10));
             Field gross=r.decimal(VAL+"/vServPrest/vServ",2),retained=r.decimal(NF+"/valores/vTotalRet",2),net=r.decimal(NF+"/valores/vLiq",2);
             Field unconditional=r.decimal(VAL+"/vDescCondIncond/vDescIncond",2),conditional=r.decimal(VAL+"/vDescCondIncond/vDescCond",2);
+            Map<String,Field> additional = new java.util.LinkedHashMap<>();
+            boolean supportedTotal = readReportedIbsCbs(r, additional, issues, net, includeFiscalFacts);
             Field commercial=null;
-            if(!unsupported&&retained!=null&&net!=null&&gross!=null){
+            if(supportedTotal&&retained!=null&&net!=null&&gross!=null){
                 BigDecimal value=new BigDecimal(retained.value()).add(new BigDecimal(net.value()));
                 BigDecimal expected=new BigDecimal(gross.value()).subtract(unconditional==null?BigDecimal.ZERO:new BigDecimal(unconditional.value()))
                         .subtract(conditional==null?BigDecimal.ZERO:new BigDecimal(conditional.value()));
@@ -120,7 +122,6 @@ public class NfseXmlPreviewParser {
                 if(proven.compareTo(new BigDecimal(retained.value()))!=0)issues.add(new Issue("WITHHOLDING_BREAKDOWN_INCOMPLETE","taxCandidates","Aggregate withholding is not fully explained by proven components; review without inventing taxes or allocation",false));
             }
             if(issCode!=null&&"3".equals(issCode.value()))issues.add(new Issue("INTERMEDIARY_WITHHOLDING_REQUIRES_REVIEW","taxCandidates","Reported intermediary withholding is not automatically customer withholding in this system",false));
-            Map<String,Field> additional=new java.util.LinkedHashMap<>();
             Field declared=r.decimal(TAX+"/tribMun/pAliq",4),cst=r.text(pc+"/CST",4);
             if(declared!=null)additional.put("declaredIssRate",declared);if(cst!=null)additional.put("pisCofinsCst",cst);
             Map<String,Field> fiscalFacts=new java.util.LinkedHashMap<>();
@@ -139,6 +140,30 @@ public class NfseXmlPreviewParser {
                     Map.copyOf(fiscalFacts),substitutedKey);
         }catch(IllegalArgumentException e){throw e;}
         catch(Exception e){throw new IllegalArgumentException("XML cannot be read by the supported preview profile");}
+    }
+
+    private boolean readReportedIbsCbs(Reader reader, Map<String,Field> additional, List<Issue> issues,
+                                       Field net, boolean preservingFiscalEvidence) throws Exception {
+        boolean hasInvoiceGroup = reader.exists(IBS_CBS_PATH);
+        if (!hasInvoiceGroup && !reader.exists(DPS + "/IBSCBS")) return true;
+
+        Field invoiceTotal = reader.decimal(IBS_CBS_TOTALS_PATH + "/vTotNF", 2);
+        fact(additional, "invoiceTotalWithIbsCbs", invoiceTotal);
+        fact(additional, "ibsCbsBaseAmount", reader.decimal(IBS_CBS_PATH + "/valores/vBC", 2));
+        fact(additional, "ibsAmount", reader.decimal(IBS_CBS_TOTALS_PATH + "/gIBS/vIBSTot", 2));
+        fact(additional, "cbsAmount", reader.decimal(IBS_CBS_TOTALS_PATH + "/gCBS/vCBS", 2));
+
+        // The commercial registration uses its existing net and retention fields.
+        // An additional fiscal total must stay visible without becoming a charge or expense.
+        if (invoiceTotal != null && net != null && invoiceTotal.value().equals(net.value())) return true;
+
+        // An already registered invoice can keep documentary evidence of an added total.
+        // The usual commercial reconciliation and identity checks still apply to it.
+        boolean documentaryDifference = preservingFiscalEvidence && invoiceTotal != null && net != null
+                && new BigDecimal(invoiceTotal.value()).compareTo(new BigDecimal(net.value())) > 0;
+        issues.add(new Issue("IBS_CBS_TOTAL_REQUIRES_REVIEW", "sourceTotals",
+                "Review the separately declared IBS/CBS total alongside the net amount", !documentaryDifference));
+        return documentaryDifference;
     }
 
     private static Field localIssueDate(Field timestamp) {

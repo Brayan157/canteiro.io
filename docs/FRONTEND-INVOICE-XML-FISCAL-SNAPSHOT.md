@@ -35,3 +35,13 @@ O teste de integração passou em PostgreSQL descartável com a V94. Ele cobre v
 O [export OpenAPI](../postman/canteiro-io.openapi.json) foi gerado por `/v3/api-docs` em teste. É OpenAPI 3.1.0, com 157 paths e 283 schemas. Seu SHA-256 é `8CA2AF496AC8D3673DB945CE6482946E3A3C6FD901150D9E12EB25AE1BA0BF0D`. As operações e schemas anteriores passaram pela comparação com o export anterior.
 
 A instância local isolada de F05-39/40/41 ainda não oferece essas rotas. A publicação exige a V94 no banco persistente e autorização específica.
+
+## Preservação do XML original
+
+`PUT /api/v1/company/invoices/{invoiceId}/xml-fiscal-snapshot/source` recebe `multipart/form-data` com um campo `file`. O arquivo deve ser `.xml`, `application/xml` ou `text/xml`, entre um byte e 10 MiB. A operação exige `INVOICES.READ` e alçada direta de criação. Somente a NF oficial e registrada da empresa pode receber a origem. Depois de uma solicitação de registro respondida com 202, aguarde a NF oficial.
+
+Retorna **201** na primeira confirmação e **200** na repetição dos mesmos bytes com evidência já existente. Um arquivo diferente para a mesma NF ou uma identidade fiscal já vinculada gera **409**, assim como divergências de partes, identidade, moeda ou comercial. **400** indica conteúdo fora do perfil da prévia; **413**, limite excedido. As autoridades e a forma de resposta seguem o PUT JSON já disponível para anexos XML legados.
+
+Os bytes ficam privados como `nfse-original.xml`, no histórico de anexos da NF. O download continua sujeito a `INVOICES.EXPORT`. A escrita de metadados e evidência usa a mesma transação do banco e remove o arquivo se essa transação for desfeita. O upload genérico de anexos de NF continua reservado a PDF. A confirmação de evidência não registra nem recebe a nota e não gera obrigação, crédito, despesa ou baixa.
+
+A evidência preserva o total declarado de IBS/CBS e sua origem. Quando esse total exceder o líquido, a nota oficial pode guardar o documento após conferência manual, desde que o valor comercial comprovado e as identidades conciliem. O aviso `IBS_CBS_TOTAL_REQUIRES_REVIEW` permanece no snapshot. A prévia do cadastro continua bloqueando o preenchimento automático nesse caso. [Leiaute oficial](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/rtc)

@@ -57,6 +57,61 @@ public class NfseXmlPreviewParserTest {
         assertTrue(result.substitutionIndicated());assertTrue(result.issues().stream().anyMatch(NfseXmlPreviewParser.Issue::blocking));
         assertNull(result.sourceTotals().commercialAmountCandidate());
     }
+    @Test void extractsReportedIbsAndCbsWhenTheDocumentTotalMatchesTheReportedNet() {
+        var result = parser.parse(xmlWithReportedTaxes("900.00", "1.00", "9.00"));
+        var declared = result.additionalTaxFields();
+
+        assertEquals(new NfseXmlPreviewParser.Field("900.00", "/NFSe/infNFSe/IBSCBS/valores/vBC"),
+                declared.get("ibsCbsBaseAmount"));
+        assertEquals(new NfseXmlPreviewParser.Field("1.00", "/NFSe/infNFSe/IBSCBS/totCIBS/gIBS/vIBSTot"),
+                declared.get("ibsAmount"));
+        assertEquals(new NfseXmlPreviewParser.Field("9.00", "/NFSe/infNFSe/IBSCBS/totCIBS/gCBS/vCBS"),
+                declared.get("cbsAmount"));
+        assertEquals(new NfseXmlPreviewParser.Field("900.00", "/NFSe/infNFSe/IBSCBS/totCIBS/vTotNF"),
+                declared.get("invoiceTotalWithIbsCbs"));
+        assertEquals("1000.00", result.sourceTotals().commercialAmountCandidate().value());
+        assertTrue(result.issues().stream().noneMatch(NfseXmlPreviewParser.Issue::blocking));
+        assertTrue(result.taxCandidates().stream().noneMatch(tax -> "IBS".equals(tax.tax()) || "CBS".equals(tax.tax())));
+    }
+
+    @Test void keepsReportedTaxesVisibleWhenTheTotalWithTaxesRequiresReconciliation() {
+        var result = parser.parse(xmlWithReportedTaxes("910.00", "1.00", "9.00"));
+
+        assertEquals("910.00", result.additionalTaxFields().get("invoiceTotalWithIbsCbs").value());
+        assertEquals("900.00", result.sourceTotals().netAmount().value());
+        assertNull(result.sourceTotals().commercialAmountCandidate());
+        assertTrue(result.issues().stream().anyMatch(issue ->
+                issue.blocking() && "IBS_CBS_TOTAL_REQUIRES_REVIEW".equals(issue.code())));
+    }
+
+    @Test void suppliesOnlyTheProvenCommercialAmountWhenPreservingEvidenceForAnExistingInvoice() {
+        var evidence = parser.parseFiscal(xmlWithReportedTaxes("910.00", "1.00", "9.00"));
+        assertEquals("1000.00", evidence.sourceTotals().commercialAmountCandidate().value());
+        assertEquals("910.00", evidence.additionalTaxFields().get("invoiceTotalWithIbsCbs").value());
+        assertTrue(evidence.issues().stream().anyMatch(issue ->
+                !issue.blocking() && "IBS_CBS_TOTAL_REQUIRES_REVIEW".equals(issue.code())));
+
+        var lowerTotal = parser.parseFiscal(xmlWithReportedTaxes("899.00", "1.00", "9.00"));
+        assertNull(lowerTotal.sourceTotals().commercialAmountCandidate());
+        assertTrue(lowerTotal.issues().stream().anyMatch(NfseXmlPreviewParser.Issue::blocking));
+    }
+
+    @Test void keepsUnavailableTotalsDistinctFromZeroReportedTax() {
+        var partial = parser.parse(xmlWithReportedTaxes(null, "0.00", null));
+
+        assertEquals("0.00", partial.additionalTaxFields().get("ibsAmount").value());
+        assertNull(partial.additionalTaxFields().get("cbsAmount"));
+        assertNull(partial.additionalTaxFields().get("invoiceTotalWithIbsCbs"));
+        assertNull(partial.sourceTotals().commercialAmountCandidate());
+        assertTrue(partial.issues().stream().anyMatch(NfseXmlPreviewParser.Issue::blocking));
+    }
+
+    private byte[] xmlWithReportedTaxes(String total, String ibs, String cbs) {
+        String xml = new String(xml("2", "100.00", "100.00", "900.00", ""), StandardCharsets.UTF_8);
+        String group = "<IBSCBS><valores><vBC>900</vBC></valores><totCIBS>" + tag("vTotNF", total)
+                + "<gIBS>" + tag("vIBSTot", ibs) + "</gIBS><gCBS>" + tag("vCBS", cbs) + "</gCBS></totCIBS></IBSCBS>";
+        return xml.replace("</infNFSe>", group + "</infNFSe>").getBytes(StandardCharsets.UTF_8);
+    }
     @Test void substitutionAloneDoesNotSuppressUsefulExtractedFieldsOrAuthorizeReplacement(){
         var result=parser.parse(xml("2","100.00","100.00","900.00","<subst><chSubstda>synthetic-reference</chSubstda></subst>"));
         assertEquals("17",result.header().number().value());assertEquals("1000.00",result.sourceTotals().commercialAmountCandidate().value());

@@ -75,7 +75,7 @@ Resposta 200, no-store:
 | dps | Número, série, emissão e competência próprios da DPS. Não copiar automaticamente para cabeçalho da NF. |
 | sourceTotals | Bruto do serviço, descontos reportados, retido total, líquido e candidato comercial antes da retenção; ausência é campo omitido, não zero. |
 | taxCandidates | Tributo, base, alíquota aplicada, valor, código de retenção e withholdingStatus; valores presentes com proveniência. Nenhum tratamento oficial/obrigação é criado. |
-| additionalTaxFields | Alíquota ISS declarada e CST PIS/COFINS disponíveis, separados de alíquota aplicada e obrigação. |
+| additionalTaxFields | Alíquota ISS declarada, CST PIS/COFINS e valores declarados de IBS/CBS disponíveis, com origem no XML. Nenhum desses campos autoriza obrigação. |
 | partyChecks | Emitente/tomador comparados somente com Company/cliente da cadeia escolhida: MATCH/MISMATCH/UNDETERMINED. Não devolver documentos completos, endereços ou contatos. |
 | billingContext | Cobertura oficial somente se a cobrança inicial foi informada e autorizada. Mesma estrutura do GET; não reserva. |
 | requiresHumanReview/hasBlockingIssues/issues | Revisão sempre obrigatória; avisos/códigos/mensagens controladas e sem conteúdo bruto do parser. |
@@ -85,6 +85,21 @@ Dinheiro é normalizado para duas casas, percentual até quatro, sempre texto se
 Se `dhProc` estiver ausente ou inválido, a prévia omite `issuedOn` e mantém `NF_ISSUED_ON_REQUIRES_CONFIRMATION` como aviso não bloqueante. `dhEmi` e `dCompet` continuam na DPS. A data extraída só preenche a prévia. A NF e a evidência fiscal já registradas mantêm seus próprios dados. [Nota Técnica DANFSe 008](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-008-se-cgnfse-danfse-20260505.pdf/@@download/file).
 
 A correção está ativa em `localhost:8081` desde 08/11/2026. O OpenAPI vivo manteve rotas e schemas, inclusive `InvoiceXmlHeader.issuedOn`. O JAR ativo é `ec97599b5f6959ceaceeefd5e7066e08d00707622447d3fca2d0bb729340c078`. Os dez testes de parser, prévia e evidência fiscal passaram. O histórico Flyway do banco local permaneceu na V93.
+
+### IBS e CBS na NFS-e Nacional
+
+A prévia lê os campos abaixo do grupo `/NFSe/infNFSe/IBSCBS`, com duas casas decimais e caminho exato. Campo ausente fica omitido, inclusive para documentos anteriores. Campo explicitamente zerado preserva `"0.00"`.
+
+| Campo em `additionalTaxFields` | Caminho no grupo `IBSCBS` |
+|---|---|
+| `ibsCbsBaseAmount` | `valores/vBC` |
+| `invoiceTotalWithIbsCbs` | `totCIBS/vTotNF` |
+| `ibsAmount` | `totCIBS/gIBS/vIBSTot` |
+| `cbsAmount` | `totCIBS/gCBS/vCBS` |
+
+O cadastro assistido pode usar o candidato comercial já conciliado se o `vTotNF` declarado também coincidir com o `vLiq`. Se houver grupo IBS/CBS e o total estiver ausente ou diferente do líquido, `IBS_CBS_TOTAL_REQUIRES_REVIEW` bloqueia o preenchimento automático e deixa os montantes declarados visíveis. Para confirmar evidência fiscal de uma NF oficial existente, um total superior ao líquido permanece documentalmente disponível, com aviso e com a comparação independente da base comercial e da identidade com a NF. Ausência de prova do valor comercial continua bloqueante. O sistema não usa os valores de IBS/CBS para formar retenção, obrigação, crédito, recebimento ou baixa.
+
+Os caminhos foram conferidos no Anexo VI v1.04.02 da Nota Técnica 009, versão 1.02. As situações com valor acrescido e as regras por regime são documentais. [Documentação oficial RTC da NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/rtc)
 
 ### Tributos e ausência de informações
 

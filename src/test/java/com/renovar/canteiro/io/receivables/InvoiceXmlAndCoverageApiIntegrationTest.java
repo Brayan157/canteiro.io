@@ -333,6 +333,59 @@ class InvoiceXmlAndCoverageApiIntegrationTest extends AbstractPostgresIntegratio
         assertTrue(operations.path("put").path("responses").has("409"));
     }
 
+    @Test
+    void preservesUploadedFiscalXmlAndReplaysOnlyTheSameBytes() throws Exception {
+        var owner = fixture();
+        var invoice = invoices.save(Invoice.register(owner.companyId(), owner.contractId(), "17", "NF1", "1".repeat(50),
+                LocalDate.of(2026, 11, 2), new BigDecimal("1000.00")));
+        String path = BASE + "/" + invoice.getId() + "/xml-fiscal-snapshot/source";
+        String raw = new String(synthetic(owner), java.nio.charset.StandardCharsets.UTF_8)
+                .replace("<infNFSe>", "<infNFSe Id='NFS" + "1".repeat(50)
+                        + "'><dhProc>2026-11-03T23:55:00-03:00</dhProc>")
+                .replace("DPS9", "900")
+                .replace("</infNFSe>", "<IBSCBS><totCIBS><vTotNF>910.00</vTotNF><gIBS><vIBSTot>1.00</vIBSTot></gIBS>"
+                        + "<gCBS><vCBS>9.00</vCBS></gCBS></totCIBS></IBSCBS></infNFSe>");
+        var requester = actor(owner.companyId(), owner.contractId(), AccessAction.READ, AccessAction.REQUEST_CREATE);
+        var foreign = fixture();
+        var before = snapshot(owner);
+        putXmlSource(requester, path, raw, 403);
+        putXmlSource(foreign, path, raw, 404);
+        putXmlSource(owner, path, raw.replace("<nNFSe>17</nNFSe>", "<nNFSe>18</nNFSe>"), 409);
+        putXmlSource(owner, path, raw.replace("<vLiq>900.00</vLiq>", "<vLiq>899.00</vLiq>"), 409);
+        putXmlSource(owner, path, "not XML", 400);
+        assertEquals(0, count("invoice_attachment", owner));
+        var created = putXmlSource(owner, path, raw, 201);
+        assertEquals("1.00", created.at("/facts/reportedFields/ibsAmount/value").asText());
+        assertEquals("9.00", created.at("/facts/reportedFields/cbsAmount/value").asText());
+        assertEquals("910.00", created.at("/facts/reportedFields/invoiceTotalWithIbsCbs/value").asText());
+        assertTrue(created.at("/facts/issueCodes").toString().contains("IBS_CBS_TOTAL_REQUIRES_REVIEW"));
+        var stored = attachments.findByIdAndCompanyId(UUID.fromString(created.path("attachmentId").asText()), owner.companyId())
+                .orElseThrow();
+        assertEquals(InvoiceAttachmentType.XML, stored.getAttachmentType());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                storage.load(stored.getStorageKey()));
+        assertEquals(created, putXmlSource(owner, path, raw, 200));
+        putXmlSource(owner, path, raw + " ", 409);
+        assertEquals(1, count("invoice_attachment", owner));
+        assertEquals(before, snapshot(owner));
+        assertEquals(0, count("tax_obligation", owner));
+
+        var docs = json.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        var operation = docs.path("paths").path(BASE + "/{invoiceId}/xml-fiscal-snapshot/source").path("put");
+        assertEquals("binary", operation.at("/requestBody/content/multipart~1form-data/schema/properties/file/format").asText());
+        assertTrue(operation.path("responses").has("201"));
+    }
+
+    private JsonNode putXmlSource(Fixture actor, String path, String text, int statusCode) throws Exception {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "synthetic.xml", "application/xml",
+                text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart(org.springframework.http.HttpMethod.PUT, path).file(file)
+                        .with(jwt().jwt(token -> token.subject(actor.userId().toString()))))
+                .andExpect(status().is(statusCode)).andReturn().getResponse();
+        return json.readTree(response.getContentAsByteArray());
+    }
     private UUID storeLegacyXml(Fixture actor, Invoice invoice, String text) throws Exception {
         byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         String key = "invoices/" + actor.companyId() + "/" + invoice.getId() + "/" + UUID.randomUUID() + "-synthetic.xml";

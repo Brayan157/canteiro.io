@@ -116,6 +116,54 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
     }
 
     @Test
+    void storesPrivateVacationAndNoticePdfsOnTheirExactRevisions() throws Exception {
+        var actor = fixture();
+        var outsider = fixture();
+        var reader = new Fixture(actor.companyId(), actor.workId(), createUser(actor.companyId()), actor.employeeId());
+        grantRolePermissions(actor, "WORKFORCE", "MANAGE_USERS");
+        var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
+        var foreign = jwt().jwt(token -> token.subject(outsider.userId().toString()));
+        var readOnly = jwt().jwt(token -> token.subject(reader.userId().toString()));
+        String employments = "/api/v1/company/workforce/employments";
+        var created = mvc.perform(post(employments).with(auth).contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("employeeId", actor.employeeId(), "startedOn", FIRST_DAY))))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        UUID employment = UUID.fromString(json.readTree(created.getContentAsString()).get("id").asText());
+        byte[] pdf = contractPdf();
+        var file = new MockMultipartFile("file", "synthetic.pdf", "application/pdf", pdf);
+        UUID period = UUID.randomUUID();
+        String vacation = employments + "/" + employment + "/periods/VACATION/" + period + "/revisions/1/document";
+        for (String[] sample : List.of(new String[]{"VACATION", "VACATIONS", "ferias.pdf"},
+                new String[]{"NOTICE_PERIOD", "NOTICE_PERIODS", "aviso-previo.pdf"})) {
+            String kind = sample[0];
+            String module = sample[1];
+            String path = vacation.replace("/VACATION/", "/" + kind + "/");
+            grantRolePermissions(actor, module, "READ", "VIEW_PERIOD_DOCUMENT", "MANAGE_PERIOD_DOCUMENT");
+            grantRolePermissions(outsider, module, "READ", "VIEW_PERIOD_DOCUMENT");
+            grantRolePermissions(reader, module, "READ", "VIEW_PERIOD_DOCUMENT");
+            jdbc.update("""
+                    INSERT INTO employee_employment_period_revision (company_id, employee_id, employment_id, kind,
+                        period_id, version, operation, started_on, planned_end_on, reason, recorded_by_user_id, recorded_at)
+                    VALUES (?, ?, ?, ?, ?, 1, 'CREATE', ?, ?, NULL, ?, CURRENT_TIMESTAMP),
+                           (?, ?, ?, ?, ?, 2, 'CANCEL', ?, ?, 'Revisão de QA', ?, CURRENT_TIMESTAMP)
+                    """, actor.companyId(), actor.employeeId(), employment, kind, period, FIRST_DAY, LAST_DAY, actor.userId(),
+                    actor.companyId(), actor.employeeId(), employment, kind, period, FIRST_DAY, LAST_DAY, actor.userId());
+            mvc.perform(get(path).with(auth)).andExpect(status().isNotFound());
+            mvc.perform(multipart(path).file(file).with(readOnly)).andExpect(status().isForbidden());
+            doReturn(Verdict.INCONCLUSIVE).when(asoScanner).scan(any());
+            mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isServiceUnavailable());
+            mvc.perform(get(path).with(auth)).andExpect(status().isNotFound());
+            doReturn(Verdict.CLEAN).when(asoScanner).scan(any());
+            mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.filename").value(sample[2]));
+            mvc.perform(multipart(path).file(file).with(auth)).andExpect(status().isOk());
+            mvc.perform(get(path.replace("/1/document", "/2/document")).with(auth)).andExpect(status().isNotFound());
+            mvc.perform(get(path + "/download").with(foreign)).andExpect(status().isNotFound());
+            mvc.perform(get(path + "/download").with(readOnly)).andExpect(status().isOk()).andExpect(content().bytes(pdf));
+        }
+    }
+
+    @Test
     void persistsPrivateContractPdfsOnTheirExactOfficialOrigins() throws Exception {
         var owner = fixture();
         var other = fixture();
@@ -1189,6 +1237,45 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
                 .param("from", FIRST_DAY.toString()).param("through", FIRST_DAY.toString())
                 .with(jwt().jwt(token -> token.subject(first.userId().toString()))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        grantRolePermissions(first, "WORKS", "READ");
+        grantRolePermissions(first, "REPORTING", "READ");
+        grantRolePermissions(first, "PAYABLES", "READ");
+        grantRolePermissions(first, "RECEIVABLES", "READ");
+        grantDiaryOperations(first.companyId(), first.workId(), first.userId(), WorkOperation.READ_FINANCIAL);
+        String resultPath = "/api/v1/company/works/" + first.workId() + "/diary/managerial-result";
+        var auth = jwt().jwt(token -> token.subject(first.userId().toString()));
+        mvc.perform(get(resultPath).param("currency", "BRL").param("from", FIRST_DAY.toString())
+                        .param("to", FIRST_DAY.toString()).with(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.labor.personMinutes").value(300))
+                .andExpect(jsonPath("$.labor.directPersonMinutes").value(0))
+                .andExpect(jsonPath("$.labor.estimateCoverage").value("NO_APPROVED_RATE"))
+                .andExpect(jsonPath("$.labor.estimatedCost").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.children[0].labor.personMinutes").value(300))
+                .andExpect(jsonPath("$.children[0].children[0].serviceId").value(serviceId.toString()))
+                .andExpect(jsonPath("$.children[0].children[0].labor.directPersonMinutes").value(300))
+                .andExpect(jsonPath("$.projected.coverage").value("NO_PERMISSION"))
+                .andExpect(jsonPath("$.recordedCash.result").value("0.00"));
+        mvc.perform(get(resultPath).param("currency", "BRL").param("from", FIRST_DAY.toString())
+                        .param("to", FIRST_DAY.toString()).param("referenceHourlyRate", "60.00").with(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.labor.referenceHourlyRate").value("60.00"))
+                .andExpect(jsonPath("$.labor.timeCoverage").value("PARTIAL"))
+                .andExpect(jsonPath("$.labor.estimateCoverage").value("PARTIAL"))
+                .andExpect(jsonPath("$.labor.estimatedCost").value("300.00"))
+                .andExpect(jsonPath("$.labor.directEstimatedCost").value("0.00"))
+                .andExpect(jsonPath("$.children[0].children[0].labor.directEstimatedCost").value("300.00"))
+                .andExpect(jsonPath("$.recordedCash.result").value("0.00"));
+        mvc.perform(get(resultPath).param("currency", "USD").param("from", FIRST_DAY.toString())
+                        .param("to", FIRST_DAY.toString()).param("referenceHourlyRate", "60.00").with(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.labor.timeCoverage").value("NO_RECORDS"))
+                .andExpect(jsonPath("$.labor.personMinutes").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.labor.estimatedCost").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.children").isEmpty());
+        mvc.perform(get(resultPath).param("currency", "BRL").param("from", FIRST_DAY.toString())
+                        .param("to", FIRST_DAY.toString()).param("referenceHourlyRate", "6e1").with(auth))
+                .andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM billing_installment WHERE company_id = ?", Integer.class,
                 first.companyId())).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payable WHERE company_id = ?", Integer.class,
@@ -1408,7 +1495,6 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
         var secondWork = createWork(actor.companyId());
         grantRolePermissions(actor, "WORKS", "READ");
         grantRolePermissions(actor, "REPORTING", "READ");
-        grantRolePermissions(actor, "WORK_DIARY", "READ");
         grantDiaryOperations(actor.companyId(), actor.workId(), actor.userId(), WorkOperation.READ, WorkOperation.READ_FINANCIAL);
         var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
         String path = "/api/v1/company/works/" + actor.workId() + "/diary/managerial-result";
@@ -1446,6 +1532,14 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
                 INSERT INTO receivable (id, company_id, contract_id, billing_installment_id, financial_group_id, due_on, original_amount)
                 VALUES (?, ?, ?, ?, ?, DATE '2026-10-31', 1500)
                 """, receivable, actor.companyId(), contract, installment, UUID.randomUUID());
+        jdbc.update("""
+                INSERT INTO tax_obligation (id, company_id, invoice_id, contract_id, receivable_id, name, due_on, amount, treatment, created_at)
+                VALUES (?, ?, ?, ?, ?, 'Retenção sintética', DATE '2026-10-31', 10, 'WITHHELD_BY_CUSTOMER',
+                    TIMESTAMPTZ '2026-10-01 12:00:00Z'),
+                    (?, ?, ?, ?, NULL, 'Informativo sintético', DATE '2026-10-31', 20, 'INFORMATIONAL',
+                    TIMESTAMPTZ '2026-10-01 12:00:00Z')
+                """, UUID.randomUUID(), actor.companyId(), invoice, contract, receivable,
+                UUID.randomUUID(), actor.companyId(), invoice, contract);
         UUID receipt = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO receivable_settlement (id, company_id, receivable_id, contract_id, received_on, amount, payment_method)
@@ -1475,13 +1569,34 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
                 """, UUID.randomUUID(), actor.companyId(), contract, receivable, exactReceipt, invoice, item, allocation);
         UUID payment = payment(actor, operating, 100, FIRST_DAY, null);
         payment(actor, operating, -100, FIRST_DAY.plusDays(1), payment);
-        var dayOne = get(path).param("currency", "BRL").param("from", "2026-10-01").param("to", "2026-10-01");
+        mvc.perform(get(path).param("currency", "BRL").param("to", "2026-11-02").with(auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.from").value("2026-10-01"))
+                .andExpect(jsonPath("$.projected.hasFacts").value(true))
+                .andExpect(jsonPath("$.projected.result").value("780.00"))
+                .andExpect(jsonPath("$.recordedCash.hasFacts").value(true))
+                .andExpect(jsonPath("$.projected.withheldTax").value("10.00"))
+                .andExpect(jsonPath("$.projected.informationalTax").value("20.00"));
+        mvc.perform(get(path).param("currency", "BRL").param("from", "2026-11-01").param("to", "2026-11-02").with(auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.projected.hasFacts").value(false))
+                .andExpect(jsonPath("$.projected.result").value("0.00"))
+                .andExpect(jsonPath("$.recordedCash.hasFacts").value(false));
+        mvc.perform(get(path).param("currency", "EUR").param("to", "2026-11-02").with(auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.from").value("2026-11-02"))
+                .andExpect(jsonPath("$.projected.hasFacts").value(false));
+        var dayOne = get(path).param("currency", "BRL").param("from", "2026-10-01").param("to", "2026-10-01")
+                .param("referenceHourlyRate", "60.00");
         mvc.perform(dayOne.with(auth)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.projected.result").value("780.00"))
                 .andExpect(jsonPath("$.projected.margin").value("52.00"))
                 .andExpect(jsonPath("$.projected.tax").value("80.00"))
                 .andExpect(jsonPath("$.projected.directExpense").value("40.00"))
-                .andExpect(jsonPath("$.recordedCash.result").value("260.00"));
+                .andExpect(jsonPath("$.recordedCash.result").value("260.00"))
+                .andExpect(jsonPath("$.labor.timeCoverage").value("NO_PERMISSION"))
+                .andExpect(jsonPath("$.labor.referenceHourlyRate").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.children[0].projected.coverage").value("PARTIAL"))
+                .andExpect(jsonPath("$.children[0].projected.attributedResult").value("820.00"))
+                .andExpect(jsonPath("$.children[0].children[0].projected.attributedResult").value("1500.00"))
+                .andExpect(jsonPath("$.children[0].children[0].recordedCash.income").value("60.00"));
         mvc.perform(get(path).param("currency", "BRL").param("from", "2026-10-02").param("to", "2026-10-02").with(auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.recordedCash.result").value("-200.00"));
         mvc.perform(get(path).param("contractId", contract.toString()).param("currency", "BRL")
@@ -1502,6 +1617,79 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
         mvc.perform(get("/api/v1/company/works/" + secondWork + "/diary/managerial-result")
                 .param("currency", "BRL").param("from", "2026-10-01").param("to", "2026-10-02").with(auth))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void estimatesReferenceLaborSeparatelyAcrossTwoContractsAndGeneralActivity() throws Exception {
+        var actor = fixture();
+        grantRolePermissions(actor, "WORKFORCE", "MANAGE_USERS");
+        grantRolePermissions(actor, "WORK_DIARY", "READ", "CREATE_DIRECT", "UPDATE_DIRECT");
+        grantRolePermissions(actor, "WORKS", "READ");
+        grantRolePermissions(actor, "REPORTING", "READ");
+        grantRolePermissions(actor, "PAYABLES", "READ");
+        grantRolePermissions(actor, "RECEIVABLES", "READ");
+        grantDiaryOperations(actor.companyId(), actor.workId(), actor.userId(), WorkOperation.READ, WorkOperation.CREATE,
+                WorkOperation.CLOSE, WorkOperation.READ_FINANCIAL);
+        registerWorkTime(actor, actor.employeeId(), true);
+        configureZone(actor);
+        UUID firstService = createService(actor.companyId(), actor.workId());
+        UUID firstContract = jdbc.queryForObject("SELECT contract_id FROM contract_service WHERE id = ?", UUID.class, firstService);
+        UUID secondService = UUID.randomUUID();
+        jdbc.update("INSERT INTO contract_service (id, company_id, contract_id, name) VALUES (?, ?, ?, 'Serviço B')",
+                secondService, actor.companyId(), firstContract);
+        UUID otherService = createService(actor.companyId(), actor.workId());
+        var activities = List.of(laborActivity(actor.employeeId(), firstService, 90),
+                laborActivity(actor.employeeId(), secondService, 30), laborActivity(actor.employeeId(), otherService, 30),
+                laborActivity(actor.employeeId(), null, 60));
+        var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
+        String day = diaryPath(actor.workId());
+        mvc.perform(post(day).with(auth).contentType("application/json").content(json.writeValueAsString(
+                Map.of("operationId", UUID.randomUUID(), "activities", activities, "occurrences", List.of()))))
+                .andExpect(status().isCreated());
+        mvc.perform(post(day + "/close").with(auth).contentType("application/json").content(json.writeValueAsString(
+                Map.of("operationId", UUID.randomUUID(), "expectedRevision", 0, "reason", "Conferido"))))
+                .andExpect(status().isOk());
+        String path = "/api/v1/company/works/" + actor.workId() + "/diary/managerial-result";
+        mvc.perform(get(path).param("currency", "BRL").param("from", FIRST_DAY.toString())
+                        .param("to", FIRST_DAY.toString()).param("referenceHourlyRate", "60").with(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.labor.personMinutes").value(210))
+                .andExpect(jsonPath("$.labor.estimateCoverage").value("REFERENCE_RATE"))
+                .andExpect(jsonPath("$.labor.estimatedCost").value("210.00"))
+                .andExpect(jsonPath("$.labor.directEstimatedCost").value("60.00"))
+                .andExpect(jsonPath("$.children[*].labor.estimatedCost")
+                        .value(org.hamcrest.Matchers.containsInAnyOrder("120.00", "30.00")))
+                .andExpect(jsonPath("$.children[*].children[*].labor.estimatedCost")
+                        .value(org.hamcrest.Matchers.containsInAnyOrder("90.00", "30.00", "30.00")));
+        mvc.perform(get(path).param("contractId", firstContract.toString()).param("serviceId", secondService.toString())
+                        .param("currency", "BRL").param("from", FIRST_DAY.toString()).param("to", FIRST_DAY.toString())
+                        .param("referenceHourlyRate", "60.01").with(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.labor.estimatedCost").value("30.01"))
+                .andExpect(jsonPath("$.children").isEmpty());
+        String nextDay = "/api/v1/company/works/" + actor.workId() + "/diary/" + FIRST_DAY.plusDays(1);
+        mvc.perform(post(nextDay).with(auth).contentType("application/json").content(json.writeValueAsString(
+                Map.of("operationId", UUID.randomUUID(), "activities", List.of(), "occurrences", List.of()))))
+                .andExpect(status().isCreated());
+        mvc.perform(post(nextDay + "/close").with(auth).contentType("application/json").content(json.writeValueAsString(
+                Map.of("operationId", UUID.randomUUID(), "expectedRevision", 0, "reason", "Conferido",
+                        "noExecutionReason", "Sem execução registrada")))).andExpect(status().isOk());
+        mvc.perform(get(path).param("currency", "BRL").param("from", FIRST_DAY.plusDays(1).toString())
+                        .param("to", FIRST_DAY.plusDays(1).toString()).param("referenceHourlyRate", "60").with(auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.labor.personMinutes").value(0))
+                .andExpect(jsonPath("$.labor.estimateCoverage").value("REFERENCE_RATE"))
+                .andExpect(jsonPath("$.labor.estimatedCost").value("0.00"));
+    }
+
+    private static Map<String, Object> laborActivity(UUID employee, UUID service, int minutes) {
+        var entry = Map.of("id", UUID.randomUUID(), "employeeId", employee, "minutes", minutes);
+        var activity = new java.util.HashMap<String, Object>(Map.of("id", UUID.randomUUID(), "description", "Atividade",
+                "entries", List.of(entry)));
+        if (service != null) {
+            activity.put("serviceId", service);
+        }
+        return activity;
     }
 
     @Test
