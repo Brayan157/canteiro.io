@@ -453,6 +453,8 @@ Lotação por obra, autorização e apontamentos da Fase 12 também atendem à [
 
 **Ordem do Diário.** Refinar os contratos de identidade, participação e autorização (F12-01/F12-02/F12-04/F13-01), validar o apontamento comum (F12-05/F12-09) e entregar o registro operacional (F13-02), seguido da comparação versionada (F13-03). A apuração gerencial (F13-04/F13-05) tem dependências próprias e não bloqueia o Diário operacional.
 
+**Evolução F13-05 — detalhamento e simulação.** O relatório reúne obra, contratos e serviços com fatos no período, preserva custos no nível comprovado e agrega os minutos-pessoa da revisão efetiva do Diário. A taxa opcional da consulta simula custo direto e consolidado com cobertura explícita. Faturamento aprovado, caixa registrado e estimativa têm campos próprios. A futura conciliação do custo efetivo de folha segue F13-04. [Contrato para o frontend](FRONTEND-API-ENDPOINTS.md#253-resultado-gerencial-do-diário-f13-05).
+
 **Dependências entregues no recorte do Diário.** V97 inclui vínculo de trabalho histórico informado explicitamente, lotação por vigência e concessão por obra/operação. V98 inclui revisões imutáveis e `work_time_effective`, fonte de leitura das horas efetivas. Os testes do recorte cobrem readmissão, obras do mesmo tenant, outra empresa e revogação. F10/F12 acompanham as expansões próprias. A execução das migrations desta entrega usou PostgreSQL descartável.
 
 ### Correspondência com o frontend

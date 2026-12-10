@@ -8,6 +8,8 @@ import com.renovar.canteiro.io.access.domain.ChangeAuthorizationMode;
 import com.renovar.canteiro.io.access.domain.ChangeOperation;
 import com.renovar.canteiro.io.documents.domain.ContractDocument;
 import com.renovar.canteiro.io.documents.domain.ContractDocument.Origin;
+import com.renovar.canteiro.io.documents.domain.ContractDocument.PeriodRevision;
+import com.renovar.canteiro.io.workforce.domain.EmploymentDates.Kind;
 import com.renovar.canteiro.io.documents.domain.ContractDocumentRepository;
 import com.renovar.canteiro.io.employees.domain.AsoAttachmentScanner;
 import com.renovar.canteiro.io.employees.domain.AsoAttachmentScanner.Verdict;
@@ -80,7 +82,25 @@ public class ContractDocumentService {
 
     @Transactional
     public Upload upload(UUID parent, Long employmentVersion, InputStream file, String mediaType) {
-        Origin origin = origin(parent, employmentVersion, true);
+        return upload(origin(parent, employmentVersion, true), file, mediaType);
+    }
+
+    @Transactional(readOnly = true)
+    public ContractDocument periodMetadata(PeriodRevision period) {
+        return document(periodOrigin(period, false));
+    }
+
+    @Transactional
+    public Upload uploadPeriod(PeriodRevision period, InputStream file, String mediaType) {
+        return upload(periodOrigin(period, true), file, mediaType);
+    }
+
+    @Transactional
+    public byte[] downloadPeriod(PeriodRevision period) {
+        return download(periodOrigin(period, false));
+    }
+
+    private Upload upload(Origin origin, InputStream file, String mediaType) {
         byte[] pdf = readPdf(file, mediaType);
         String digest = sha256(pdf);
         var current = documents.find(origin);
@@ -122,7 +142,10 @@ public class ContractDocumentService {
 
     @Transactional
     public byte[] download(UUID parent, Long employmentVersion) {
-        Origin origin = origin(parent, employmentVersion, false);
+        return download(origin(parent, employmentVersion, false));
+    }
+
+    private byte[] download(Origin origin) {
         ContractDocument document = document(origin);
         var encryption = requireCipher();
         byte[] pdf;
@@ -161,11 +184,29 @@ public class ContractDocumentService {
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract document origin"));
     }
 
+    private Origin periodOrigin(PeriodRevision period, boolean write) {
+        AccessModule module = period.kind() == Kind.VACATION ? AccessModule.VACATIONS : AccessModule.NOTICE_PERIODS;
+        authorization.requirePermission(module, AccessAction.READ);
+        authorization.requirePermission(module, AccessAction.VIEW_PERIOD_DOCUMENT);
+        if (write) {
+            authorization.requirePermission(module, AccessAction.MANAGE_PERIOD_DOCUMENT);
+        }
+        return documents.periodOrigin(tenants.requireCurrentTenant().companyId(), period, write)
+                .orElseThrow(() -> new TenantResourceNotFoundException("Employment period revision"));
+    }
+
     private ContractDocument document(Origin origin) {
         return documents.find(origin).orElseThrow(() -> new TenantResourceNotFoundException("Contract document"));
     }
 
     private void record(Origin origin, ContractDocument document, AuditAction action) {
+        PeriodRevision period = origin.period();
+        if (period != null) {
+            AuditModule module = period.kind() == Kind.VACATION ? AuditModule.VACATIONS : AuditModule.NOTICE_PERIODS;
+            audit.recordDirectAction(module, action, "EmploymentPeriodDocument", document.id(), null, null,
+                    Map.of("employmentId", period.employmentId(), "periodId", period.periodId(), "version", period.version()));
+            return;
+        }
         boolean employment = origin.employmentVersion() != null;
         Map<String, Object> reference = employment
                 ? Map.of("employmentId", origin.employmentId(), "employmentVersion", origin.employmentVersion())

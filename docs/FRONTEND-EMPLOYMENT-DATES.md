@@ -71,3 +71,17 @@ O Gradle executou 27 testes de workforce, catálogo de permissões e contrato Op
 ## Ativação em localhost em 05/12/2026
 
 A API local está na imagem `canteiro-local-api:employment-v113`, com JAR SHA-256 `8ac3ae86404dd5e3bec84c91a9500b6072d0e0b775d6b4643dadf32ad5d64199`. A V113 já constava como bem-sucedida no banco local, com checksum `2015788944`, antes da troca do contêiner. O OpenAPI servido confere com as seis entradas e os 15 esquemas do snapshot de RH e conserva as operações anteriores. A Visão geral, férias e aviso retornam `401` em consulta anônima. O contêiner anterior está preservado como `canteiro-api-employment-v113-rollback`. Testes de interface com sessão autenticada dependem de um usuário com as permissões de RH aplicáveis.
+
+## PDFs das revisões de férias e aviso prévio
+
+Base `GET` e `POST`: `/api/v1/company/workforce/employments/{employmentId}/periods/{kind}/{periodId}/revisions/{version}/document`. Use `kind=VACATION` ou `NOTICE_PERIOD`. A versão é a do período, não a do vínculo. Consulte a lista ou o histórico oficial antes de montar a rota.
+
+| Operação | Contrato |
+| --- | --- |
+| GET | `200` com `id`, `filename`, `contentType`, `sizeBytes` e `createdAt`. `404` para documento ausente ou origem fora do tenant da sessão. |
+| POST multipart `file` | `201` ao salvar e `200` para reenvio com bytes idênticos. Outro PDF na mesma revisão retorna `409`. PDF inválido retorna `400`, tamanho superior a 10 MiB retorna `413` e falha de inspeção ou storage retorna `503`. |
+| GET `/download` | `200` com PDF e `Cache-Control: no-store`. Use `inline=true` para abrir no navegador. |
+
+Para `VACATION` use o módulo `VACATIONS`. Para `NOTICE_PERIOD` use `NOTICE_PERIODS`. A leitura exige `READ` e `VIEW_PERIOD_DOCUMENT` no módulo correspondente. O envio também exige `MANAGE_PERIOD_DOCUMENT` e sessão com mutação habilitada. A autorização usa o tenant da sessão. O armazenamento é privado e cifrado com a configuração de documentos de contratos, incluindo inspeção obrigatória antes de gravar o arquivo.
+
+Corrigir, cancelar ou revogar um período cria uma nova revisão e mantém o PDF na revisão anterior para consulta autorizada. O anexo usa uma revisão oficial. A aplicação guarda o documento fornecido e não valida assinatura digital. A V115 não introduz descarte automático. A guarda e a eliminação definitiva de documentos de RH seguem a análise de finalidade, prescrição ou decadência e o fluxo de privacidade de F10-05.

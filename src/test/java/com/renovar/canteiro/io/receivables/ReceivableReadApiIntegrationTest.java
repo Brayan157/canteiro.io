@@ -15,6 +15,8 @@ import com.renovar.canteiro.io.contracts.domain.ContractPricingMode;
 import com.renovar.canteiro.io.contracts.domain.ContractRepository;
 import com.renovar.canteiro.io.contracts.domain.ContractStatus;
 import com.renovar.canteiro.io.customers.domain.FinalCustomer;
+import com.renovar.canteiro.io.customers.domain.FinalCustomerContact;
+import com.renovar.canteiro.io.customers.domain.FinalCustomerContactRepository;
 import com.renovar.canteiro.io.customers.domain.FinalCustomerRepository;
 import com.renovar.canteiro.io.customers.domain.FinalCustomerType;
 import com.renovar.canteiro.io.identity.application.PasswordHasher;
@@ -23,6 +25,7 @@ import com.renovar.canteiro.io.identity.domain.CompanyUserRepository;
 import com.renovar.canteiro.io.identity.domain.User;
 import com.renovar.canteiro.io.identity.domain.UserRepository;
 import com.renovar.canteiro.io.identity.domain.UserType;
+import com.renovar.canteiro.io.notifications.application.NotificationPort;
 import com.renovar.canteiro.io.platform.company.domain.Company;
 import com.renovar.canteiro.io.platform.company.domain.CompanyRepository;
 import com.renovar.canteiro.io.receivables.domain.BillingInstallment;
@@ -44,6 +47,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
@@ -61,6 +66,10 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -70,11 +79,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "receivables.notices.email.enabled=true")
 class ReceivableReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
     private static final String BASE = "/api/v1/company/receivables";
     @Autowired private MockMvc mvc;
     @Autowired private CompanyRepository companies;
     @Autowired private FinalCustomerRepository customers;
+    @Autowired private FinalCustomerContactRepository customerContacts;
+    @MockitoBean private NotificationPort notification;
     @Autowired private WorkRepository works;
     @Autowired private ContractRepository contracts;
     @Autowired private BillingInstallmentRepository installments;
@@ -319,6 +331,53 @@ class ReceivableReadApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 f.contractId(), new BigDecimal("100.00"), "Reversão de crédito", credit.id(), f.userId(), null));
         taxes.updateStatus(tax.cancel());
         assertEquals(2, call(f, get(BASE).param("financialView", "OUTSTANDING"), null, 200).path("totalItems").asInt());
+    }
+
+    @Test void sendsTheOfficialOutstandingBalanceAndPreventsDuplicatesInPostgres() throws Exception {
+        var fixture = fixture(CurrencyCode.USD, AccessAction.READ, AccessAction.SEND_NOTICE);
+        String path = BASE + "/" + fixture.titleId() + "/notices";
+        call(fixture, get(path), null, 404);
+        grantFinancialWorkScope(fixture);
+        assertEquals("PRIMARY_CONTACT_UNAVAILABLE", call(fixture, get(path), null, 200).path("blockedReason").asText());
+        customerContacts.save(FinalCustomerContact.create(fixture.companyId(), fixture.customerId(),
+                "Financeiro", "fiscal@example.test", null, true));
+        receipt(fixture, fixture.titleId(), "25.00");
+        var operation = Map.of("operationId", UUID.randomUUID());
+        var sent = call(fixture, post(path), operation, 201);
+        assertEquals("SENT", sent.path("status").asText());
+        assertEquals("75.00", sent.path("outstandingAmount").asText());
+        assertEquals("USD", sent.path("currency").asText());
+        assertEquals("2026-11-25", sent.path("dueOn").asText());
+        assertEquals(sent, call(fixture, post(path), operation, 200));
+        assertEquals(sent, call(fixture, get(path), null, 200).at("/items/0"));
+        assertFalse(sent.toString().contains("@example.test"));
+        verify(notification).send(argThat(message -> message.recipient().equals("fiscal@example.test")
+                && message.content().contains("USD 75.00")));
+    }
+
+    @Test void persistsAmbiguousDeliveryAndRejectsAnotherOperationWhileItIsUnresolved() throws Exception {
+        var fixture = fixture(CurrencyCode.BRL, AccessAction.READ, AccessAction.SEND_NOTICE);
+        grantFinancialWorkScope(fixture);
+        customerContacts.save(FinalCustomerContact.create(fixture.companyId(), fixture.customerId(),
+                "Financeiro", "inconclusivo@example.test", null, true));
+        doThrow(new IllegalStateException("Resposta do transportador indisponível")).when(notification).send(any());
+        String path = BASE + "/" + fixture.titleId() + "/notices";
+        var operation = Map.of("operationId", UUID.randomUUID());
+        var uncertain = call(fixture, post(path), operation, 201);
+        assertEquals("DELIVERY_UNKNOWN", uncertain.path("status").asText());
+        assertEquals(uncertain, call(fixture, post(path), operation, 200));
+        assertEquals("DELIVERY_UNCERTAIN", call(fixture, post(path), Map.of("operationId", UUID.randomUUID()), 409)
+                .path("reason").asText());
+        assertEquals("DELIVERY_UNKNOWN", jdbc.queryForObject("SELECT status FROM receivable_notice WHERE receivable_id = ?",
+                String.class, fixture.titleId()));
+        verify(notification).send(any());
+    }
+
+    private void grantFinancialWorkScope(Fixture fixture) {
+        jdbc.update("""
+                INSERT INTO work_access_grant (id, company_id, work_id, user_id, operation, starts_at, granted_by_user_id, granted_at)
+                VALUES (?, ?, ?, ?, 'READ_FINANCIAL', CURRENT_TIMESTAMP - INTERVAL '1 day', ?, CURRENT_TIMESTAMP)
+                """, UUID.randomUUID(), fixture.companyId(), fixture.workId(), fixture.userId(), fixture.userId());
     }
 
     private ReceivableSettlement receipt(Fixture f, UUID titleId, String amount) {

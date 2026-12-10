@@ -2,6 +2,8 @@ package com.renovar.canteiro.io.receivables.api;
 
 import com.renovar.canteiro.io.receivables.application.InvoiceXmlFiscalSnapshot;
 import com.renovar.canteiro.io.receivables.application.PreserveInvoiceXmlFiscalSnapshotUseCase;
+import com.renovar.canteiro.io.shared.api.error.ApiException;
+import com.renovar.canteiro.io.shared.api.error.ErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -18,7 +20,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.Locale;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -30,6 +37,7 @@ import java.util.UUID;
 @RequestMapping(value = "/api/v1/company/invoices/{invoiceId}/xml-fiscal-snapshot",
         produces = MediaType.APPLICATION_JSON_VALUE)
 public class InvoiceXmlFiscalSnapshotController {
+    private static final int MAX_XML_BYTES = 10 * 1024 * 1024;
     private final PreserveInvoiceXmlFiscalSnapshotUseCase snapshots;
 
     @GetMapping
@@ -61,6 +69,41 @@ public class InvoiceXmlFiscalSnapshotController {
     public ResponseEntity<InvoiceXmlFiscalSnapshotResponse> put(@PathVariable UUID invoiceId,
             @Valid @RequestBody ConfirmInvoiceXmlFiscalSnapshotRequest request) {
         return response(snapshots.preserve(invoiceId, request.attachmentId()));
+    }
+
+    @PutMapping(value = "/source", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(operationId = "preserveInvoiceXmlSource", summary = "Stores the original private NFS-e XML and confirms fiscal evidence",
+            description = "Requires INVOICES.READ and direct INVOICES.CREATE authority. Multipart field file, .xml with application/xml or text/xml, up to 10 MiB. Validates the registered invoice, XML identity, parties, currency and commercial amount. Returns 201 on initial confirmation and 200 when the same bytes were previously confirmed. The XML is preserved as a private attachment, and balances and tax obligations are unaffected.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Existing identical XML evidence", useReturnTypeSchema = true),
+            @ApiResponse(responseCode = "201", description = "Original XML preserved", useReturnTypeSchema = true),
+            @ApiResponse(responseCode = "400", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "409", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "413", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "503", ref = "#/components/responses/ProblemDetail")
+    })
+    public ResponseEntity<InvoiceXmlFiscalSnapshotResponse> putSource(@PathVariable UUID invoiceId,
+            @RequestPart("file") MultipartFile file) throws IOException {
+        if (file.getSize() > MAX_XML_BYTES) throw xmlTooLarge();
+        String name = file.getOriginalFilename();
+        String mime = file.getContentType();
+        if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".xml")
+                || !("application/xml".equals(mime) || "text/xml".equals(mime))) {
+            throw new IllegalArgumentException("XML filename and MIME must match");
+        }
+        byte[] bytes;
+        try (var input = file.getInputStream()) {
+            bytes = input.readNBytes(MAX_XML_BYTES + 1);
+        }
+        if (bytes.length > MAX_XML_BYTES) throw xmlTooLarge();
+        return response(snapshots.preserveUploaded(invoiceId, bytes));
+    }
+
+    private ApiException xmlTooLarge() {
+        return new ApiException(HttpStatus.CONTENT_TOO_LARGE, ErrorCode.VALIDATION_FAILED, "XML exceeds the 10 MiB limit");
     }
 
     private ResponseEntity<InvoiceXmlFiscalSnapshotResponse> response(PreserveInvoiceXmlFiscalSnapshotUseCase.View view) {

@@ -151,6 +151,10 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
         assertOperation(reportRoot, workforce + "/employment-dates", "get", "200", "403");
         assertOperation(reportRoot, employment + "/periods/{kind}", "get", "200", "403", "404");
         assertOperation(reportRoot, employment + "/periods/{kind}/{periodId}/revisions", "get", "200", "403", "404");
+        String periodPdf = employment + "/periods/{kind}/{periodId}/revisions/{version}/document";
+        assertOperation(reportRoot, periodPdf, "get", "200", "401", "403", "404");
+        assertOperation(reportRoot, periodPdf, "post", "200", "201", "400", "401", "403", "404", "409", "413", "503");
+        assertOperation(reportRoot, periodPdf + "/download", "get", "200", "401", "403", "404", "503");
         assertOperation(reportRoot, employment + "/periods/{kind}/{periodId}", "put", "200", "202", "400", "403", "404", "409");
 
         String exportPath = System.getenv("OPENAPI_EXPORT_PATH");
@@ -162,7 +166,8 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     private void assertWorkDiaryContract(String openApi) throws Exception {
-        var paths = new ObjectMapper().readTree(openApi).path("paths");
+        var root = new ObjectMapper().readTree(openApi);
+        var paths = root.path("paths");
         String diary = "/api/v1/company/works/{workId}/diary";
         org.junit.jupiter.api.Assertions.assertTrue(paths.path(diary + "/{date}").path("post").path("responses").has("200"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path(diary + "/{date}").path("post").path("responses").has("202"));
@@ -171,7 +176,14 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
         org.junit.jupiter.api.Assertions.assertTrue(paths.path(diary + "/time-summary").has("get"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path(diary + "/{date}/plan").path("put").path("responses").has("202"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path(diary + "/{date}/comparison").has("get"));
-        org.junit.jupiter.api.Assertions.assertTrue(paths.path(diary + "/managerial-result").has("get"));
+        var managerialResult = paths.path(diary + "/managerial-result").path("get");
+        org.junit.jupiter.api.Assertions.assertTrue(managerialResult.path("parameters").valueStream()
+                .anyMatch(parameter -> "referenceHourlyRate".equals(parameter.path("name").asText())));
+        var schemas = root.path("components").path("schemas");
+        org.junit.jupiter.api.Assertions.assertTrue(schemas.path("WorkManagerialResultResponse").path("properties").has("children"));
+        assertEquals("#/components/schemas/ResultDetailResponse",
+                schemas.at("/ResultDetailResponse/properties/children/items/$ref").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(schemas.path("LaborResponse").path("properties").has("directEstimatedCost"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path(diary + "/operations").has("get"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path("/api/v1/company/workforce/employments").has("get"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path("/api/v1/company/workforce/assignments").has("get"));
