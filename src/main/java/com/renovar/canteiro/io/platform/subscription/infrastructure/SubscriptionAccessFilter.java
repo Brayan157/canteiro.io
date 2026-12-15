@@ -61,7 +61,7 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             return;
         }
         if (accessLevel == SubscriptionAccessLevel.BLOCKED) {
-            writeAccessDenied(response, request, "Company access is blocked because of overdue subscription charges.");
+            writeAccessDenied(response, request, "Company access is blocked by the subscription policy.");
             return;
         }
         if (isReadOnly(accessLevel) && !READ_ONLY_METHODS.contains(request.getMethod())) {

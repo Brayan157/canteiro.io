@@ -6,6 +6,8 @@ import com.renovar.canteiro.io.governance.api.response.ChangeRequestEntityRespon
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestRequesterResponse;
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestResponse;
 import com.renovar.canteiro.io.governance.api.response.BillingApprovalReviewResponse;
+import com.renovar.canteiro.io.governance.api.response.SettlementApprovalReviewResponse;
+import com.renovar.canteiro.io.governance.api.response.PayableApprovalReviewResponse;
 import com.renovar.canteiro.io.governance.api.response.AppliedEntityResponse;
 import com.renovar.canteiro.io.governance.application.ApproveChangeRequestCommand;
 import com.renovar.canteiro.io.governance.application.ChangeRequestFilter;
@@ -128,6 +130,8 @@ public class ChangeRequestController {
                 new ChangeRequestEntityResponse(item.entity().type(), item.entity().id(), item.entity().displayName()),
                 request.getEntityVersion(), request.getRevision(), request.getStatus(), item.previousData(), item.proposedData(),
                 item.proposedSummary(), BillingApprovalReviewResponse.from(item.billingReview()),
+                SettlementApprovalReviewResponse.from(item.settlementReview()),
+                PayableApprovalReviewResponse.from(item.payableReview()),
                 request.getJustification(), request.getCreatedAt()
         );
     }

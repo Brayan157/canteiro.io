@@ -80,6 +80,11 @@ public class CompanyOnboardingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, exception.getMessage());
         }
 
+        if (command.expectedAmount() != null && priceQuote.amount().compareTo(command.expectedAmount()) != 0) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.ONBOARDING_PRICE_CHANGED,
+                    "O preço mudou. Revise o novo valor antes de confirmar o cadastro.");
+        }
+
         Company company = companyRepository.save(Company.create(
                 command.corporateName().trim(), command.tradeName(), document, companyEmail,
                 command.phone(), command.address(), command.logo()

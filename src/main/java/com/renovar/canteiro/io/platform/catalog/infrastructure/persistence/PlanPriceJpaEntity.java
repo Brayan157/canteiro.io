@@ -24,15 +24,20 @@ public class PlanPriceJpaEntity extends BaseJpaEntity {
     @Column(name = "amount", nullable = false, precision = 19, scale = 2, updatable = false)
     private BigDecimal amount;
 
+    @Column(name = "annual_amount", precision = 19, scale = 2, updatable = false)
+    private BigDecimal annualAmount;
+
     @Column(name = "valid_from", nullable = false, updatable = false)
     private LocalDate validFrom;
 
     @Column(name = "valid_until")
     private LocalDate validUntil;
 
-    public PlanPriceJpaEntity(UUID planId, BigDecimal amount, LocalDate validFrom, LocalDate validUntil) {
+    public PlanPriceJpaEntity(UUID planId, BigDecimal amount, BigDecimal annualAmount, LocalDate validFrom,
+                              LocalDate validUntil) {
         this.planId = planId;
         this.amount = amount;
+        this.annualAmount = annualAmount;
         this.validFrom = validFrom;
         this.validUntil = validUntil;
     }

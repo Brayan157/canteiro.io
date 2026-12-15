@@ -16,6 +16,8 @@ public record CompanyOnboardingCreateRequest(
         String phone,
         String address,
         @NotBlank @Email String ownerEmail,
-        @NotEmpty List<@NotNull UUID> planIds
+        @NotEmpty List<@NotNull UUID> planIds,
+        @io.swagger.v3.oas.annotations.media.Schema(description = "Total revisado no site. Divergência na cotação retorna 409 antes do cadastro.")
+        @jakarta.validation.constraints.PositiveOrZero java.math.BigDecimal expectedAmount
 ) {
 }

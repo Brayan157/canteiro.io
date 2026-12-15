@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 
-@Profile("local")
+@Profile("local & !prod")
 @Configuration
 @ConditionalOnProperty(prefix = "bootstrap.platform-owner", name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(LocalPlatformOwnerProperties.class)

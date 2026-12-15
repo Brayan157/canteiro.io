@@ -1,6 +1,8 @@
 package com.renovar.canteiro.io.identity.api;
 
 import com.renovar.canteiro.io.identity.api.request.ActivateAccountRequest;
+import com.renovar.canteiro.io.identity.api.request.MfaVerifyRequest;
+import com.renovar.canteiro.io.identity.application.MfaChallengeResponse;
 import com.renovar.canteiro.io.identity.api.request.LoginRequest;
 import com.renovar.canteiro.io.identity.api.request.PasswordResetConfirmationRequest;
 import com.renovar.canteiro.io.identity.api.request.PasswordResetRequest;
@@ -85,21 +87,42 @@ public class AuthenticationController {
 
     @PostMapping("/login")
     @Operation(summary = "Authenticates an active user and creates an access session")
-    @ApiResponse(responseCode = "200", description = "Session created", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "Session created", content = @Content(
+            mediaType = "application/json", schema = @Schema(implementation = AuthenticationTokensResponse.class)))
+    @ApiResponse(responseCode = "202", description = "Second factor required, no session created", content = @Content(
+            mediaType = "application/json", schema = @Schema(implementation = MfaChallengeResponse.class)))
     @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail")
     @ApiResponse(responseCode = "429", description = "Login temporarily limited",
             headers = @Header(name = "Retry-After", description = "Seconds until a retry is allowed",
                     schema = @Schema(type = "integer")),
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(ref = "#/components/schemas/ProblemDetail")))
-    public ResponseEntity<AuthenticationTokensResponse> login(@Valid @RequestBody LoginRequest request,
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request,
                                                               HttpServletRequest servletRequest) {
-        AuthenticationTokens tokens = authenticationService.login(new LoginCommand(
+        var result = authenticationService.login(new LoginCommand(
                 request.email(),
                 request.password(),
                 Boolean.TRUE.equals(request.rememberAccess())
         ), servletRequest.getRemoteAddr());
-        return sessionResponse(tokens);
+        if (result instanceof MfaChallengeResponse challenge) {
+            return ResponseEntity.accepted().header(HttpHeaders.CACHE_CONTROL, "no-store").body(challenge);
+        }
+        return sessionResponse((AuthenticationTokens) result);
+    }
+
+    @PostMapping("/mfa/verify")
+    @Operation(summary = "Confirm platform owner TOTP enrollment, TOTP or one-use recovery code")
+    @ApiResponse(responseCode = "200", description = "Session created", content = @Content(
+            mediaType = "application/json", schema = @Schema(implementation = AuthenticationTokensResponse.class)))
+    @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail")
+    @ApiResponse(responseCode = "429", description = "Temporarily limited",
+            headers = @Header(name = "Retry-After", schema = @Schema(type = "integer")),
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(ref = "#/components/schemas/ProblemDetail")))
+    public ResponseEntity<AuthenticationTokensResponse> verifyMfa(@Valid @RequestBody MfaVerifyRequest request,
+                                                                 HttpServletRequest servletRequest) {
+        return sessionResponse(authenticationService.verifyMfa(request.challengeToken(), request.code(),
+                servletRequest.getRemoteAddr()));
     }
 
     @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)

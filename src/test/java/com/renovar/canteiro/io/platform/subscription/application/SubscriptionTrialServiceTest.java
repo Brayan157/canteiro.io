@@ -1,5 +1,6 @@
 package com.renovar.canteiro.io.platform.subscription.application;
 
+import com.renovar.canteiro.io.governance.application.AuditEventRecorder;
 import com.renovar.canteiro.io.identity.domain.CompanyUser;
 import com.renovar.canteiro.io.identity.domain.CompanyUserRepository;
 import com.renovar.canteiro.io.platform.catalog.domain.CatalogPriceQuote;
@@ -36,6 +37,8 @@ class SubscriptionTrialServiceTest {
     private CompanyUserRepository companyUserRepository;
     @Mock
     private SubscriptionRepository subscriptionRepository;
+    @Mock
+    private AuditEventRecorder audit;
 
     @Test
     void startsThePendingCompanySubscriptionTrialWhenTheCompanyUserActivates() {
@@ -47,7 +50,7 @@ class SubscriptionTrialServiceTest {
         ));
         when(subscriptionRepository.findByCompanyId(companyId)).thenReturn(List.of(pendingSubscription));
         SubscriptionTrialService service = new SubscriptionTrialService(
-                companyUserRepository, subscriptionRepository, CLOCK
+                companyUserRepository, subscriptionRepository, CLOCK, audit
         );
 
         service.startTrialForCompanyUser(userId);
@@ -66,9 +69,9 @@ class SubscriptionTrialServiceTest {
         expiredTrial.startTrial(LocalDate.of(2026, 7, 13));
         Subscription currentTrial = Subscription.create(UUID.randomUUID(), quote());
         currentTrial.startTrial(LocalDate.of(2026, 8, 1));
-        when(subscriptionRepository.findByStatus(SubscriptionStatus.TRIAL)).thenReturn(List.of(expiredTrial, currentTrial));
+        when(subscriptionRepository.lockExpiredTrials(LocalDate.now(CLOCK))).thenReturn(List.of(expiredTrial, currentTrial));
         SubscriptionTrialService service = new SubscriptionTrialService(
-                companyUserRepository, subscriptionRepository, CLOCK
+                companyUserRepository, subscriptionRepository, CLOCK, audit
         );
 
         int transitionedSubscriptions = service.advanceExpiredTrials();

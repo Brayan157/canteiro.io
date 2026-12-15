@@ -1,6 +1,7 @@
 package com.renovar.canteiro.io.platform.subscription.infrastructure;
 
 import com.renovar.canteiro.io.platform.subscription.application.SubscriptionBillingCycleService;
+import com.renovar.canteiro.io.platform.subscription.application.SubscriptionTrialService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -14,10 +15,12 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(value = "platform.billing.cycle.enabled", havingValue = "true")
 public class SubscriptionBillingCycleScheduler {
     private final SubscriptionBillingCycleService service;
+    private final SubscriptionTrialService trials;
 
     @Scheduled(cron = "${platform.billing.cycle.schedule:0 0 6 * * *}", zone = "${platform.billing.cycle.zone:America/Sao_Paulo}")
     public void generateDaily() {
         if (!service.gatewayConfigured()) {
+            trials.advanceExpiredTrials();
             log.info("Mensalidades não geradas: nenhum gateway de pagamento configurado.");
             return;
         }

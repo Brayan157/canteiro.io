@@ -11,6 +11,8 @@ public record ChangeRequestListItem(
         Map<String, Object> previousData,
         Map<String, Object> proposedData,
         Map<String, Object> proposedSummary,
-        BillingApprovalReview billingReview
+        BillingApprovalReview billingReview,
+        SettlementApprovalReview settlementReview,
+        PayableApprovalReview payableReview
 ) {
 }

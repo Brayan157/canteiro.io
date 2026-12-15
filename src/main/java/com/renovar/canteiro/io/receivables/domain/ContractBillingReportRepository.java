@@ -20,6 +20,21 @@ public interface ContractBillingReportRepository {
     BigDecimal unassignedInvoicedAmount(UUID company, UUID contract);
     record Column(UUID id, String number, String series, LocalDate issuedOn, String status, BigDecimal amount) { }
     List<OpenCharge> openChargePage(UUID company, UUID contract, int page, int size);
+
+    @FunctionalInterface
+    interface ChargeWriter {
+        void write(OpenCharge charge) throws java.io.IOException;
+    }
+
+    default long writeOpenCharges(UUID company, UUID contract, ChargeWriter writer) throws java.io.IOException {
+        long count = 0;
+        for (int page = 0; ; page++) {
+            var rows = openChargePage(company, contract, page, 100);
+            for (var row : rows) writer.write(row);
+            count += rows.size();
+            if (rows.size() < 100) return count;
+        }
+    }
     record OpenCharge(String reference, LocalDate dueOn, BigDecimal charged, BigDecimal received,
             BigDecimal outstanding, String status, Long invoiceCount) { }
     record ServiceRow(UUID id, String name, String description, String status, BigDecimal commercialAmount,

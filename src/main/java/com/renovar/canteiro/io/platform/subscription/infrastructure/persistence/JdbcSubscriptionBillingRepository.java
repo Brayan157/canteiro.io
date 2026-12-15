@@ -1,8 +1,10 @@
 package com.renovar.canteiro.io.platform.subscription.infrastructure.persistence;
 
+import com.renovar.canteiro.io.platform.subscription.domain.CompanySubscriptionAccessRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionCycleKey;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowMapper;
@@ -14,8 +16,10 @@ import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -29,30 +33,142 @@ import java.util.UUID;
 public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRepository {
     private final NamedParameterJdbcTemplate jdbc;
 
+    private final CompanySubscriptionAccessRepository locks;
+    private final Clock clock;
+    // Condições em vigor hoje: trocas de periodicidade agendadas para o fim do período ainda não valem.
+    private static final String LATEST_CHANGE = """
+            left join lateral (
+                select r.monthly_amount, r.annual_amount, r.billing_period, r.plan_names from subscription_service_request r
+                where r.company_id=s.company_id and r.subscription_id=s.id
+                  and r.request_type in ('CHANGE_PLAN','CHANGE_PERIOD') and r.effective_on<=:today
+                order by r.seq desc limit 1
+            ) changed on true
+            """;
+    private static final String BILLABLE = """
+            select s.id, s.company_id, coalesce(changed.monthly_amount,s.quoted_amount) quoted_amount,
+                s.trial_ends_on, s.pricing_effective_date
+            from subscription s join company c on c.id = s.company_id
+            """ + LATEST_CHANGE + """
+            where s.status = 'AWAITING_PAYMENT' and c.active
+              and not exists (select from subscription_service_request r
+                  where r.company_id=s.company_id and r.subscription_id=s.id and r.request_type='CANCEL')
+            """;
+
+    private static BillableSubscription billable(ResultSet rs, int row) throws SQLException {
+        return new BillableSubscription(rs.getObject("id", UUID.class), rs.getObject("company_id", UUID.class),
+                rs.getBigDecimal("quoted_amount"), date(rs, "trial_ends_on"), date(rs, "pricing_effective_date"));
+    }
+
     @Override
     public List<BillableSubscription> billableSubscriptions() {
+        return jdbc.query(BILLABLE + " order by s.created_at, s.id", Map.of("today", LocalDate.now(clock)),
+                JdbcSubscriptionBillingRepository::billable);
+    }
+
+    @Override
+    public Optional<BillableSubscription> lockBillable(UUID companyId, UUID subscriptionId) {
+        locks.lockCompanyId(companyId);
+        return jdbc.query(BILLABLE + " and s.company_id=:company and s.id=:subscription",
+                Map.of("company", companyId, "subscription", subscriptionId, "today", LocalDate.now(clock)),
+                JdbcSubscriptionBillingRepository::billable)
+                .stream().findFirst();
+    }
+
+    @Override
+    public boolean lockAndCheckCancellation(UUID companyId, UUID subscriptionId) {
+        locks.lockCompanyId(companyId);
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select from subscription_service_request
+                    where company_id=:company and subscription_id=:subscription and request_type='CANCEL')
+                """, Map.of("company", companyId, "subscription", subscriptionId), Boolean.class));
+    }
+
+    @Override
+    public boolean hasEnded(UUID companyId, LocalDate today) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select from subscription_service_request r
+                    where r.company_id=:company and r.request_type='CANCEL' and r.effective_on<=:today
+                      and r.subscription_id=(select id from subscription where company_id=:company
+                                             order by created_at desc,id limit 1))
+                """, Map.of("company", companyId, "today", today), Boolean.class));
+    }
+
+    @Override
+    public List<Cancellation> pendingTerminations(LocalDate today) {
         return jdbc.query("""
-                select s.id, s.company_id, s.quoted_amount, s.trial_ends_on, s.pricing_effective_date
-                from subscription s join company c on c.id = s.company_id
-                where s.status = 'AWAITING_PAYMENT' and c.active
-                order by s.created_at, s.id
-                """, new MapSqlParameterSource(), (rs, row) -> new BillableSubscription(rs.getObject("id", UUID.class),
-                rs.getObject("company_id", UUID.class), rs.getBigDecimal("quoted_amount"), date(rs, "trial_ends_on"),
-                date(rs, "pricing_effective_date")));
+                select r.id, r.company_id, r.subscription_id, r.effective_on
+                from subscription_service_request r
+                where r.request_type='CANCEL' and r.effective_on<=:today
+                  and not exists (select from subscription_termination t where t.request_id=r.id)
+                order by r.effective_on, r.seq
+                """, Map.of("today", today), (rs, row) -> new Cancellation(rs.getObject("id", UUID.class),
+                rs.getObject("company_id", UUID.class), rs.getObject("subscription_id", UUID.class),
+                date(rs, "effective_on")));
+    }
+
+    @Override
+    public boolean recordTermination(Cancellation cancellation, Instant now) {
+        locks.lockCompanyId(cancellation.companyId());
+        return jdbc.update("""
+                insert into subscription_termination(request_id, recorded_at)
+                select id, :recorded from subscription_service_request
+                where id=:request and company_id=:company and subscription_id=:subscription
+                  and request_type='CANCEL' and effective_on=:effective
+                on conflict (request_id) do nothing
+                """, Map.of("request", cancellation.requestId(), "company", cancellation.companyId(),
+                "subscription", cancellation.subscriptionId(), "effective", cancellation.effectiveOn(),
+                "recorded", Timestamp.from(now))) == 1;
     }
 
     @Override
     public Optional<LocalDate> latestChargeDueDate(UUID subscriptionId) {
-        return Optional.ofNullable(jdbc.queryForObject("select max(due_date) from platform_charge where subscription_id = :id",
+        return Optional.ofNullable(jdbc.queryForObject("select max(due_date) from platform_charge where subscription_id = :id"
+                        + " and idempotency_key not like 'subscription-upgrade-%'",
                 new MapSqlParameterSource("id", subscriptionId), LocalDate.class));
     }
 
     @Override
-    public Optional<java.time.YearMonth> latestBilledCycle(UUID subscriptionId) {
-        String prefix = "subscription-cycle-" + subscriptionId + "-";
-        String key = jdbc.queryForObject("select max(idempotency_key) from platform_charge where subscription_id = :id and idempotency_key like :prefix",
-                new MapSqlParameterSource("id", subscriptionId).addValue("prefix", prefix + "%"), String.class);
-        return key == null ? Optional.empty() : Optional.of(java.time.YearMonth.parse(key.substring(prefix.length())));
+    public Optional<YearMonth> nextCycleAfterBilled(UUID subscriptionId) {
+        return cycleKeys(subscriptionId, false).stream().map(SubscriptionCycleKey::endExclusive).max(YearMonth::compareTo);
+    }
+
+    @Override
+    public boolean hasActiveCycleCharge(UUID subscriptionId, YearMonth start) {
+        return cycleKeys(subscriptionId, true).stream().anyMatch(key -> key.start().equals(start));
+    }
+
+    private List<SubscriptionCycleKey> cycleKeys(UUID subscriptionId, boolean activeOnly) {
+        return jdbc.queryForList("""
+                select idempotency_key from platform_charge where subscription_id = :id
+                  and (idempotency_key like :monthly or idempotency_key like :annual)
+                """ + (activeOnly ? " and status <> 'CANCELLED'" : ""),
+                new MapSqlParameterSource("id", subscriptionId)
+                        .addValue("monthly", SubscriptionCycleKey.MONTHLY_PREFIX + subscriptionId + "-%")
+                        .addValue("annual", SubscriptionCycleKey.ANNUAL_PREFIX + subscriptionId + "-%"), String.class)
+                .stream().map(key -> SubscriptionCycleKey.parse(subscriptionId, key)).flatMap(Optional::stream).toList();
+    }
+
+    @Override
+    public Optional<LocalDate> latestPeriodChange(UUID companyId, UUID subscriptionId) {
+        return jdbc.queryForList("""
+                select effective_on from subscription_service_request
+                where company_id=:company and subscription_id=:subscription and request_type='CHANGE_PERIOD'
+                order by seq desc limit 1
+                """, Map.of("company", companyId, "subscription", subscriptionId), LocalDate.class).stream().findFirst();
+    }
+
+    @Override
+    public Terms termsOn(UUID companyId, UUID subscriptionId, LocalDate date) {
+        return jdbc.query("""
+                select coalesce(changed.monthly_amount,s.quoted_amount) monthly_amount, changed.annual_amount,
+                    coalesce(changed.billing_period,'MONTHLY') billing_period
+                from subscription s
+                """ + LATEST_CHANGE + """
+                where s.company_id=:company and s.id=:subscription
+                """, Map.of("company", companyId, "subscription", subscriptionId, "today", date), (rs, row) -> new Terms(
+                BillingPeriod.valueOf(rs.getString("billing_period")), rs.getBigDecimal("monthly_amount"),
+                rs.getBigDecimal("annual_amount"))).stream().findFirst()
+                .orElseThrow(() -> new IllegalStateException("A assinatura não existe."));
     }
 
     @Override
@@ -120,18 +236,21 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
     @Override
     public Optional<SubscriptionOverview> currentSubscription(UUID companyId) {
         return jdbc.query("""
-                select s.id, s.company_id, s.status, s.quoted_amount, s.trial_started_on, s.trial_ends_on,
-                    array(select i.plan_name from subscription_item i where i.subscription_id = s.id order by i.plan_name) plans,
+                select s.id, s.company_id, s.status, coalesce(changed.monthly_amount,s.quoted_amount) quoted_amount, s.trial_started_on, s.trial_ends_on,
+                    coalesce(changed.billing_period,'MONTHLY') billing_period, changed.annual_amount,
+                    coalesce(changed.plan_names,array(select i.plan_name from subscription_item i where i.subscription_id = s.id order by i.plan_name)) plans,
                     a.access_level
                 from subscription s
+                """ + LATEST_CHANGE + """
                 left join company_subscription_access a on a.company_id = s.company_id
                 where s.company_id = :company
                 order by s.created_at desc, s.id
                 limit 1
-                """, new MapSqlParameterSource("company", companyId), (rs, row) -> new SubscriptionOverview(rs.getObject("id", UUID.class),
+                """, new MapSqlParameterSource("company", companyId).addValue("today", LocalDate.now(clock)), (rs, row) -> new SubscriptionOverview(rs.getObject("id", UUID.class),
                 rs.getObject("company_id", UUID.class), SubscriptionStatus.valueOf(rs.getString("status")), rs.getBigDecimal("quoted_amount"),
                 date(rs, "trial_started_on"), date(rs, "trial_ends_on"), strings(rs.getArray("plans")),
-                rs.getString("access_level") == null ? SubscriptionAccessLevel.FULL : SubscriptionAccessLevel.valueOf(rs.getString("access_level"))))
+                rs.getString("access_level") == null ? SubscriptionAccessLevel.FULL : SubscriptionAccessLevel.valueOf(rs.getString("access_level")),
+                BillingPeriod.valueOf(rs.getString("billing_period")), rs.getBigDecimal("annual_amount")))
                 .stream().findFirst();
     }
 

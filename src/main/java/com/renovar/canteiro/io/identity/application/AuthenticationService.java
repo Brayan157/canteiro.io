@@ -31,6 +31,7 @@ public class AuthenticationService {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final LoginAttemptPolicy loginAttempts;
+    private final OwnerMfaService ownerMfa;
     private final com.renovar.canteiro.io.governance.application.SecurityAuditRecorder securityAudit;
     private String dummyPasswordHash;
 
@@ -40,16 +41,17 @@ public class AuthenticationService {
     }
 
     public AuthenticationTokens login(LoginCommand command) {
-        return login(command, "internal");
+        if (login(command, "internal") instanceof AuthenticationTokens session) return session;
+        throw new InvalidAuthenticationException("Conclua a verificação em duas etapas.");
     }
 
-    public AuthenticationTokens login(LoginCommand command, String remoteAddress) {
+    public LoginResult login(LoginCommand command, String remoteAddress) {
         loginAttempts.admitOrigin(remoteAddress);
         String email = command.email().trim().toLowerCase(Locale.ROOT);
         // Backoff por conta + IP: quem erra a senha de outro IP não bloqueia o dono legítimo.
         // A origem continua limitada separadamente (admitOrigin), o que contém força bruta distribuída por IP.
         String key = loginAttempts.key(email + "|" + remoteAddress);
-        AuthenticationTokens tokens;
+        LoginResult tokens;
         try {
             tokens = transactions.execute(status -> authenticate(command, email, key));
         } catch (LoginRateLimitException limited) {
@@ -60,12 +62,23 @@ public class AuthenticationService {
             securityAudit.recordLoginFailureAsync(email, "INVALID_CREDENTIALS", remoteAddress);
             throw new InvalidAuthenticationException("E-mail ou senha incorretos.");
         }
+        if (tokens instanceof MfaChallengeResponse) return tokens;
         userRepository.findByEmail(email).ifPresent(user -> securityAudit.recordForUser(user.getId(),
                 com.renovar.canteiro.io.governance.domain.AuditAction.LOGIN, java.util.Map.of("ip", String.valueOf(remoteAddress))));
         return tokens;
     }
 
-    private AuthenticationTokens authenticate(LoginCommand command, String email, String key) {
+    public AuthenticationTokens verifyMfa(String challengeToken, String code, String remoteAddress) {
+        loginAttempts.admitOrigin(remoteAddress);
+        AuthenticationTokens tokens = transactions.execute(status -> {
+            var result = ownerMfa.check(challengeToken, code);
+            return result == null ? null : issueTokens(result.user(), result.remember(), UUID.randomUUID());
+        });
+        if (tokens == null) throw new InvalidAuthenticationException("Código inválido ou verificação expirada.");
+        return tokens;
+    }
+
+    private LoginResult authenticate(LoginCommand command, String email, String key) {
         var state = loginAttempts.admitAccount(key);
         User user = userRepository.findByEmail(email).filter(this::isActiveWithPassword).orElse(null);
         // Match a BCrypt hash even for absent accounts and overlong passwords.
@@ -77,6 +90,8 @@ public class AuthenticationService {
             return null;
         }
         loginAttempts.success(key);
+        var challenge = ownerMfa.beginIfOwner(user, command.rememberAccess());
+        if (challenge != null) return challenge;
         return issueTokens(user, command.rememberAccess(), java.util.UUID.randomUUID());
     }
 

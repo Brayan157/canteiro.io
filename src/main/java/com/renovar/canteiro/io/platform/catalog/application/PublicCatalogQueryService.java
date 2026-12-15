@@ -62,7 +62,7 @@ public class PublicCatalogQueryService {
             LocalDate effectiveOn
     ) {
         return findPlanPrice(plan.getId(), effectiveOn).map(price -> new PublicCatalogResponse.PublicPlanResponse(
-                plan.getId(), plan.getCode(), plan.getName(), plan.getDescription(), price.getAmount(),
+                plan.getId(), plan.getCode(), plan.getName(), plan.getDescription(), price.getAmount(), price.getAnnualAmount(),
                 price.getValidFrom(), price.getValidUntil(), activeFeatures(plan.getId())
         ));
     }
@@ -79,7 +79,7 @@ public class PublicCatalogQueryService {
         return planBundlePriceRepository.findPriceEffectiveOn(bundle.getId(), effectiveOn).map(price ->
                 new PublicCatalogResponse.PublicPlanBundleResponse(
                         bundle.getId(), bundle.getCode(), bundle.getName(), bundle.getDescription(),
-                        price.getAmount(), price.getValidFrom(), price.getValidUntil(),
+                        price.getAmount(), price.getAnnualAmount(), price.getValidFrom(), price.getValidUntil(),
                         planIds.stream()
                                 .map(activePlansById::get)
                                 .sorted(Comparator.comparing(Plan::getName))

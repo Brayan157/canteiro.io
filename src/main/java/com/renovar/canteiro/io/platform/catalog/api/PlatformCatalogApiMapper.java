@@ -43,12 +43,14 @@ public class PlatformCatalogApiMapper {
     }
 
     public CatalogPriceResponse toResponse(PlanPrice price) {
-        return new CatalogPriceResponse(price.getId(), price.getPlanId(), price.getAmount().toPlainString(), price.getValidFrom(),
+        return new CatalogPriceResponse(price.getId(), price.getPlanId(), price.getAmount().toPlainString(),
+                price.getAnnualAmount() == null ? null : price.getAnnualAmount().toPlainString(), price.getValidFrom(),
                 price.getValidUntil(), price.getCreatedAt(), price.getUpdatedAt());
     }
 
     public CatalogPriceResponse toResponse(PlanBundlePrice price) {
-        return new CatalogPriceResponse(price.getId(), price.getPlanBundleId(), price.getAmount().toPlainString(), price.getValidFrom(),
+        return new CatalogPriceResponse(price.getId(), price.getPlanBundleId(), price.getAmount().toPlainString(),
+                price.getAnnualAmount() == null ? null : price.getAnnualAmount().toPlainString(), price.getValidFrom(),
                 price.getValidUntil(), price.getCreatedAt(), price.getUpdatedAt());
     }
 }

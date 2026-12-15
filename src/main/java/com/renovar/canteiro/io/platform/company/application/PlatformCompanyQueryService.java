@@ -1,6 +1,8 @@
 package com.renovar.canteiro.io.platform.company.application;
 
 import com.renovar.canteiro.io.identity.domain.PlatformUserRole;
+import com.renovar.canteiro.io.platform.catalog.domain.CatalogPricingSource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.renovar.canteiro.io.platform.company.api.response.PlatformCompanyDetailsResponse;
 import com.renovar.canteiro.io.platform.company.api.response.PlatformCompanySummaryResponse;
 import com.renovar.canteiro.io.platform.company.domain.Company;
@@ -30,9 +32,11 @@ public class PlatformCompanyQueryService {
 
     private final PlatformOperatorContextHolder platformOperatorContextHolder;
     private final CompanyRepository companyRepository;
+    private final JdbcTemplate jdbc;
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionItemRepository subscriptionItemRepository;
     private final CompanySubscriptionAccessService companySubscriptionAccessService;
+    private final java.time.Clock clock;
 
     @Transactional(readOnly = true)
     public Page<PlatformCompanySummaryResponse> findCompanies(Pageable pageable) {
@@ -63,6 +67,29 @@ public class PlatformCompanyQueryService {
     }
 
     private PlatformCompanyDetailsResponse.SubscriptionResponse toSubscriptionResponse(Subscription subscription) {
+        var latest = jdbc.query("""
+                select u.monthly_amount, u.bundle_id, u.effective_on, p.id, p.code, item.name, u.billing_period, u.annual_amount
+                from (select monthly_amount,bundle_id,effective_on,plan_ids,plan_names,billing_period,annual_amount
+                      from subscription_service_request
+                      where company_id=? and subscription_id=? and request_type in ('CHANGE_PLAN','CHANGE_PERIOD')
+                        and effective_on<=?
+                      order by seq desc limit 1) u
+                cross join lateral unnest(u.plan_ids, u.plan_names) with ordinality item(id,name,position)
+                join plan p on p.id=item.id
+                order by item.position
+                """, (rs, n) -> new CurrentPlan(rs.getBigDecimal(1), rs.getObject(2, UUID.class),
+                rs.getDate(3).toLocalDate(), new PlatformCompanyDetailsResponse.SubscriptionItemResponse(
+                        rs.getObject(4, UUID.class), rs.getString(5), rs.getString(6)), rs.getString(7),
+                money(rs.getBigDecimal(8))),
+                subscription.getCompanyId(), subscription.getId(), java.time.LocalDate.now(clock));
+        if (!latest.isEmpty()) {
+            var current = latest.getFirst();
+            var source = current.bundle() == null ? CatalogPricingSource.INDIVIDUAL_PLANS : CatalogPricingSource.PLAN_BUNDLE;
+            return new PlatformCompanyDetailsResponse.SubscriptionResponse(subscription.getId(), subscription.getStatus(),
+                    current.amount(), source, current.bundle(), current.effectiveOn(), subscription.getTrialStartedOn(),
+                    subscription.getTrialEndsOn(), subscription.getCreatedAt(), latest.stream().map(CurrentPlan::item).toList(),
+                    changes(subscription), current.billingPeriod(), current.annualAmount());
+        }
         return new PlatformCompanyDetailsResponse.SubscriptionResponse(
                 subscription.getId(), subscription.getStatus(), subscription.getQuotedAmount(),
                 subscription.getPricingSource(), subscription.getPlanBundleId(), subscription.getPricingEffectiveDate(),
@@ -71,9 +98,34 @@ public class PlatformCompanyQueryService {
                         .map(item -> new PlatformCompanyDetailsResponse.SubscriptionItemResponse(
                                 item.getPlanId(), item.getPlanCode(), item.getPlanName()
                         ))
-                        .toList()
+                        .toList(),
+                changes(subscription), "MONTHLY", null
         );
     }
+
+    private java.util.List<PlatformCompanyDetailsResponse.SubscriptionChangeResponse> changes(Subscription subscription) {
+        return jdbc.query("""
+                select id, request_type, requested_at, effective_on, offer_name, plan_names, monthly_amount, prorated_amount,
+                    billing_period, annual_amount
+                from subscription_service_request
+                where company_id=? and subscription_id=?
+                order by seq desc
+                """, (rs, n) -> new PlatformCompanyDetailsResponse.SubscriptionChangeResponse(
+                        rs.getObject("id", UUID.class), rs.getString("request_type"), rs.getTimestamp("requested_at").toInstant(),
+                        rs.getDate("effective_on").toLocalDate(), rs.getString("offer_name"),
+                        rs.getArray("plan_names") == null ? java.util.List.of() : java.util.List.of((String[]) rs.getArray("plan_names").getArray()),
+                        money(rs.getBigDecimal("monthly_amount")), money(rs.getBigDecimal("prorated_amount")),
+                        rs.getString("billing_period"), money(rs.getBigDecimal("annual_amount"))),
+                subscription.getCompanyId(), subscription.getId());
+    }
+
+    private static String money(java.math.BigDecimal value) {
+        return value == null ? null : value.setScale(2, java.math.RoundingMode.UNNECESSARY).toPlainString();
+    }
+
+    private record CurrentPlan(java.math.BigDecimal amount, UUID bundle, java.time.LocalDate effectiveOn,
+                               PlatformCompanyDetailsResponse.SubscriptionItemResponse item, String billingPeriod,
+                               String annualAmount) {}
 
     private PlatformCompanySummaryResponse toSummary(Company company) {
         Subscription subscription = subscriptionRepository.findByCompanyId(company.getId()).stream()

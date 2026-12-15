@@ -37,6 +37,33 @@ class PdfBoxContractBillingPdfGeneratorTest {
             assertTrue(text.contains("12.029,00"));
         }
     }
+    @Test void showsTheOfficialInvoiceNumberInServiceColumnsAndInvoiceHistory() throws Exception {
+        var source = new Source(1, 4);
+        String firstNumber = "0000000000042";
+        String fourthNumber = "0000000000178";
+        var first = source.invoices.getFirst();
+        source.invoices.set(0, new ContractBillingReportRepository.Column(first.id(), firstNumber,
+                first.series(), first.issuedOn(), first.status(), first.amount()));
+        var fourth = source.invoices.getLast();
+        source.invoices.set(3, new ContractBillingReportRepository.Column(fourth.id(), fourthNumber,
+                fourth.series(), fourth.issuedOn(), fourth.status(), fourth.amount()));
+
+        var output = new ByteArrayOutputStream();
+        new PdfBoxContractBillingPdfGenerator().write(data(null, 1, 4), source, output);
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            String text = new PDFTextStripper().getText(pdf);
+            int history = text.indexOf("NOTAS FISCAIS");
+            assertTrue(history > 0, text);
+            String matrix = text.substring(0, history);
+            assertTrue(matrix.matches("(?s).*1ª parcela / NF\\s+" + firstNumber + ".*"), matrix);
+            assertTrue(matrix.matches("(?s).*4ª parcela / NF\\s+" + fourthNumber + ".*"), matrix);
+            String notes = text.substring(history);
+            assertTrue(notes.contains("Número da NF / NFS-e"), notes);
+            assertTrue(notes.contains(firstNumber + " / A"), notes);
+            assertTrue(notes.contains(fourthNumber + " / A"), notes);
+        }
+    }
+
     @Test void rendersPrivateLogoForVisualReview() throws Exception {
         var image=new java.awt.image.BufferedImage(120,42,java.awt.image.BufferedImage.TYPE_INT_RGB);
         var graphics=image.createGraphics();graphics.setColor(new java.awt.Color(24,72,110));graphics.fillRect(0,0,120,42);

@@ -27,6 +27,7 @@ echo "Cole estes valores no .env.prod (cada um é diferente):"
 echo "JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')"
 echo "EMPLOYEE_PAYMENT_ENCRYPTION_KEY=$(openssl rand -base64 48 | tr -d '\n')"
 echo "PAYABLE_PAYMENT_DATA_ENCRYPTION_KEY=$(openssl rand -base64 48 | tr -d '\n')"
+echo "MFA_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr -d '\n')"
 echo
 echo "Guarde uma cópia de deploy/secrets/ e desses valores num cofre de senhas, fora do servidor."
 echo "Sem eles, os arquivos e dados cifrados não podem ser recuperados."

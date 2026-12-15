@@ -19,6 +19,7 @@ public record PublicCatalogResponse(
             String name,
             String description,
             BigDecimal amount,
+            BigDecimal annualAmount,
             LocalDate validFrom,
             LocalDate validUntil,
             List<PublicFeatureResponse> features
@@ -31,6 +32,7 @@ public record PublicCatalogResponse(
             String name,
             String description,
             BigDecimal amount,
+            BigDecimal annualAmount,
             LocalDate validFrom,
             LocalDate validUntil,
             List<PublicBundlePlanResponse> plans

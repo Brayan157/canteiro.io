@@ -39,7 +39,7 @@ import java.util.UUID;
  * Local-only fixture for exercising the platform trust-unlock screen.
  * It deliberately cannot be enabled outside the {@code local} profile.
  */
-@Profile("local")
+@Profile("local & !prod")
 @Configuration
 @ConditionalOnProperty(prefix = "bootstrap.trust-unlock-demo", name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(LocalTrustUnlockDemoProperties.class)

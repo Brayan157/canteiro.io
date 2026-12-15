@@ -6,6 +6,7 @@ import com.renovar.canteiro.io.platform.subscription.domain.PlatformCharge;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.domain.Subscription;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,9 @@ class PlatformChargeServiceTest {
     private SubscriptionRepository subscriptionRepository;
     @Mock
     private PlatformChargeRepository platformChargeRepository;
+
+    @Mock
+    private SubscriptionBillingRepository billing;
 
     @Test
     void createsAndPersistsAChargeWithTheSubscriptionCompany() {
@@ -95,9 +99,22 @@ class PlatformChargeServiceTest {
         verify(paymentGateway, never()).createCharge(any());
     }
 
+    @Test
+    void scheduledCancellationPreventsNewChargeBeforeGatewayCall() {
+        UUID subscriptionId = UUID.randomUUID();
+        UUID companyId = UUID.randomUUID();
+        when(subscriptionRepository.findById(subscriptionId)).thenReturn(Optional.of(subscription(subscriptionId, companyId)));
+        when(billing.lockAndCheckCancellation(companyId, subscriptionId)).thenReturn(true);
+        var service = service();
+        var request = request(subscriptionId, "new-key");
+        assertThrows(IllegalStateException.class, () -> service.createCharge(request));
+        verify(paymentGateway, never()).createCharge(any());
+        verify(platformChargeRepository, never()).save(any());
+    }
+
     private PlatformChargeService service() {
         when(paymentGateway.providerCode()).thenReturn(PROVIDER);
-        return new PlatformChargeService(paymentGateway, subscriptionRepository, platformChargeRepository);
+        return new PlatformChargeService(paymentGateway, subscriptionRepository, platformChargeRepository, billing);
     }
 
     private PaymentGatewayChargeRequest request(UUID subscriptionId, String key) {

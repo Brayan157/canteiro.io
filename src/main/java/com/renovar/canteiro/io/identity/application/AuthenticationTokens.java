@@ -6,5 +6,5 @@ public record AuthenticationTokens(
         long accessTokenExpiresInSeconds,
         long refreshTokenExpiresInSeconds,
         boolean rememberAccess
-) {
+) implements LoginResult {
 }

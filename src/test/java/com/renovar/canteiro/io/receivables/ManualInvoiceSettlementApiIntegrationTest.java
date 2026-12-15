@@ -949,6 +949,27 @@ class ManualInvoiceSettlementApiIntegrationTest extends AbstractPostgresIntegrat
         assertEquals(before,snapshot(f,false));
     }
 
+    @Test void approvalInboxShowsTitleAmountDateAndMethodOfPendingReceiptOnlyToReceivableApprovers() throws Exception {
+        var f=fixture(false);var requester=actor(f,AccessAction.REQUEST_CREATE);
+        var approver=actor(f,AccessAction.READ,AccessAction.APPROVE);grant(approver,AccessModule.AUDIT,AccessAction.READ);
+        var pending=call(requester,post(base(f)+"/invoice-settlements"),body(f,"30.00","20.00"),202);
+        var inbox=call(approver,get("/api/v1/company/change-requests"),null,200);
+        var row=inbox.path("items").valueStream().filter(r->r.path("id").asText().equals(pending.path("changeRequestId").asText())).findFirst().orElseThrow();
+        var review=row.path("settlementReview");
+        assertEquals(f.receivableId().toString(),review.path("receivableId").asText());
+        assertEquals(f.contractId().toString(),review.path("contractId").asText());
+        assertFalse(review.path("receivableReference").asText().isBlank());
+        assertFalse(review.path("contractName").asText().isBlank());
+        assertEquals("50.00",review.path("amount").asText());
+        assertEquals(today().toString(),review.path("receivedOn").asText());
+        assertFalse(review.path("paymentMethod").asText().isBlank());
+        assertFalse(review.path("currency").asText().isBlank());
+
+        var auditorOnly=actor(f);grant(auditorOnly,AccessModule.AUDIT,AccessAction.READ);grant(auditorOnly,AccessModule.RECEIVABLES,AccessAction.READ);
+        var hidden=call(auditorOnly,get("/api/v1/company/change-requests"),null,200);
+        hidden.path("items").forEach(r->assertFalse(r.has("settlementReview")));
+    }
+
     @Test void incompatibleHistoricalCashRemainsImmutableAndRequiresReconciliation() throws Exception {
         var f=fixture(false);
         call(f,post(base(f)+"/invoice-settlements"),body(f,"60.00","20.00"),201);

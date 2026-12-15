@@ -28,6 +28,7 @@ public class SmtpPasswordResetEmailSender implements PasswordResetEmailSender {
             throw new IllegalStateException("O envio de e-mail (SMTP) não está configurado.");
         }
 
+        String expiry = EmailDates.expiry(expiresAt);
         String passwordResetUrl = passwordResetProperties.frontendPasswordResetUrl()
                 + "#passwordResetToken=" + rawPasswordResetToken;
         try {
@@ -40,10 +41,10 @@ public class SmtpPasswordResetEmailSender implements PasswordResetEmailSender {
             message.setTo(email);
             message.setSubject("Redefinição de senha - Canteiro.io");
             message.setText(
-                    "Abra o link para redefinir sua senha. Ele expira em " + expiresAt + ".\n\n" + passwordResetUrl,
+                    "Abra o link para redefinir sua senha. Ele vale até " + expiry + ".\n\n" + passwordResetUrl,
                     "<p>Olá,</p>"
                             + "<p>Para redefinir sua senha, clique no botão abaixo. "
-                            + "O link expira em " + expiresAt + ".</p>"
+                            + "O link vale até " + expiry + ".</p>"
                             + "<p><a href=\"" + passwordResetUrl + "\" "
                             + "style=\"display:inline-block;padding:12px 20px;background:#2563eb;color:#ffffff;"
                             + "text-decoration:none;border-radius:6px;font-weight:bold\">Redefinir minha senha</a></p>"

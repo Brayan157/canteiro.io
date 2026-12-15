@@ -14,6 +14,11 @@ public interface PaymentGateway {
 
     PaymentGatewayChargeResult createCharge(PaymentGatewayChargeRequest request);
 
+    /** Só confirma a baixa da renovação pendente identificada pela referência esperada. */
+    default boolean cancelPendingRenewal(String externalChargeId, String expectedReference) {
+        return false;
+    }
+
     PaymentGatewayChargeStatus findChargeStatus(String externalChargeId);
 
     PaymentGatewayWebhook verifyAndParseWebhook(PaymentGatewayWebhookRequest request);

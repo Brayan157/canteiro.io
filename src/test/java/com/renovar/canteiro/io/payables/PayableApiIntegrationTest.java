@@ -158,6 +158,31 @@ class PayableApiIntegrationTest extends PayableCatalogApiIntegrationTest {
         assertEquals("DIRECT",call(effective,post(PAYABLES),body("COMPANY"),201).path("mode").asText());
     }
 
+    @Test void pendingCreationShowsTheApproverWhatIsBeingApprovedOnlyWithPayableRead()throws Exception{
+        var f=owner();var work=work(f);String supplier=call(f,post(SUPPLIERS),Map.of("name","Concreteira Revisão"),201).at("/supplier/id").asText();
+        var requester=actor(f.company(),Map.of(AccessModule.PAYABLES,List.of(AccessAction.REQUEST_CREATE,AccessAction.READ)));
+        var b=body("WORK");b.put("workId",work.getId());b.put("supplierId",supplier);
+        b.put("titles",List.of(title("Aluguel betoneira","1800.00","2030-02-10"),title("Frete","200.50","2030-03-10")));
+        String request=call(requester,post(PAYABLES),b,202).path("changeRequestId").asText();
+
+        var reader=actor(f.company(),Map.of(AccessModule.PAYABLES,List.of(AccessAction.READ,AccessAction.APPROVE),AccessModule.AUDIT,List.of(AccessAction.READ)));
+        var item=call(reader,get("/api/v1/company/change-requests"),null,200).path("items").get(0);
+        assertEquals(request,item.path("id").asText());
+        assertEquals("Aluguel betoneira e mais 1",item.at("/entity/displayName").asText());
+        var review=item.path("payableReview");
+        assertEquals("WORK",review.path("financialScope").asText());
+        assertEquals("Obra identificável",review.path("workName").asText());
+        assertEquals("Concreteira Revisão",review.path("supplierName").asText());
+        assertEquals("BRL",review.path("currency").asText());
+        assertEquals("2000.50",review.path("totalAmount").asText());
+        assertEquals(2,review.path("titles").size());
+        assertEquals("2030-02-10",review.at("/titles/0/dueOn").asText());
+        assertEquals("1800.00",review.at("/titles/0/amount").asText());
+
+        var approverOnly=actor(f.company(),Map.of(AccessModule.PAYABLES,List.of(AccessAction.APPROVE),AccessModule.AUDIT,List.of(AccessAction.READ)));
+        assertTrue(call(approverOnly,get("/api/v1/company/change-requests"),null,200).path("items").get(0).path("payableReview").isMissingNode());
+    }
+
     @Test void idempotencySerializesConcurrentDirectAndPendingRequestsAndRejectsConflictingPayloads()throws Exception{
         var f=owner();var b=body("COMPANY");
         try(var executor=Executors.newVirtualThreadPerTaskExecutor()){

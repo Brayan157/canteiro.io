@@ -66,6 +66,37 @@ public class JpaReceivableRepository implements ReceivableRepository {
                 withholding.amount,cash.amount,credit.amount,coalesce(p.id,f.id),coalesce(p.name,f.name),r.payer_source
             """;
     private static final String OUTSTANDING = "(r.original_amount-withholding.amount-credit.amount-cash.amount)";
+    private static final String CURRENT = " and r.status not in ('CANCELLED','RENEGOTIATED')";
+    private static final String OPEN = " and " + OUTSTANDING + ">0";
+
+    @Override
+    public Map<UUID, ReceivableFinancialPosition> originalPositionsForContract(UUID companyId, UUID contractId) {
+        var query = entityManager.createNativeQuery(READ_COLUMNS + READ_FROM
+                        + " and c.id=:contract order by r.due_on asc,r.id asc")
+                .unwrap(org.hibernate.query.NativeQuery.class).setReadOnly(true).setFetchSize(200)
+                .setParameter("company", companyId).setParameter("contract", contractId);
+        Map<UUID, ReceivableFinancialPosition> positions = new java.util.HashMap<>();
+        try (var rows = query.scroll(org.hibernate.ScrollMode.FORWARD_ONLY)) {
+            while (rows.next()) {
+                // Validate every title, including renegotiations and installments without allocations.
+                var title = readRow((Object[]) rows.get());
+                if (title.renegotiationSourceReceivableId() == null) {
+                    positions.put(title.billingInstallmentId(), title.financialPosition());
+                }
+            }
+        }
+        return positions;
+    }
+
+    @Override
+    public java.util.stream.Stream<ReceivableReadProjection> streamOutstanding(UUID companyId, UUID contractId) {
+        java.util.stream.Stream<?> rows = entityManager.createNativeQuery(READ_COLUMNS + READ_FROM + CURRENT + OPEN
+                        + " and c.id=:contract order by r.due_on asc,r.id asc")
+                .unwrap(org.hibernate.query.NativeQuery.class).setReadOnly(true).setFetchSize(100)
+                .setParameter("company", companyId).setParameter("contract", contractId)
+                .getResultStream();
+        return rows.map(value -> readRow((Object[]) value));
+    }
 
     @Override
     public void scanOverdueBalances(UUID companyId, LocalDate today, java.util.function.Consumer<OverdueBalance> consumer) {
@@ -130,9 +161,9 @@ public class JpaReceivableRepository implements ReceivableRepository {
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("company", companyId);
         if (filter.financialView() != ReceivableFinancialView.ALL) {
-            from.append(" and r.status not in ('CANCELLED','RENEGOTIATED')");
+            from.append(CURRENT);
             from.append(filter.financialView() == ReceivableFinancialView.OUTSTANDING
-                    ? " and " + OUTSTANDING + ">0" : " and " + OUTSTANDING + "=0 and cash.amount>0");
+                    ? OPEN : " and " + OUTSTANDING + "=0 and cash.amount>0");
         }
         exact(from, parameters, "contract", "c.id", filter.contractId());
         exact(from, parameters, "work", "w.id", filter.workId());

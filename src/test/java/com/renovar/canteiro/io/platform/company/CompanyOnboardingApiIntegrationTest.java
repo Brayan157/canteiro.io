@@ -99,6 +99,26 @@ class CompanyOnboardingApiIntegrationTest extends AbstractPostgresIntegrationTes
     private UserRoleRepository userRoleRepository;
 
     @Test
+    void requiresNewConfirmationWhenThePriceChangesBeforeOnboarding() throws Exception {
+        Plan plan = planRepository.save(Plan.create("REVIEW_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(), "Review", null));
+        planPriceRepository.save(PlanPrice.create(plan.getId(), new BigDecimal("149.90"), LocalDate.now().minusDays(1), null));
+        String owner = "review-" + UUID.randomUUID() + "@example.com";
+        String payload = """
+                {"corporateName":"Revisão","document":"%s","email":"company-%s@example.com",
+                 "ownerEmail":"%s","planIds":["%s"],"expectedAmount":%%s}
+                """.formatted(document(), UUID.randomUUID(), owner, plan.getId());
+        mockMvc.perform(post("/api/v1/onboarding/companies").contentType(MediaType.APPLICATION_JSON)
+                        .content(payload.formatted("139.90")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ONBOARDING_PRICE_CHANGED"));
+        assertTrue(userRepository.findByEmail(owner).isEmpty());
+        mockMvc.perform(post("/api/v1/onboarding/companies").contentType(MediaType.APPLICATION_JSON)
+                        .content(payload.formatted("149.9")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.quotedAmount").value(149.90));
+    }
+
+    @Test
     void createsCompanyWithAnInitialAdministratorRoleAfterSelectingAnActivePricedPlan() throws Exception {
         Plan plan = planRepository.save(Plan.create("ONBOARDING_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(), "Onboarding", null));
         planPriceRepository.save(PlanPrice.create(plan.getId(), new BigDecimal("149.90"), LocalDate.now().minusDays(1), null));

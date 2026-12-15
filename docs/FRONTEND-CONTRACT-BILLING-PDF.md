@@ -13,9 +13,9 @@ RECEIVABLES.READ+EXPORT adicionais habilitam somente a seção separada de cobra
 ## Estrutura solicitada
 
 1. Cabeçalho: controle de faturamento, identificação do contrato, data, empresa emitente/logo privada com fallback, cliente e obra.
-2. Grade: **Serviço (nome e descrição) | Número do contrato | Valor do serviço | 1ª parcela | 2ª parcela ... | Saldo total**. Sem coluna extra Total NF serviço. Identificação do contrato vem do cadastro, não é inferida do nome.
+2. Grade: **Serviço (nome e descrição) | Número do contrato | Valor do serviço | 1ª parcela | 2ª parcela ... | Saldo total**. Sem coluna extra Total NF serviço. Identificação do contrato vem do cadastro, não é inferida do nome. Abaixo da sequência de cada parcela, o cabeçalho exibe o número oficial da nota cadastrada, inclusive o da NFS-e.
 3. Resumo em três colunas: **Valor total do contrato | Valor total faturado | Saldo total**. Não exibir recebido em dinheiro no resumo principal.
-4. Grade de NFs: **Parcela/referência | Número NF | Data emissão | Valor da NF | Saldo histórico**. Canceladas são identificadas, sem consumir acumulado.
+4. Grade de NFs: **Parcela/referência | Número da NF / NFS-e | Data emissão | Valor da NF | Saldo histórico**. Canceladas são identificadas, sem consumir acumulado.
 5. Cobranças em aberto, separadamente e apenas com permissão: inclui títulos semNF, cobrado, recebido e saldo oficial pendente após retenções/créditos/baixas. Não soma cobrança e NF como receitas distintas.
 
 ## Fórmulas documentais oficiais

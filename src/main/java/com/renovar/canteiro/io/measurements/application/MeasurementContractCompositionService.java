@@ -156,7 +156,7 @@ public class MeasurementContractCompositionService {
         if(c.destination().contractServiceId()!=null) target=target(company,c.destination().contractServiceId());
         else if(cmd.action()==MeasurementContractCompositionAction.ADD_TO_EXISTING_SERVICE) target=target(company,cmd.contractServiceId());
         else target=contractServices.save(ContractService.create(company,c.contract().getId(),c.destination().serviceTitle(),
-            "Accepted measurement "+c.measurement().getTitle(),ContractServiceStatus.ACTIVE,BigDecimal.ONE,BigDecimal.ZERO));
+            "Incluído pela medição "+c.measurement().getTitle(),ContractServiceStatus.ACTIVE,BigDecimal.ONE,BigDecimal.ZERO));
         if(!c.contract().getId().equals(target.getContractId())||target.getStatus()!=ContractServiceStatus.ACTIVE)
             conflict("O serviço de destino precisa estar ativo no mesmo contrato.");
         BigDecimal gross=desiredGross.subtract(priorGross).max(BigDecimal.ZERO).setScale(2),net=netIncrement.setScale(2);

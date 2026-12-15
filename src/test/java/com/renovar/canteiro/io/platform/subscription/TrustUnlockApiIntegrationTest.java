@@ -32,6 +32,7 @@ import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeReposi
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.domain.Subscription;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.TrustUnlockRepository;
 import org.junit.jupiter.api.Test;
@@ -88,6 +89,9 @@ class TrustUnlockApiIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private PlatformChargeRepository platformChargeRepository;
+
+    @Autowired
+    private SubscriptionBillingRepository billing;
 
     @Autowired
     private SubscriptionDunningService subscriptionDunningService;
@@ -322,7 +326,7 @@ class TrustUnlockApiIntegrationTest extends AbstractPostgresIntegrationTest {
         when(gateway.createCharge(request)).thenReturn(new PaymentGatewayChargeResult(
                 "pay_" + UUID.randomUUID(), PaymentGatewayChargeStatus.PENDING
         ));
-        PlatformChargeService service = new PlatformChargeService(gateway, subscriptionRepository, platformChargeRepository);
+        PlatformChargeService service = new PlatformChargeService(gateway, subscriptionRepository, platformChargeRepository, billing);
         PlatformCharge charge = transactionTemplate.execute(tx -> service.createCharge(request));
         PlatformCharge replay = transactionTemplate.execute(tx -> service.createCharge(request));
         assertEquals(charge.getId(), replay.getId());

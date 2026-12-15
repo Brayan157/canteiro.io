@@ -63,6 +63,7 @@ public class CompanyAccessManagementService {
     private final UserRoleRepository userRoleRepository;
     private final Clock clock;
     private final OwnerCatalogPermissions ownerCatalogPermissions;
+    private final CompanyInvitationContext invitationContext;
     private final EmployeeRepository employeeRepository;
     private final com.renovar.canteiro.io.identity.domain.RefreshTokenRepository refreshTokenRepository;
 
@@ -340,7 +341,7 @@ public class CompanyAccessManagementService {
                 activationTokenHasher.hash(rawActivationToken),
                 expiresAt
         ));
-        accountActivationEmailSender.send(employee.getEmail(), rawActivationToken, expiresAt);
+        accountActivationEmailSender.send(employee.getEmail(), rawActivationToken, expiresAt, invitationContext.current());
     }
 
     private CompanyUser findCompanyUserMembership(UUID userId) {

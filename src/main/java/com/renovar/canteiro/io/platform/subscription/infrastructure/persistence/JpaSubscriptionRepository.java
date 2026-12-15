@@ -2,10 +2,10 @@ package com.renovar.canteiro.io.platform.subscription.infrastructure.persistence
 
 import com.renovar.canteiro.io.platform.subscription.domain.Subscription;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionRepository;
-import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,8 +43,8 @@ public class JpaSubscriptionRepository implements SubscriptionRepository {
     }
 
     @Override
-    public List<Subscription> findByStatus(SubscriptionStatus status) {
-        return subscriptionJpaRepository.findByStatus(status).stream()
+    public List<Subscription> lockExpiredTrials(LocalDate today) {
+        return subscriptionJpaRepository.lockExpiredTrials(today).stream()
                 .map(subscriptionPersistenceMapper::toDomain)
                 .toList();
     }

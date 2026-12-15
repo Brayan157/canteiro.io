@@ -37,13 +37,13 @@ class AuthenticationControllerTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("192.0.2.1");
 
-        ResponseEntity<AuthenticationTokensResponse> response = controller.login(new LoginRequest(
+        ResponseEntity<?> response = controller.login(new LoginRequest(
                 "user@example.com",
                 "Canteiro#2026Seguro",
                 true
         ), request);
 
-        AuthenticationTokensResponse body = response.getBody();
+        AuthenticationTokensResponse body = (AuthenticationTokensResponse) response.getBody();
         assertNotNull(body);
         assertEquals("access-token", body.accessToken());
         String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);

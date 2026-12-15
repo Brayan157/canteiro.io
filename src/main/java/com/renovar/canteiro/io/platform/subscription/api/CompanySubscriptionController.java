@@ -3,6 +3,7 @@ package com.renovar.canteiro.io.platform.subscription.api;
 import com.renovar.canteiro.io.platform.subscription.application.SubscriptionBillingService;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -40,7 +41,11 @@ public class CompanySubscriptionController {
     public record PlanResponse(UUID id, SubscriptionStatus status, List<String> plans,
                                @Schema(type = "string", format = "decimal") String monthlyAmount,
                                @Schema(types = {"string", "null"}, format = "date") LocalDate trialStartedOn,
-                               @Schema(types = {"string", "null"}, format = "date") LocalDate trialEndsOn) { }
+                               @Schema(types = {"string", "null"}, format = "date") LocalDate trialEndsOn,
+                               @Schema(description = "Periodicidade em vigor hoje. monthlyAmount continua sendo a mensalidade da composição.")
+                               SubscriptionBillingRepository.BillingPeriod billingPeriod,
+                               @Schema(types = {"string", "null"}, format = "decimal", description = "Valor do ciclo anual em vigor, só no ANNUAL.")
+                               String annualAmount) { }
 
     @Schema(name = "CompanySubscriptionChargeResponse")
     public record ChargeResponse(UUID id, LocalDate dueDate, @Schema(type = "string", format = "decimal") String amount,
@@ -63,7 +68,8 @@ public class CompanySubscriptionController {
         var overview = service.companyOverview();
         var plan = overview.subscription() == null ? null : new PlanResponse(overview.subscription().id(), overview.subscription().status(),
                 overview.subscription().plans(), money(overview.subscription().quotedAmount()), overview.subscription().trialStartedOn(),
-                overview.subscription().trialEndsOn());
+                overview.subscription().trialEndsOn(), overview.subscription().billingPeriod(),
+                money(overview.subscription().annualAmount()));
         var body = new OverviewResponse(plan, overview.accessLevel(), overview.charges().stream().map(charge -> new ChargeResponse(charge.id(),
                 charge.dueDate(), money(charge.amount()), charge.status(), charge.billingMethod(), charge.paymentUrl(), charge.paidOn(),
                 charge.paidManually(), charge.receiptAvailable())).toList());

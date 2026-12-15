@@ -110,6 +110,12 @@ public class JpaBillingInstallmentRepository implements BillingInstallmentReposi
     }
 
     @Override
+    public java.util.List<BillingInstallment> findByContractIdAndCompanyId(UUID contractId, UUID companyId) {
+        return billingInstallmentJpaRepository.findByContractIdAndCompanyId(contractId, companyId)
+                .stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public BillingInstallment updateStatus(BillingInstallment installment) {
         BillingInstallmentJpaEntity entity = billingInstallmentJpaRepository
                 .findByIdAndCompanyId(installment.getId(), installment.getCompanyId()).orElseThrow();

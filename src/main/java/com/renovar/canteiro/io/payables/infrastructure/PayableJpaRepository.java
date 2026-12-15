@@ -15,5 +15,5 @@ interface PayableJpaRepository extends JpaRepository<PayableJpaEntity, UUID>, or
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select p from PayableJpaEntity p where p.id = :id and p.companyId = :companyId")
     Optional<PayableJpaEntity> findByIdAndCompanyIdWithLock(UUID id, UUID companyId);
-    java.util.List<PayableJpaEntity> findByCompanyIdAndFinancialGroupIdOrderByCreatedAtAscIdAsc(UUID companyId,UUID groupId);
+    java.util.List<PayableJpaEntity> findByCompanyIdAndFinancialGroupIdOrderByDueOnAscCreatedAtAscIdAsc(UUID companyId,UUID groupId);
 }

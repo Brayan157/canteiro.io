@@ -63,7 +63,7 @@ public class JpaPayableRepository implements PayableRepository {
     @Override public Optional<Payable> findByIdAndCompanyIdWithLock(UUID id, UUID companyId) {
         return payableJpaRepository.findByIdAndCompanyIdWithLock(id, companyId).map(this::toDomain);
     }
-    @Override public List<Payable> findByGroup(UUID companyId,UUID groupId){return payableJpaRepository.findByCompanyIdAndFinancialGroupIdOrderByCreatedAtAscIdAsc(companyId,groupId).stream().map(this::toDomain).toList();}
+    @Override public List<Payable> findByGroup(UUID companyId,UUID groupId){return payableJpaRepository.findByCompanyIdAndFinancialGroupIdOrderByDueOnAscCreatedAtAscIdAsc(companyId,groupId).stream().map(this::toDomain).toList();}
     @Override public Page<Payable> find(UUID companyId,PayableFilter f,Pageable page){
         return payableJpaRepository.findAll((root,query,cb)->{
             List<Predicate> p=new ArrayList<>();p.add(cb.equal(root.get("companyId"),companyId));

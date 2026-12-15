@@ -48,6 +48,7 @@ public class EmployeeAccessInvitationService {
     private final AccountActivationProperties activationProperties;
     private final AuditEventRecorder auditEventRecorder;
     private final Clock clock;
+    private final com.renovar.canteiro.io.access.application.CompanyInvitationContext invitationContext;
 
     @Transactional
     public EmployeeAccessInvitationResult invite(InviteEmployeeAccessCommand command) {
@@ -79,6 +80,6 @@ public class EmployeeAccessInvitationService {
         String rawToken = activationTokenGenerator.generate();
         Instant expiresAt = clock.instant().plus(activationProperties.tokenTtl());
         activationTokenRepository.save(AccountActivationToken.create(user.getId(), activationTokenHasher.hash(rawToken), expiresAt));
-        activationEmailSender.send(user.getEmail(), rawToken, expiresAt);
+        activationEmailSender.send(user.getEmail(), rawToken, expiresAt, invitationContext.current());
     }
 }

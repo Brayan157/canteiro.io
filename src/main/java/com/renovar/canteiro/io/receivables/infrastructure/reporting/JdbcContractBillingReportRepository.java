@@ -1,6 +1,7 @@
 package com.renovar.canteiro.io.receivables.infrastructure.reporting;
 
 import com.renovar.canteiro.io.receivables.domain.ContractBillingReportRepository;
+import com.renovar.canteiro.io.receivables.domain.ReceivableReadProjection;
 import com.renovar.canteiro.io.shared.api.error.ApiException;
 import com.renovar.canteiro.io.shared.api.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -92,10 +93,29 @@ public class JdbcContractBillingReportRepository implements ContractBillingRepor
             where i.company_id=:company and i.contract_id=:contract order by i.issued_on,i.id,b.id limit :limit offset :offset
             """,p,(r,n)->new NoteRow(new Column(r.getObject("id",UUID.class),r.getString("number"),r.getString("series"),r.getDate("issued_on").toLocalDate(),r.getString("status"),r.getBigDecimal("total_amount")),r.getString("reference"),r.getTimestamp("observed_at")==null?null:r.getTimestamp("observed_at").toInstant(),r.getBigDecimal("unreceived_cash_amount")));
     }
+    @Override
+    public long writeOpenCharges(UUID company, UUID contract, ChargeWriter writer) throws java.io.IOException {
+        long count = 0;
+        try (var stream = receivables.streamOutstanding(company, contract)) {
+            var cursor = stream.iterator();
+            var window = new java.util.ArrayList<ReceivableReadProjection>(100);
+            while (cursor.hasNext()) {
+                window.clear();
+                while (window.size() < 100 && cursor.hasNext()) window.add(cursor.next());
+                for (var charge : charges(company, contract, window)) writer.write(charge);
+                count += window.size();
+            }
+        }
+        return count;
+    }
+
     @Override public List<OpenCharge> openChargePage(UUID company,UUID contract,int page,int size) {
-        var filter=new com.renovar.canteiro.io.receivables.domain.ReceivableFilter(null,null,null,null,null,null,
-            contract,null,null,null,null,null,null,com.renovar.canteiro.io.receivables.domain.ReceivableFinancialView.OUTSTANDING);
-        var rows=receivables.findByCompanyId(company,filter,org.springframework.data.domain.PageRequest.of(page,size));
+        try (var stream = receivables.streamOutstanding(company, contract)) {
+            return charges(company, contract, stream.skip((long) page * size).limit(size).toList());
+        }
+    }
+
+    private List<OpenCharge> charges(UUID company, UUID contract, List<ReceivableReadProjection> rows) {
         if(rows.isEmpty()) return List.of();
         var p=params(company,contract);p.put("installments",rows.stream().map(r->r.billingInstallmentId()).distinct().toList());
         Map<UUID,Long> counts=new HashMap<>();

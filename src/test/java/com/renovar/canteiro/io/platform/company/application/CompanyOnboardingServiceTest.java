@@ -223,7 +223,7 @@ class CompanyOnboardingServiceTest {
     private CompanyOnboardingCommand command(UUID planId) {
         return new CompanyOnboardingCommand(
                 "Construtora", null, "123", "company@example.com", null, null, null,
-                "owner@example.com", List.of(planId)
+                "owner@example.com", List.of(planId), null
         );
     }
 }

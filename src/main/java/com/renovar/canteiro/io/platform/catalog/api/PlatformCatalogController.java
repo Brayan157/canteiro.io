@@ -92,7 +92,7 @@ public class PlatformCatalogController {
             @Valid @RequestBody CreateCatalogPriceRequest request
     ) {
         return platformCatalogApiMapper.toResponse(platformCatalogManagementService.addPlanPrice(
-                planId, request.amountAsBigDecimal(), request.validFrom(), request.validUntil()
+                planId, request.amountAsBigDecimal(), request.annualAmountAsBigDecimal(), request.validFrom(), request.validUntil()
         ));
     }
 
@@ -193,7 +193,7 @@ public class PlatformCatalogController {
             @Valid @RequestBody CreateCatalogPriceRequest request
     ) {
         return platformCatalogApiMapper.toResponse(platformCatalogManagementService.addBundlePrice(
-                bundleId, request.amountAsBigDecimal(), request.validFrom(), request.validUntil()
+                bundleId, request.amountAsBigDecimal(), request.annualAmountAsBigDecimal(), request.validFrom(), request.validUntil()
         ));
     }
 

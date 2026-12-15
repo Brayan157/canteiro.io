@@ -5,6 +5,7 @@ import com.renovar.canteiro.io.platform.subscription.domain.PlatformCharge;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionDunningPolicy;
 import com.renovar.canteiro.io.platform.subscription.domain.TrustUnlockRepository;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,8 @@ class CompanySubscriptionAccessServiceTest {
     private PlatformChargeRepository platformChargeRepository;
     @Mock
     private TrustUnlockRepository trustUnlockRepository;
+    @Mock
+    private SubscriptionBillingRepository billing;
 
     @Test
     void restoresRestrictionAsSoonAsNoTrustUnlockIsActive() {
@@ -58,7 +61,7 @@ class CompanySubscriptionAccessServiceTest {
                 platformChargeRepository,
                 trustUnlockRepository,
                 new SubscriptionDunningPolicy(),
-                Clock.fixed(NOW, ZoneOffset.UTC)
+                Clock.fixed(NOW, ZoneOffset.UTC), billing
         );
     }
 }

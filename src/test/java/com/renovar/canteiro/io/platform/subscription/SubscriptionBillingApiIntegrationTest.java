@@ -32,6 +32,7 @@ import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayC
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayCustomerResult;
 import com.renovar.canteiro.io.platform.subscription.application.SubscriptionBillingCycleService;
 import com.renovar.canteiro.io.platform.subscription.application.SubscriptionDunningService;
+import com.renovar.canteiro.io.platform.subscription.application.SubscriptionTrialService;
 import com.renovar.canteiro.io.platform.subscription.domain.PaymentGatewayProviderCode;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformCharge;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeRepository;
@@ -99,10 +100,12 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
     @Autowired AuditEventRecorder audits;
     @Autowired JdbcTemplate jdbc;
     @Autowired Clock clock;
+    @Autowired SubscriptionTrialService trials;
     private final ObjectMapper json = new ObjectMapper();
 
     @Test
     void subscriberSeesInvoicesEvenWhenBlockedAndPlatformRecordsManualPaymentWithProofAndReceipt() throws Exception {
+        when(selfGateway.providerCode()).thenReturn(CYCLE_PROVIDER);
         LocalDate today = LocalDate.now(clock);
         Company company = companies.save(Company.create("Construtora Assinante Ltda.", "Assinante", "12345678000195".substring(0, 6) + uniqueDigits(8),
                 "assinante-" + UUID.randomUUID() + "@example.com", null, null, null));
@@ -124,7 +127,7 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
                 "pay_" + UUID.randomUUID(), PaymentGatewayChargeStatus.PENDING, "https://sandbox.asaas.com/i/" + UUID.randomUUID()));
         @SuppressWarnings("unchecked") ObjectProvider<PaymentGateway> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(gateway);
-        var cycle = new SubscriptionBillingCycleService(provider, billing, charges, transactions, audits, clock, PaymentGatewayBillingMethod.BANK_SLIP);
+        var cycle = new SubscriptionBillingCycleService(provider, billing, charges, transactions, audits, clock, trials, PaymentGatewayBillingMethod.BANK_SLIP);
         cycle.generateDueCharges();
         cycle.generateDueCharges();
         var cycleCharges = jdbc.queryForList("select id, due_date, amount, idempotency_key from platform_charge where subscription_id=?", subscription.getId());
@@ -200,6 +203,428 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
         assertEquals(1, jdbc.queryForObject("select count(*) from audit_event where company_id=? and entity_type='PlatformCharge' and action='EXPORT'",
                 Integer.class, company.getId()));
         call(companyUser, get("/api/v1/company/subscription/charges/" + UUID.randomUUID() + "/receipt"), 404);
+    }
+
+    @Test
+    void trialUpgradeAndCancellationPreserveDatesHistoryAndOwnerAccess() throws Exception {
+        UUID first = servicePlan("Base", "99.90");
+        UUID second = servicePlan("Plus", "110.00");
+        UUID bundle = UUID.randomUUID();
+        jdbc.update("insert into plan_bundle(id,code,name) values (?,?,'Pacote')", bundle, "B" + uniqueDigits(12));
+        for (var plan : List.of(first, second)) {
+            jdbc.update("insert into plan_bundle_item(id,plan_bundle_id,plan_id) values (?,?,?)", UUID.randomUUID(), bundle, plan);
+        }
+        jdbc.update("insert into plan_bundle_price(id,plan_bundle_id,amount,valid_from) values (?,?,149.90,current_date-1)",
+                UUID.randomUUID(), bundle);
+        var a = subscriber(first, false);
+        var b = subscriber(first, false);
+        UUID staff = companyUser(a.company(), AccessModule.COMPANY, AccessAction.READ);
+        String company = "/api/v1/company/subscription/requests";
+        var history = call(a.owner(),get(company),200);
+        assertTrue(history.path("canManage").asBoolean());
+        assertTrue(history.path("canCancel").asBoolean());
+        String end = history.path("periodEndExclusive").asText();
+        assertEquals(LocalDate.now(clock).plusDays(30).toString(),end);
+        assertFalse(call(staff,get(company),200).path("canManage").asBoolean());
+        String change = upgrade(a,offer(history,second));
+        call(staff,postJson(company,change),403);
+        call(b.owner(),postJson(company,change),404);
+        call(a.owner(),postJson(company,change.replace("true","false")),400);
+        var created = call(a.owner(),postJson(company,change),200);
+        assertEquals("110.00", created.path("monthlyAmount").asText());
+        assertEquals("0.00",created.path("proratedAmount").asText());
+        assertTrue(created.path("chargeId").isNull());
+        call(a.owner(),postJson(company,change),409);
+        assertTrue(call(staff,get(company),200).path("requests").isEmpty());
+        assertTrue(call(b.owner(),get(company),200).path("requests").isEmpty());
+        var updated = call(a.owner(),get(company),200);
+        assertEquals(end,updated.path("periodEndExclusive").asText());
+        assertTrue(offer(updated,first)==null);
+        var pack = call(a.owner(),postJson(company,upgrade(a,offer(updated,bundle))),200);
+        assertEquals(2,pack.path("plans").size());
+        String cancel = cancel(a,end);
+        call(a.owner(),postJson(company,cancel.replace(end,"2020-01-01")),409);
+        var cancellation = call(a.owner(),postJson(company,cancel),200);
+        assertEquals(end,cancellation.path("effectiveOn").asText());
+        assertTrue(cancellation.path("monthlyAmount").isNull());
+        assertTrue(cancellation.path("plans").isEmpty());
+        call(a.owner(),postJson(company,cancel),409);
+        var platformView = call(platformUser(PlatformUserRole.PLATFORM_OWNER),get("/api/v1/platform/companies/"+a.company()),200);
+        var changes = platformView.at("/subscriptions/0/changes");
+        assertEquals(3,changes.size());
+        assertEquals("CANCEL",changes.path(0).path("type").asText());
+        assertEquals(end,changes.path(0).path("effectiveOn").asText());
+        assertTrue(changes.path(0).path("monthlyAmount").isNull());
+        assertEquals("CHANGE_PLAN",changes.path(1).path("type").asText());
+        assertEquals("149.90",changes.path(1).path("monthlyAmount").asText());
+        assertEquals("0.00",changes.path(2).path("proratedAmount").asText());
+        assertTrue(call(platformUser(PlatformUserRole.PLATFORM_OWNER),get("/api/v1/platform/companies/"+b.company()),200)
+                .at("/subscriptions/0/changes").isEmpty());
+        var overview = call(a.owner(),get("/api/v1/company/subscription"),200);
+        assertEquals("149.90",overview.at("/subscription/monthlyAmount").asText());
+        assertEquals("FULL",overview.path("accessLevel").asText());
+        assertTrue(overview.path("charges").isEmpty());
+        assertEquals(3,jdbc.queryForObject("""
+                select count(*) from audit_event where company_id=? and entity_type='SubscriptionServiceRequest'
+                """, Integer.class,a.company()));
+        charges.save(PlatformCharge.create(b.company(), b.subscription(), OTHER_PROVIDER, "late-" + UUID.randomUUID(),
+                "cus_old", "pay_" + UUID.randomUUID(), PaymentGatewayBillingMethod.PIX, new BigDecimal("99.90"),
+                LocalDate.now(clock).minusDays(30), PlatformChargeStatus.PENDING));
+        assertFalse(call(b.owner(),get(company),200).path("canManage").asBoolean());
+        call(b.owner(),postJson(company,cancel(b,end)),403);
+    }
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean PaymentGateway selfGateway;
+
+    @Test
+    void paidUpgradeChargesOnlyTheRemainingCalendarDaysAndPreventsFeatureLoss() throws Exception {
+        var first = servicePlan("Origem","99.90");
+        var plus = servicePlan("Superior","199.90");
+        var missing = servicePlan("Sem módulos","299.90");
+        UUID feature=UUID.randomUUID();
+        jdbc.update("insert into plan_feature(id,code,feature_type,name) values (?,?,'MODULE','Financeiro')",
+                feature,"F"+uniqueDigits(12));
+        for (UUID plan:List.of(first,plus)) jdbc.update(
+                "insert into plan_feature_assignment(id,plan_id,plan_feature_id) values (?,?,?)",UUID.randomUUID(),plan,feature);
+        var a = subscriber(first,true);
+        LocalDate today = LocalDate.now(clock);
+        LocalDate start = today.minusDays(7);
+        String path = "/api/v1/company/subscription/requests";
+        assertFalse(call(a.owner(),get(path),200).path("canManage").asBoolean());
+        cycle(a,start,PlatformChargeStatus.CONFIRMED);
+        var history = call(a.owner(),get(path),200);
+        assertTrue(offer(history,missing)==null);
+        var upgrade = offer(history,plus);
+        LocalDate end = start.plusMonths(1);
+        var amount = new BigDecimal("100.00").multiply(BigDecimal.valueOf(java.time.temporal.ChronoUnit.DAYS.between(today,end)))
+                .divide(BigDecimal.valueOf(java.time.temporal.ChronoUnit.DAYS.between(start,end)),2,java.math.RoundingMode.HALF_UP);
+        assertEquals(amount.toPlainString(),upgrade.path("proratedAmount").asText());
+        when(selfGateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(selfGateway.createCustomer(any())).thenAnswer(call -> new PaymentGatewayCustomerResult("cus_" + UUID.randomUUID()));
+        when(selfGateway.createCharge(any(PaymentGatewayChargeRequest.class))).thenAnswer(call -> new PaymentGatewayChargeResult(
+                "pay_" + UUID.randomUUID(), PaymentGatewayChargeStatus.PENDING, "https://sandbox.asaas.com/i/" + UUID.randomUUID()));
+        String body=upgrade(a,upgrade);
+        JsonNode result;
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var barrier = new java.util.concurrent.CyclicBarrier(2);
+            java.util.concurrent.Callable<org.springframework.mock.web.MockHttpServletResponse> send = () -> {
+                barrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                return mvc.perform(postJson(path,body).with(jwt().jwt(t -> t.subject(a.owner().toString()))))
+                        .andReturn().getResponse();
+            };
+            var runs = pool.invokeAll(List.of(send, send));
+            var responses = List.of(runs.get(0).get(), runs.get(1).get());
+            assertEquals(List.of(200,409), responses.stream().map(r -> r.getStatus()).sorted().toList());
+            result = json.readTree(responses.stream().filter(r -> r.getStatus()==200).findFirst()
+                    .orElseThrow().getContentAsString());
+        }
+        assertEquals(amount.toPlainString(),result.path("proratedAmount").asText());
+        assertFalse(result.path("chargeId").isNull());
+        call(a.owner(),postJson(path,body),409);
+        org.mockito.Mockito.verify(selfGateway,org.mockito.Mockito.times(1)).createCharge(any(PaymentGatewayChargeRequest.class));
+        assertEquals(1,jdbc.queryForObject("select count(*) from platform_charge where company_id=? and idempotency_key like 'subscription-upgrade-%'",Integer.class,a.company()));
+        assertEquals("199.90",call(a.owner(),get("/api/v1/company/subscription"),200).at("/subscription/monthlyAmount").asText());
+        cycle(a,end,PlatformChargeStatus.PENDING);
+        assertFalse(call(a.owner(),get(path),200).path("canManage").asBoolean());
+        assertTrue(call(a.owner(),get(path),200).path("canCancel").asBoolean());
+        call(a.owner(),postJson(path,cancel(a,end.toString())),409);
+        when(selfGateway.cancelPendingRenewal(any(),any())).thenReturn(true);
+        call(a.owner(),postJson(path,cancel(a,end.toString())),200);
+        assertEquals(end.toString(),call(a.owner(),get(path),200).path("cancelOn").asText());
+    }
+
+    @Test
+    void monthlyToAnnualStartsAtTheEndOfThePaidMonthWithoutCreditAndReplacesTheIssuedRenewal() throws Exception {
+        var base = servicePlan("Mensal", "100.00", "1000.00");
+        var plus = servicePlan("Superior anual", "150.00", "1500.00");
+        var monthlyOnly = servicePlan("Sem anual", "180.00");
+        var a = subscriber(base, true);
+        LocalDate today = LocalDate.now(clock);
+        LocalDate start = today.minusDays(7);
+        LocalDate end = start.plusMonths(1);
+        String path = "/api/v1/company/subscription/requests";
+        cycle(a, start, PlatformChargeStatus.CONFIRMED);
+
+        var history = call(a.owner(), get(path), 200);
+        assertEquals("MONTHLY", history.path("billingPeriod").asText());
+        var annual = offer(history, base, "CHANGE_PERIOD");
+        assertEquals("ANNUAL", annual.path("billingPeriod").asText());
+        assertEquals("1000.00", annual.path("annualAmount").asText());
+        assertEquals("0.00", annual.path("proratedAmount").asText());
+        assertEquals(end.toString(), annual.path("startsOn").asText());
+        assertEquals("ANNUAL", offer(history, plus, "CHANGE_PERIOD").path("billingPeriod").asText());
+        assertEquals("MONTHLY", offer(history, plus, "CHANGE_PLAN").path("billingPeriod").asText());
+        assertTrue(offer(history, monthlyOnly, "CHANGE_PERIOD") == null);
+        assertFalse(offer(history, monthlyOnly, "CHANGE_PLAN") == null);
+
+        // A mensalidade seguinte já emitida dá lugar ao anual: upgrade imediato some, o anual continua disponível.
+        cycle(a, end, PlatformChargeStatus.PENDING);
+        history = call(a.owner(), get(path), 200);
+        assertTrue(offer(history, plus, "CHANGE_PLAN") == null);
+        annual = offer(history, base, "CHANGE_PERIOD");
+        assertEquals(end.toString(), annual.path("startsOn").asText());
+        String body = change(a, annual, "CHANGE_PERIOD");
+        call(a.owner(), postJson(path, change(a, annual, "CHANGE_PLAN")), 409);
+        when(selfGateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(selfGateway.cancelPendingRenewal(any(), any())).thenReturn(true);
+        var created = call(a.owner(), postJson(path, body), 200);
+        assertEquals("CHANGE_PERIOD", created.path("type").asText());
+        assertEquals(end.toString(), created.path("effectiveOn").asText());
+        assertEquals("ANNUAL", created.path("billingPeriod").asText());
+        assertEquals("1000.00", created.path("annualAmount").asText());
+        assertEquals("0.00", created.path("proratedAmount").asText());
+        assertTrue(created.path("chargeId").isNull());
+        org.mockito.Mockito.verify(selfGateway).cancelPendingRenewal(any(),
+                org.mockito.ArgumentMatchers.eq("subscription-cycle-" + a.subscription() + "-" + java.time.YearMonth.from(end)));
+        assertEquals("CANCELLED", jdbc.queryForObject("select status from platform_charge where idempotency_key=?", String.class,
+                "subscription-cycle-" + a.subscription() + "-" + java.time.YearMonth.from(end)));
+        call(a.owner(), postJson(path, body), 409);
+
+        var scheduled = call(a.owner(), get(path), 200);
+        assertEquals("MONTHLY", scheduled.path("billingPeriod").asText());
+        assertEquals("ANNUAL", scheduled.path("scheduledBillingPeriod").asText());
+        assertEquals(end.toString(), scheduled.path("scheduledChangeOn").asText());
+        assertEquals(end.toString(), scheduled.path("periodEndExclusive").asText());
+        assertFalse(scheduled.path("canManage").asBoolean());
+        assertTrue(scheduled.path("offers").isEmpty());
+        assertTrue(scheduled.path("canCancel").asBoolean());
+        var overview = call(a.owner(), get("/api/v1/company/subscription"), 200);
+        assertEquals("MONTHLY", overview.at("/subscription/billingPeriod").asText());
+        assertTrue(overview.at("/subscription/annualAmount").isNull());
+
+        // Sem crédito: a primeira anuidade sai no fim do mês já pago, pelo valor anual cheio, uma única vez.
+        var gateway = cycleGateway();
+        cycleService(gateway, today).generateDueCharges();
+        cycleService(gateway, end.minusDays(5)).generateDueCharges();
+        cycleService(gateway, end.minusDays(4)).generateDueCharges();
+        var annualCharges = jdbc.queryForList("select amount,due_date from platform_charge where idempotency_key=?",
+                "subscription-annual-" + a.subscription() + "-" + java.time.YearMonth.from(end));
+        assertEquals(1, annualCharges.size());
+        assertEquals(0, new BigDecimal("1000.00").compareTo((BigDecimal) annualCharges.getFirst().get("amount")));
+        assertEquals(end, ((java.sql.Date) annualCharges.getFirst().get("due_date")).toLocalDate());
+        assertEquals(1, jdbc.queryForObject("select count(*) from platform_charge where subscription_id=? and status<>'CANCELLED'"
+                + " and idempotency_key not like 'subscription-cycle-%-" + java.time.YearMonth.from(start) + "'", Integer.class, a.subscription()));
+        var platformView = call(platformUser(PlatformUserRole.PLATFORM_OWNER), get("/api/v1/platform/companies/" + a.company()), 200);
+        assertEquals("CHANGE_PERIOD", platformView.at("/subscriptions/0/changes/0/type").asText());
+        assertEquals("ANNUAL", platformView.at("/subscriptions/0/changes/0/billingPeriod").asText());
+        assertEquals("1000.00", platformView.at("/subscriptions/0/changes/0/annualAmount").asText());
+        assertEquals("MONTHLY", platformView.at("/subscriptions/0/billingPeriod").asText());
+    }
+
+    @Test
+    void annualToMonthlyIsScheduledAfterTheWholeYearAndBillsMonthlyOnlyFromThen() throws Exception {
+        var base = servicePlan("Anual", "100.00", "1000.00");
+        var plus = servicePlan("Maior", "200.00", "2000.00");
+        var a = subscriber(base, true);
+        var annual = annualCycle(a, base, PlatformChargeStatus.CONFIRMED);
+        String path = "/api/v1/company/subscription/requests";
+
+        var history = call(a.owner(), get(path), 200);
+        assertEquals("ANNUAL", history.path("billingPeriod").asText());
+        assertEquals(annual.start().toString(), history.path("periodStart").asText());
+        assertEquals(annual.end().toString(), history.path("periodEndExclusive").asText());
+        assertTrue(history.path("canManage").asBoolean());
+        assertEquals(1, history.path("offers").size());
+        assertTrue(offer(history, plus, "CHANGE_PLAN") == null);
+        var monthly = offer(history, base, "CHANGE_PERIOD");
+        assertEquals("MONTHLY", monthly.path("billingPeriod").asText());
+        assertEquals("100.00", monthly.path("monthlyAmount").asText());
+        assertTrue(monthly.path("annualAmount").isNull());
+        assertEquals(annual.end().toString(), monthly.path("startsOn").asText());
+        var overview = call(a.owner(), get("/api/v1/company/subscription"), 200);
+        assertEquals("ANNUAL", overview.at("/subscription/billingPeriod").asText());
+        assertEquals("1000.00", overview.at("/subscription/annualAmount").asText());
+
+        var created = call(a.owner(), postJson(path, change(a, monthly, "CHANGE_PERIOD")), 200);
+        assertEquals(annual.end().toString(), created.path("effectiveOn").asText());
+        assertEquals("MONTHLY", created.path("billingPeriod").asText());
+        var scheduled = call(a.owner(), get(path), 200);
+        assertEquals("ANNUAL", scheduled.path("billingPeriod").asText());
+        assertEquals("MONTHLY", scheduled.path("scheduledBillingPeriod").asText());
+        assertEquals(annual.end().toString(), scheduled.path("scheduledChangeOn").asText());
+        assertEquals(annual.end().toString(), scheduled.path("periodEndExclusive").asText());
+
+        // O ano é consumido inteiro: nada é cobrado antes do fim, e a mensalidade começa no dia seguinte ao último dia do anual.
+        var gateway = cycleGateway();
+        cycleService(gateway, LocalDate.now(clock)).generateDueCharges();
+        cycleService(gateway, annual.end().minusMonths(1)).generateDueCharges();
+        assertEquals(0, jdbc.queryForObject("select count(*) from platform_charge where subscription_id=? and due_date>=?",
+                Integer.class, a.subscription(), LocalDate.now(clock)));
+        cycleService(gateway, annual.end().minusDays(5)).generateDueCharges();
+        var monthlyCharge = jdbc.queryForMap("select amount,due_date from platform_charge where idempotency_key=?",
+                "subscription-cycle-" + a.subscription() + "-" + java.time.YearMonth.from(annual.end()));
+        assertEquals(0, new BigDecimal("100.00").compareTo((BigDecimal) monthlyCharge.get("amount")));
+        assertEquals(annual.end(), ((java.sql.Date) monthlyCharge.get("due_date")).toLocalDate());
+    }
+
+    @Test
+    void cancellationDuringTheAnnualKeepsAccessUntilTheEndOfTheYear() throws Exception {
+        var base = servicePlan("Anual cancelado", "100.00", "1000.00");
+        var a = subscriber(base, true);
+        var annual = annualCycle(a, base, PlatformChargeStatus.CONFIRMED);
+        String path = "/api/v1/company/subscription/requests";
+        LocalDate monthlyEnd = annual.start().plusMonths(3);
+        call(a.owner(), postJson(path, cancel(a, monthlyEnd.toString())), 409);
+
+        // A renovação anual já emitida é cancelada no gateway pela chave anual.
+        String renewal = "subscription-annual-" + a.subscription() + "-" + java.time.YearMonth.from(annual.end());
+        charges.save(PlatformCharge.create(a.company(), a.subscription(), CYCLE_PROVIDER, renewal, "cus_fixture",
+                "pay_" + UUID.randomUUID(), PaymentGatewayBillingMethod.PIX, new BigDecimal("1000.00"), annual.end(),
+                PlatformChargeStatus.PENDING));
+        assertEquals(annual.end().toString(), call(a.owner(), get(path), 200).path("periodEndExclusive").asText());
+        when(selfGateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(selfGateway.cancelPendingRenewal(any(), any())).thenReturn(true);
+        var cancellation = call(a.owner(), postJson(path, cancel(a, annual.end().toString())), 200);
+        assertEquals(annual.end().toString(), cancellation.path("effectiveOn").asText());
+        org.mockito.Mockito.verify(selfGateway).cancelPendingRenewal(any(), org.mockito.ArgumentMatchers.eq(renewal));
+        var history = call(a.owner(), get(path), 200);
+        assertEquals(annual.end().toString(), history.path("cancelOn").asText());
+        assertFalse(history.path("canCancel").asBoolean());
+        assertFalse(history.path("canManage").asBoolean());
+        assertFalse(billing.hasEnded(a.company(), annual.end().minusDays(1)));
+        assertTrue(billing.hasEnded(a.company(), annual.end()));
+        assertEquals("FULL", call(a.owner(), get("/api/v1/company/subscription"), 200).path("accessLevel").asText());
+        cycleService(cycleGateway(), annual.end().minusDays(5)).generateDueCharges();
+        assertEquals(0, jdbc.queryForObject("select count(*) from platform_charge where subscription_id=? and status<>'CANCELLED'"
+                + " and due_date>=?", Integer.class, a.subscription(), annual.end()));
+    }
+
+    private record AnnualCycle(LocalDate start, LocalDate end, String key) {}
+
+    /** Anual em curso desde dois ciclos atrás, já pago, com a troca de periodicidade que o originou. */
+    private AnnualCycle annualCycle(Subscriber a, UUID plan, PlatformChargeStatus status) {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate anchor = subscriptions.findById(a.subscription()).orElseThrow().getTrialEndsOn();
+        var month = java.time.YearMonth.from(today);
+        if (today.isBefore(due(anchor, month))) month = month.minusMonths(1);
+        var first = month.minusMonths(2);
+        LocalDate start = due(anchor, first);
+        LocalDate end = due(anchor, first.plusMonths(12));
+        cycle(a, due(anchor, first.minusMonths(1)), PlatformChargeStatus.CONFIRMED);
+        String key = "subscription-annual-" + a.subscription() + "-" + first;
+        charges.save(PlatformCharge.create(a.company(), a.subscription(), CYCLE_PROVIDER, key, "cus_fixture",
+                "pay_" + UUID.randomUUID(), PaymentGatewayBillingMethod.PIX, new BigDecimal("1000.00"), start, status));
+        jdbc.update("""
+                insert into subscription_service_request(id,subscription_id,company_id,requested_by,requested_at,request_type,
+                    period_start,period_end_exclusive,effective_on,plan_id,offer_name,plan_names,plan_ids,feature_ids,
+                    previous_amount,monthly_amount,prorated_amount,billing_period,annual_amount)
+                select ?,?,?,?,now(),'CHANGE_PERIOD',?,?,?,p.id,p.name,array[p.name],array[p.id],'{}'::uuid[],99.90,100.00,0,
+                    'ANNUAL',1000.00
+                from plan p where p.id=?
+                """, UUID.randomUUID(), a.subscription(), a.company(), a.owner(), start.minusMonths(1), start, start, plan);
+        return new AnnualCycle(start, end, key);
+    }
+
+    private static LocalDate due(LocalDate anchor, java.time.YearMonth cycle) {
+        return cycle.atDay(Math.min(anchor.getDayOfMonth(), cycle.lengthOfMonth()));
+    }
+
+    private PaymentGateway cycleGateway() {
+        PaymentGateway gateway = mock(PaymentGateway.class);
+        when(gateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(gateway.createCustomer(any())).thenAnswer(call -> new PaymentGatewayCustomerResult("cus_" + UUID.randomUUID()));
+        when(gateway.createCharge(any(PaymentGatewayChargeRequest.class))).thenAnswer(call -> new PaymentGatewayChargeResult(
+                "pay_" + UUID.randomUUID(), PaymentGatewayChargeStatus.PENDING, null));
+        return gateway;
+    }
+
+    private SubscriptionBillingCycleService cycleService(PaymentGateway gateway, LocalDate on) {
+        @SuppressWarnings("unchecked") ObjectProvider<PaymentGateway> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(gateway);
+        var fixed = Clock.fixed(on.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().plusSeconds(43200), java.time.ZoneOffset.UTC);
+        return new SubscriptionBillingCycleService(provider, billing, charges, transactions, audits, fixed, trials,
+                PaymentGatewayBillingMethod.BANK_SLIP);
+    }
+
+    private JsonNode offer(JsonNode history, UUID target, String type) {
+        for (var offer : history.path("offers")) {
+            if (type.equals(offer.path("requestType").asText()) && (target.toString().equals(offer.path("planId").asText())
+                    || target.toString().equals(offer.path("bundleId").asText()))) return offer;
+        }
+        return null;
+    }
+
+    private String change(Subscriber a, JsonNode offer, String type) {
+        return """
+                {"subscriptionId":"%s","type":"%s","quoteId":"%s","confirmed":true}
+                """.formatted(a.subscription(), type, offer.path("quoteId").asText());
+    }
+
+    private void cycle(Subscriber a,LocalDate due,PlatformChargeStatus status) {
+        charges.save(PlatformCharge.create(a.company(),a.subscription(),CYCLE_PROVIDER,
+                "subscription-cycle-"+a.subscription()+"-"+java.time.YearMonth.from(due),
+                "cus_fixture","pay_"+UUID.randomUUID(),PaymentGatewayBillingMethod.PIX,new BigDecimal("99.90"),due,status));
+    }
+
+    private JsonNode offer(JsonNode history,UUID target) {
+        for (var offer:history.path("offers")) {
+            if (target.toString().equals(offer.path("planId").asText()) ||
+                    target.toString().equals(offer.path("bundleId").asText())) return offer;
+        }
+        return null;
+    }
+
+    private String upgrade(Subscriber a,JsonNode offer) {
+        return """
+                {"subscriptionId":"%s","type":"CHANGE_PLAN","quoteId":"%s","confirmed":true}
+                """.formatted(a.subscription(),offer.path("quoteId").asText());
+    }
+
+    private String cancel(Subscriber a,String end) {
+        return """
+                {"subscriptionId":"%s","type":"CANCEL","periodEndExclusive":"%s","confirmed":true}
+                """.formatted(a.subscription(),end);
+    }
+
+    @Test
+    void subscriptionRequestOpenApi() throws Exception {
+        var body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var paths = json.readTree(body).path("paths");
+        assertTrue(paths.path("/api/v1/company/subscription/requests").path("post").path("responses").has("200"));
+        assertFalse(paths.has("/api/v1/platform/subscriptions/requests/{id}/response"));
+        if (System.getenv("SUBSCRIPTION_EXPORT") != null) {
+            java.nio.file.Files.writeString(java.nio.file.Path.of("build/subscription-self/openapi.json"),body);
+        }
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder postJson(String url,String body) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(url).contentType("application/json").content(body);
+    }
+
+    private record Subscriber(UUID company,UUID subscription,UUID owner) {}
+
+    private Subscriber subscriber(UUID plan, boolean paid) {
+        var company = companies.save(Company.create("Assinante Ltda.", "Teste", uniqueDigits(14),
+                UUID.randomUUID()+"@example.test",null,null,null));
+        var sub = Subscription.create(company.getId(),new CatalogPriceQuote(Set.of(plan),new BigDecimal("99.90"),
+                LocalDate.now(clock),CatalogPricingSource.INDIVIDUAL_PLANS,null));
+        sub.startTrial(LocalDate.now(clock).minusDays(paid ? 37 : 0));
+        if (paid) sub.advanceTrial(LocalDate.now(clock));
+        sub = subscriptions.save(sub);
+        jdbc.update("""
+                insert into subscription_item(id,subscription_id,plan_id,plan_code,plan_name)
+                select ?,?,id,code,name from plan where id=?
+                """, UUID.randomUUID(),sub.getId(),plan);
+        var user = User.create(UUID.randomUUID()+"@example.test", UserType.COMPANY);
+        user.activate(hasher.hash("Synthetic#Only2026"), Instant.now());
+        user = users.save(user);
+        memberships.save(CompanyUser.createInitialOwner(user.getId(),company.getId()));
+        var role = roles.save(Role.createInitialOwnerRole(company.getId(),"Company Administrator",null));
+        userRoles.save(UserRole.create(user.getId(),role.getId(),company.getId()));
+        return new Subscriber(company.getId(),sub.getId(),user.getId());
+    }
+
+
+    private UUID servicePlan(String name,String amount) {
+        return servicePlan(name, amount, null);
+    }
+
+    private UUID servicePlan(String name,String amount,String annualAmount) {
+        UUID id=UUID.randomUUID();
+        jdbc.update("insert into plan(id,code,name) values (?,?,?)",id,"P"+uniqueDigits(12),name);
+        jdbc.update("insert into plan_price(id,plan_id,amount,annual_amount,valid_from) values (?,?,?,?,current_date-1)",
+                UUID.randomUUID(),id,new BigDecimal(amount),annualAmount == null ? null : new BigDecimal(annualAmount));
+        return id;
     }
 
     private JsonNode debtor(JsonNode report, UUID companyId) {

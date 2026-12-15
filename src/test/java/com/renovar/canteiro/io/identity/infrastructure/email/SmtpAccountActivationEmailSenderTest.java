@@ -51,6 +51,32 @@ class SmtpAccountActivationEmailSenderTest {
         assertTrue(decodedBody.contains("Ativar minha conta"));
         assertTrue(decodedBody.contains("href=\"http://localhost:5173/ativar-conta#activationToken=url-safe-token_123\""));
         assertFalse(decodedBody.contains("Use o token abaixo"));
+        assertTrue(decodedBody.contains("04/09/2026 às 09:00 (horário de Brasília)"));
+        assertFalse(decodedBody.contains("2026-09-04T12:00:00Z"));
+    }
+
+    @Test
+    void companyInvitationNamesTheCompanyAndWhoInvited() throws Exception {
+        JavaMailSender javaMailSender = mock(JavaMailSender.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<JavaMailSender> senderProvider = mock(ObjectProvider.class);
+        MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
+        when(senderProvider.getIfAvailable()).thenReturn(javaMailSender);
+        when(javaMailSender.createMimeMessage()).thenReturn(mimeMessage);
+        SmtpAccountActivationEmailSender sender = new SmtpAccountActivationEmailSender(senderProvider,
+                new AccountActivationProperties(Duration.ofHours(24), "no-reply@canteiro.local", "http://localhost:5173/ativar-conta"));
+
+        sender.send("rafael@example.com", "token", Instant.parse("2026-12-16T16:54:10Z"),
+                new com.renovar.canteiro.io.identity.application.AccountActivationEmailSender.Invitation("Ipê Obras", "Marina <Souza>"));
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        mimeMessage.writeTo(output);
+        MimeMessage parsed = new MimeMessage(Session.getInstance(new Properties()), new ByteArrayInputStream(output.toByteArray()));
+        String decodedBody = decodedText(parsed);
+        assertTrue(parsed.getSubject().contains("Convite de Ipê Obras"));
+        assertTrue(decodedBody.contains("Marina <Souza> convidou você para acessar a empresa Ipê Obras no Canteiro.io."));
+        assertTrue(decodedBody.contains("Marina &lt;Souza&gt; convidou você"));
+        assertTrue(decodedBody.contains("16/12/2026 às 13:54 (horário de Brasília)"));
     }
 
     private static String decodedText(Part part) throws Exception {

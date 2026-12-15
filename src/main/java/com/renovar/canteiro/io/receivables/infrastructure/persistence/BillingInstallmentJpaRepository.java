@@ -11,6 +11,8 @@ interface BillingInstallmentJpaRepository extends JpaRepository<BillingInstallme
 
     Optional<BillingInstallmentJpaEntity> findByIdAndCompanyId(UUID id, UUID companyId);
 
+    java.util.List<BillingInstallmentJpaEntity> findByContractIdAndCompanyId(UUID contractId, UUID companyId);
+
     @Query("""
             select count(i) > 0 from BillingInstallmentJpaEntity i
             where i.companyId = :companyId and i.contractId = :contractId

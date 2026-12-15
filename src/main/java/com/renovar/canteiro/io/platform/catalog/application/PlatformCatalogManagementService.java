@@ -126,10 +126,10 @@ public class PlatformCatalogManagementService {
     }
 
     @Transactional
-    public PlanPrice addPlanPrice(UUID planId, BigDecimal amount, LocalDate validFrom, LocalDate validUntil) {
+    public PlanPrice addPlanPrice(UUID planId, BigDecimal amount, BigDecimal annualAmount, LocalDate validFrom, LocalDate validUntil) {
         requireOwner();
         requirePlan(planId);
-        PlanPrice candidate = PlanPrice.create(planId, amount, validFrom, validUntil);
+        PlanPrice candidate = PlanPrice.create(planId, amount, annualAmount, validFrom, validUntil);
         rejectPlanPriceOverlap(planId, candidate.getValidFrom(), candidate.getValidUntil());
         PlanPrice price = planPriceRepository.save(candidate);
         record(AuditAction.CREATE, "PlanPrice", price.getId(), null, priceData(price));
@@ -182,10 +182,10 @@ public class PlatformCatalogManagementService {
     }
 
     @Transactional
-    public PlanBundlePrice addBundlePrice(UUID bundleId, BigDecimal amount, LocalDate validFrom, LocalDate validUntil) {
+    public PlanBundlePrice addBundlePrice(UUID bundleId, BigDecimal amount, BigDecimal annualAmount, LocalDate validFrom, LocalDate validUntil) {
         requireOwner();
         requireBundle(bundleId);
-        PlanBundlePrice candidate = PlanBundlePrice.create(bundleId, amount, validFrom, validUntil);
+        PlanBundlePrice candidate = PlanBundlePrice.create(bundleId, amount, annualAmount, validFrom, validUntil);
         rejectBundlePriceOverlap(bundleId, candidate.getValidFrom(), candidate.getValidUntil());
         PlanBundlePrice price = planBundlePriceRepository.save(candidate);
         record(AuditAction.CREATE, "PlanBundlePrice", price.getId(), null, bundlePriceData(price));
@@ -297,6 +297,7 @@ public class PlatformCatalogManagementService {
 
     private Map<String, Object> priceData(PlanPrice price) {
         return data("planId", price.getPlanId().toString(), "amount", price.getAmount().toPlainString(),
+                "annualAmount", value(price.getAnnualAmount()),
                 "validFrom", price.getValidFrom().toString(), "validUntil", value(price.getValidUntil()));
     }
 
@@ -312,6 +313,7 @@ public class PlatformCatalogManagementService {
 
     private Map<String, Object> bundlePriceData(PlanBundlePrice price) {
         return data("planBundleId", price.getPlanBundleId().toString(), "amount", price.getAmount().toPlainString(),
+                "annualAmount", value(price.getAnnualAmount()),
                 "validFrom", price.getValidFrom().toString(), "validUntil", value(price.getValidUntil()));
     }
 
@@ -325,5 +327,9 @@ public class PlatformCatalogManagementService {
 
     private String value(LocalDate date) {
         return date == null ? null : date.toString();
+    }
+
+    private String value(BigDecimal amount) {
+        return amount == null ? null : amount.toPlainString();
     }
 }

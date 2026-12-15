@@ -76,7 +76,7 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
                 layout.table(new float[]{260,260,260},List.of("Valor total do contrato","Valor total faturado","Saldo total"));
                 layout.drawRow(List.of(layout.money(data.commercial().netAmount()),layout.money(data.invoicedAmount()),layout.money(data.commercial().netAmount().subtract(data.invoicedAmount()))),false);
                 layout.newSection("NOTAS FISCAIS");
-                layout.table(new float[]{190,170,120,130,170},List.of("Parcela / referência","Número NF","Data emissão","Valor da NF","Saldo histórico*"));
+                layout.table(new float[]{190,170,120,130,170},List.of("Parcela / referência","Número da NF / NFS-e","Data emissão","Valor da NF","Saldo histórico*"));
                 offset=0;UUID previousInvoice=null;List<NoteRow> notes;BigDecimal running=BigDecimal.ZERO;
                 int sequence=0;
                 do {
@@ -99,11 +99,7 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
                 layout.paragraph("* Saldo após cada NF registrada, por emissão e ID, na base contratual atual deste relatório. Não reconstrói aditivos passados. Canceladas fora do acumulado.",false);
                 if(data.confirmedReceivedAmount()!=null) {
                     layout.newSection("COBRANÇAS EM ABERTO");
-                    int chargePage=0;long chargeCount=0;List<ContractBillingReportRepository.OpenCharge> charges;
-                    do {
-                        charges=source.openChargePage(data.companyId(),data.contractId(),chargePage++,100);
-                        for(var charge:charges){layout.charge(charge);chargeCount++;}
-                    }while(charges.size()==100);
+                    long chargeCount = source.writeOpenCharges(data.companyId(), data.contractId(), layout::charge);
                     if(chargeCount==0) layout.paragraph("Nenhuma cobrança com saldo oficial pendente.",false);
                     layout.paragraph("Saldo dos títulos após retenções, créditos e baixas. Cobrança e NF não são receitas adicionais; cobranças sem NF também estão incluídas.",false);
                 }
@@ -240,7 +236,10 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
         private void header(String value) throws IOException {for(String line:wrap(value,780,9,false)){text(line,28,y,9,false);y-=11;}}
         private void headings() throws IOException {
             var headings=new ArrayList<String>();headings.add("Serviço");headings.add("Número do contrato");headings.add("Valor do serviço");
-            for(int i=0;i<matrixColumns.size();i++){var c=matrixColumns.get(i);headings.add((matrixOffset+i+1)+"ª parcela");}
+            for (int i = 0; i < matrixColumns.size(); i++) {
+                var invoice = matrixColumns.get(i);
+                headings.add((matrixOffset + i + 1) + "ª parcela / NF\n" + invoice.number());
+            }
             headings.add("Saldo total");
             drawRow(headings,true);
         }

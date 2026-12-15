@@ -10,6 +10,7 @@ public class PlanPricePersistenceMapper {
         return new PlanPriceJpaEntity(
                 planPrice.getPlanId(),
                 planPrice.getAmount(),
+                planPrice.getAnnualAmount(),
                 planPrice.getValidFrom(),
                 planPrice.getValidUntil()
         );
@@ -20,6 +21,7 @@ public class PlanPricePersistenceMapper {
                 entity.getId(),
                 entity.getPlanId(),
                 entity.getAmount(),
+                entity.getAnnualAmount(),
                 entity.getValidFrom(),
                 entity.getValidUntil(),
                 entity.getCreatedAt(),

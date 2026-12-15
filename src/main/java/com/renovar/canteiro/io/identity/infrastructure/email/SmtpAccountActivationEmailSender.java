@@ -7,9 +7,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.HtmlUtils;
 
-import java.time.Instant;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 @Component
 @RequiredArgsConstructor
@@ -20,6 +21,11 @@ public class SmtpAccountActivationEmailSender implements AccountActivationEmailS
 
     @Override
     public void send(String email, String rawActivationToken, Instant expiresAt) {
+        send(email, rawActivationToken, expiresAt, null);
+    }
+
+    @Override
+    public void send(String email, String rawActivationToken, Instant expiresAt, Invitation invitation) {
         if (accountActivationProperties.emailFrom() == null || accountActivationProperties.emailFrom().isBlank()) {
             throw new IllegalStateException("O envio do e-mail de ativação não está configurado.");
         }
@@ -30,6 +36,12 @@ public class SmtpAccountActivationEmailSender implements AccountActivationEmailS
 
         String activationUrl = accountActivationProperties.frontendActivationUrl()
                 + "#activationToken=" + rawActivationToken;
+        String expiry = EmailDates.expiry(expiresAt);
+        String company = invitation == null ? null : invitation.companyName();
+        String inviter = invitation == null ? null : invitation.inviterName();
+        String invitedLine = company == null ? null
+                : (inviter == null ? "Você foi convidado para acessar a empresa " + company + " no Canteiro.io."
+                        : inviter + " convidou você para acessar a empresa " + company + " no Canteiro.io.");
         try {
             MimeMessageHelper message = new MimeMessageHelper(
                     javaMailSender.createMimeMessage(),
@@ -38,16 +50,19 @@ public class SmtpAccountActivationEmailSender implements AccountActivationEmailS
             );
             message.setFrom(accountActivationProperties.emailFrom());
             message.setTo(email);
-            message.setSubject("Ativação de conta - Canteiro.io");
+            message.setSubject(company == null ? "Ativação de conta - Canteiro.io" : "Convite de " + company + " - Canteiro.io");
             message.setText(
-                    "Abra o link para ativar sua conta. Ele expira em " + expiresAt + ".\n\n" + activationUrl,
+                    (invitedLine == null ? "" : invitedLine + "\n\n")
+                            + "Abra o link para criar sua senha e ativar sua conta. Ele vale até " + expiry + ".\n\n"
+                            + activationUrl,
                     "<p>Olá,</p>"
+                            + (invitedLine == null ? "" : "<p>" + HtmlUtils.htmlEscape(invitedLine, StandardCharsets.UTF_8.name()) + "</p>")
                             + "<p>Para criar sua senha e ativar sua conta, clique no botão abaixo. "
-                            + "O convite expira em " + expiresAt + ".</p>"
+                            + "O link vale até " + expiry + ".</p>"
                             + "<p><a href=\"" + activationUrl + "\" "
                             + "style=\"display:inline-block;padding:12px 20px;background:#2563eb;color:#ffffff;"
                             + "text-decoration:none;border-radius:6px;font-weight:bold\">Ativar minha conta</a></p>"
-                            + "<p>Se você não solicitou esta conta, ignore este e-mail.</p>"
+                            + "<p>Se você não esperava este e-mail, ignore-o.</p>"
             );
             javaMailSender.send(message.getMimeMessage());
         } catch (jakarta.mail.MessagingException exception) {

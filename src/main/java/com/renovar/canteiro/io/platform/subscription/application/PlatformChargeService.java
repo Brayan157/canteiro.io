@@ -5,6 +5,7 @@ import com.renovar.canteiro.io.platform.subscription.domain.PlatformCharge;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.domain.Subscription;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -19,10 +20,19 @@ public class PlatformChargeService {
     private final PaymentGateway paymentGateway;
     private final SubscriptionRepository subscriptionRepository;
     private final PlatformChargeRepository platformChargeRepository;
+    private final SubscriptionBillingRepository billing;
 
     @Transactional
     public PlatformCharge createCharge(PaymentGatewayChargeRequest request) {
         PaymentGatewayProviderCode provider = paymentGateway.providerCode();
+        var replay = platformChargeRepository.findByProviderAndIdempotencyKey(provider, request.idempotencyKey());
+        if (replay.isPresent()) return requireSameRequest(replay.get(), request);
+        Subscription subscription = subscriptionRepository.findById(request.subscriptionId())
+                .orElseThrow(() -> new IllegalArgumentException("A assinatura da cobrança não existe."));
+        // Same lock order as monthly billing: company, then charge.
+        if (billing.lockAndCheckCancellation(subscription.getCompanyId(), subscription.getId())) {
+            throw new IllegalStateException("A assinatura já tem encerramento agendado.");
+        }
         platformChargeRepository.lockIdempotencyKey(
                 provider, request.idempotencyKey()
         );
@@ -30,15 +40,14 @@ public class PlatformChargeService {
                         provider, request.idempotencyKey()
                 )
                 .map(existing -> requireSameRequest(existing, request))
-                .orElseGet(() -> createNewCharge(provider, request));
+                .orElseGet(() -> createNewCharge(provider, request, subscription));
     }
 
     private PlatformCharge createNewCharge(
             PaymentGatewayProviderCode provider,
-            PaymentGatewayChargeRequest request
+            PaymentGatewayChargeRequest request,
+            Subscription subscription
     ) {
-        Subscription subscription = subscriptionRepository.findById(request.subscriptionId())
-                .orElseThrow(() -> new IllegalArgumentException("A assinatura da cobrança não existe."));
         PaymentGatewayChargeResult result = paymentGateway.createCharge(request);
         return platformChargeRepository.save(PlatformCharge.create(
                 subscription.getCompanyId(),

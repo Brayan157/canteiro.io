@@ -1,5 +1,6 @@
 package com.renovar.canteiro.io.platform.subscription.domain;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,5 +13,5 @@ public interface SubscriptionRepository {
 
     List<Subscription> findByCompanyId(UUID companyId);
 
-    List<Subscription> findByStatus(SubscriptionStatus status);
+    List<Subscription> lockExpiredTrials(LocalDate today);
 }

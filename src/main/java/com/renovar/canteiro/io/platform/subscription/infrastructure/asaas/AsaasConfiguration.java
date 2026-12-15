@@ -10,20 +10,20 @@ import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "integrations.asaas", name = "enabled", havingValue = "true")
-@EnableConfigurationProperties(AsaasSandboxProperties.class)
-public class AsaasSandboxConfiguration {
+@EnableConfigurationProperties(AsaasProperties.class)
+public class AsaasConfiguration {
 
     @Bean
-    PaymentGateway asaasSandboxPaymentGateway(
+    PaymentGateway asaasPaymentGateway(
             RestClient.Builder restClientBuilder,
             ObjectMapper objectMapper,
-            AsaasSandboxProperties properties
+            AsaasProperties properties
     ) {
         RestClient restClient = restClientBuilder
-                .baseUrl(properties.baseUrl().toString())
+                .baseUrl(properties.baseUrl())
                 .defaultHeader("access_token", properties.apiKey())
                 .defaultHeader("User-Agent", properties.userAgent())
                 .build();
-        return new AsaasSandboxPaymentGateway(restClient, objectMapper, properties);
+        return new AsaasPaymentGateway(restClient, objectMapper, properties);
     }
 }

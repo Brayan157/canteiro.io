@@ -67,7 +67,7 @@ npm ci
 npm run build
 ```
 
-Configure no provedor do front, antes do build:
+Antes do build, configure a origem HTTPS da API no provedor. A distribuição exige essa variável. Confira também a matriz de funcionalidades e a baixa por NF no ambiente integrado.
 
 - `VITE_API_BASE_URL=https://api.seudominio.com.br`;
 - os interruptores de funcionalidade decididos para o lançamento.
@@ -76,6 +76,6 @@ O domínio do front deve ser o mesmo informado em `CORS_ALLOWED_ORIGINS` e nas U
 
 ## Pendências conhecidas antes de abrir para clientes
 
-- **Primeiro dono da plataforma.** Em produção ainda não existe uma forma de criar o primeiro usuário da plataforma. Hoje isso só acontece no perfil `local`. Sem ele, não dá para cadastrar planos nem administrar as empresas.
+- **Primeiro dono da plataforma.** Antes da primeira subida, confira o [guia de ativação e catálogo](../docs/BOOTSTRAP-PLATAFORMA-PROD.md). Configure o convite uma única vez, retire as variáveis de inicialização e valide o acesso do responsável.
 - **Plano e preço.** O plano "MVP Local" é só de desenvolvimento. Os planos de verdade são cadastrados pelo dono da plataforma.
 - **Termos de uso, política de privacidade e contato de privacidade (LGPD).** Exigem a empresa aberta.

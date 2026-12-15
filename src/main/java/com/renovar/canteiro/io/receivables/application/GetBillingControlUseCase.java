@@ -10,6 +10,9 @@ import com.renovar.canteiro.io.contracts.domain.ContractRepository;
 import com.renovar.canteiro.io.contracts.domain.ContractServiceRepository;
 import com.renovar.canteiro.io.contracts.domain.ContractService;
 import com.renovar.canteiro.io.receivables.domain.BillingAllocation;
+import com.renovar.canteiro.io.receivables.domain.BillingInstallment;
+import com.renovar.canteiro.io.receivables.domain.InvoiceAllocationBalance;
+import com.renovar.canteiro.io.receivables.domain.ReceivableFinancialPosition;
 import com.renovar.canteiro.io.receivables.domain.BillingAllocationStatus;
 import com.renovar.canteiro.io.receivables.domain.BillingAllocationRepository;
 import com.renovar.canteiro.io.receivables.domain.BillingInstallmentRepository;
@@ -20,6 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.List;
 import java.math.BigDecimal;
@@ -63,54 +67,49 @@ public class GetBillingControlUseCase {
                 .orElseThrow(() -> new TenantResourceNotFoundException("Contract"));
         Map<UUID, ContractService> servicesById = contractServiceRepository.findByContractIdAndCompanyId(contractId, companyId).stream()
                 .collect(Collectors.toMap(ContractService::getId, service -> service));
-        var financialPositions = originalTitlePositions(companyId, contractId);
-        var allocations = billingAllocationRepository.findByContractIdAndCompanyId(contractId, companyId).stream()
-                .map(allocation -> new BillingAllocationControl(allocation,
-                        billingInstallmentRepository.findByIdAndCompanyId(allocation.getBillingInstallmentId(), companyId)
-                                .orElseThrow(() -> new TenantResourceNotFoundException("Billing installment")),
-                        allocation.getContractServiceId() == null ? null : servicesById.get(allocation.getContractServiceId()).getName(),
-                        calculateInvoiceAllocationBalanceUseCase.calculate(companyId, allocation.getId()),
-                        financialPositions.get(allocation.getBillingInstallmentId())))
-                .toList();
+        boolean canReadReceipts = authorizationService.hasPermission(AccessModule.RECEIVABLES, AccessAction.READ);
+        var installments = billingInstallmentRepository.findByContractIdAndCompanyId(contractId, companyId).stream()
+                .collect(Collectors.toMap(BillingInstallment::getId, installment -> installment));
+        var lines = billingAllocationRepository.findByContractIdAndCompanyId(contractId, companyId);
+        var allocations = new ArrayList<BillingAllocationControl>(lines.size());
+        Map<UUID, ReceivableFinancialPosition> positions = canReadReceipts
+                ? receivables.originalPositionsForContract(companyId, contractId) : Map.of();
+        // Bound IN parameters and intermediate maps while preserving repository order.
+        final int batchSize = 500;
+        for (int offset = 0; offset < lines.size(); offset += batchSize) {
+            var batch = lines.subList(offset, Math.min(offset + batchSize, lines.size()));
+            var amounts = calculateInvoiceAllocationBalanceUseCase.registeredAmounts(companyId,
+                    batch.stream().map(BillingAllocation::getId).toList());
+            for (var line : batch) {
+                var installment = installments.get(line.getBillingInstallmentId());
+                if (installment == null) throw new TenantResourceNotFoundException("Billing installment");
+                allocations.add(new BillingAllocationControl(line, installment,
+                        line.getContractServiceId() == null ? null : servicesById.get(line.getContractServiceId()).getName(),
+                        InvoiceAllocationBalance.from(line, amounts.get(line.getId())), positions.get(installment.getId())));
+            }
+        }
+        var byService = allocations.stream().filter(line -> line.allocation().getContractServiceId() != null)
+                .collect(Collectors.groupingBy(line -> line.allocation().getContractServiceId()));
         var netCapacity = netCapacities.calculate(companyId, contractId);
         var services = servicesById.values().stream().map(service -> {
-            BigDecimal activeAllocated = allocations.stream()
-                    .filter(line -> service.getId().equals(line.allocation().getContractServiceId()))
+            var serviceLines = byService.getOrDefault(service.getId(), List.of());
+            BigDecimal activeAllocated = serviceLines.stream()
                     .filter(line -> line.allocation().getStatus() == BillingAllocationStatus.ACTIVE)
                     .map(line -> line.allocation().getAllocatedAmount()).reduce(BigDecimal.ZERO, BigDecimal::add)
                     .setScale(2);
-            BigDecimal issued = allocations.stream()
-                    .filter(line -> service.getId().equals(line.allocation().getContractServiceId()))
+            BigDecimal issued = serviceLines.stream()
                     .map(line -> line.invoiceBalance().registeredInvoiceAmount()).reduce(BigDecimal.ZERO, BigDecimal::add)
                     .setScale(2);
-            BigDecimal activeCapacity = allocations.stream().filter(line -> service.getId().equals(line.allocation().getContractServiceId()))
+            BigDecimal activeCapacity = serviceLines.stream()
                     .filter(line -> line.allocation().getStatus() == BillingAllocationStatus.ACTIVE)
                     .map(line -> line.allocation().getCapacityAmount()).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
             return new BillingServiceControl(service.getId(), service.getName(), service.getEffectiveNetAmount(), activeAllocated,
                     service.getEffectiveNetAmount().subtract(activeCapacity).setScale(2), issued, activeCapacity, netCapacity.availableForService(service.getId()));
         }).toList();
-        BigDecimal received = authorizationService.hasPermission(AccessModule.RECEIVABLES, AccessAction.READ)
+        BigDecimal received = canReadReceipts
                 ? settlements.confirmedAmountsByContractIdsAndCompanyId(List.of(contractId), companyId)
                         .getOrDefault(contractId, BigDecimal.ZERO.setScale(2)) : null;
         return new ContractBillingControl(contract,
                 calculateContractBillingBalanceUseCase.calculate(companyId, contractId), services, allocations, received);
-    }
-
-    private Map<UUID, com.renovar.canteiro.io.receivables.domain.ReceivableFinancialPosition> originalTitlePositions(UUID company, UUID contract) {
-        if (!authorizationService.hasPermission(AccessModule.RECEIVABLES, AccessAction.READ)) return Map.of();
-        var filter = new com.renovar.canteiro.io.receivables.domain.ReceivableFilter(null,null,null,null,null,null,
-                contract,null,null,null,null,null,null);
-        Map<UUID, com.renovar.canteiro.io.receivables.domain.ReceivableFinancialPosition> statuses = new java.util.HashMap<>();
-        int number = 0;
-        org.springframework.data.domain.Page<com.renovar.canteiro.io.receivables.domain.ReceivableReadProjection> page;
-        do {
-            page = receivables.findByCompanyId(company, filter, org.springframework.data.domain.PageRequest.of(number++,100));
-            for (var title : page) {
-                if (title.renegotiationSourceReceivableId() == null) {
-                    statuses.put(title.billingInstallmentId(), title.financialPosition());
-                }
-            }
-        } while (page.hasNext());
-        return statuses;
     }
 }

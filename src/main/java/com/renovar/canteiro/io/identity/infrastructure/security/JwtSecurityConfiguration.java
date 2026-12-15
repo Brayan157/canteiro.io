@@ -79,6 +79,7 @@ public class JwtSecurityConfiguration {
                                 "/api/v1/auth/activate",
                                 "/api/v1/auth/activation/resend",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/mfa/verify",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
                                 "/api/v1/auth/password-reset/**",
@@ -141,6 +142,7 @@ public class JwtSecurityConfiguration {
         CorsConfiguration loginConfiguration = new CorsConfiguration(configuration);
         loginConfiguration.setExposedHeaders(List.of("X-Correlation-Id", "Content-Disposition", "Retry-After"));
         source.registerCorsConfiguration("/api/v1/auth/login", loginConfiguration);
+        source.registerCorsConfiguration("/api/v1/auth/mfa/verify", loginConfiguration);
         source.registerCorsConfiguration("/api/**", configuration);
         return source;
     }

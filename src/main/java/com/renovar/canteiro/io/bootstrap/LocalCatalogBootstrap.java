@@ -15,7 +15,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 
-@Profile("local")
+@Profile("local & !prod")
 @Configuration
 @RequiredArgsConstructor
 public class LocalCatalogBootstrap implements ApplicationRunner {

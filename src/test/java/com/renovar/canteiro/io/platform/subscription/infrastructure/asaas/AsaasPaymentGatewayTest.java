@@ -16,7 +16,6 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,14 +32,14 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-class AsaasSandboxPaymentGatewayTest {
+class AsaasPaymentGatewayTest {
 
     private static final String BASE_URL = "https://api-sandbox.asaas.com/v3";
     private static final String API_KEY = "$aact_hmlg_test-key";
     private static final String WEBHOOK_TOKEN = "sandbox-webhook-secret";
 
     private MockRestServiceServer server;
-    private AsaasSandboxPaymentGateway gateway;
+    private AsaasPaymentGateway gateway;
 
     @Test
     void exposesItsCodeThroughTheProviderNeutralPort() {
@@ -54,11 +53,54 @@ class AsaasSandboxPaymentGatewayTest {
                 .defaultHeader("access_token", API_KEY)
                 .defaultHeader("User-Agent", "canteiro.io/test (sandbox)");
         server = MockRestServiceServer.bindTo(builder).build();
-        gateway = new AsaasSandboxPaymentGateway(
+        gateway = new AsaasPaymentGateway(
                 builder.build(),
                 JsonMapper.builder().build(),
                 properties()
         );
+    }
+
+    @Test
+    void onlyCancelsTheIdentifiedPendingRenewal() {
+        server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"id":"pay_1","externalReference":"subscription-cycle-test","status":"PENDING","deleted":false}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.DELETE))
+                .andRespond(withSuccess("""
+                        {"id":"pay_1","deleted":true}
+                        """, MediaType.APPLICATION_JSON));
+        org.junit.jupiter.api.Assertions.assertTrue(gateway.cancelPendingRenewal("pay_1", "subscription-cycle-test"));
+        server.verify();
+    }
+
+    @Test
+    void requiresExplicitConfirmationOfRemoval() {
+        server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"id":"pay_1","externalReference":"subscription-cycle-test","status":"PENDING","deleted":false}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.DELETE))
+                .andRespond(withSuccess("""
+                        {"id":"pay_1"}
+                        """, MediaType.APPLICATION_JSON));
+        org.junit.jupiter.api.Assertions.assertFalse(gateway.cancelPendingRenewal("pay_1", "subscription-cycle-test"));
+        server.verify();
+    }
+
+    @Test
+    void preservesPaidUnrecognizedOrUnrelatedRenewals() {
+        for (var status : java.util.List.of("RECEIVED", "CONFIRMED", "UNKNOWN", "PENDING")) {
+            server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.GET))
+                    .andRespond(withSuccess("""
+                            {"id":"pay_1","externalReference":"subscription-cycle-test","status":"%s","deleted":false}
+                            """.formatted(status), MediaType.APPLICATION_JSON));
+        }
+        for (int i = 0; i < 4; i++) {
+            org.junit.jupiter.api.Assertions.assertFalse(gateway.cancelPendingRenewal("pay_1",
+                    i == 3 ? "subscription-cycle-other" : "subscription-cycle-test"));
+        }
+        server.verify();
     }
 
     @Test
@@ -181,9 +223,9 @@ class AsaasSandboxPaymentGatewayTest {
         ));
     }
 
-    private AsaasSandboxProperties properties() {
-        return new AsaasSandboxProperties(
-                URI.create(BASE_URL),
+    private AsaasProperties properties() {
+        return new AsaasProperties(
+                "SANDBOX", BASE_URL,
                 API_KEY,
                 WEBHOOK_TOKEN,
                 "canteiro.io/test (sandbox)",

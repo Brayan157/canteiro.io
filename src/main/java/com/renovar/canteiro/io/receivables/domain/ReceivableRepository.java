@@ -20,6 +20,11 @@ public interface ReceivableRepository {
     org.springframework.data.domain.Page<ReceivableReadProjection> findByCompanyId(
             UUID companyId, ReceivableFilter filter, org.springframework.data.domain.Pageable pageable);
 
+    /** Close within the caller's read transaction. */
+    java.util.stream.Stream<ReceivableReadProjection> streamOutstanding(UUID companyId, UUID contractId);
+
+    java.util.Map<UUID, ReceivableFinancialPosition> originalPositionsForContract(UUID companyId, UUID contractId);
+
     Optional<ReceivableReadProjection> findReadByIdAndCompanyId(UUID id, UUID companyId);
 
     java.util.Map<UUID, ReceivableFinancialPosition> findOriginalPositionsByBillingInstallmentIdsAndCompanyId(

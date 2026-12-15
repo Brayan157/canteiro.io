@@ -26,19 +26,19 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-public final class AsaasSandboxPaymentGateway implements PaymentGateway {
+public final class AsaasPaymentGateway implements PaymentGateway {
 
     private static final DateTimeFormatter ASAAS_DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final PaymentGatewayProviderCode PROVIDER_CODE = new PaymentGatewayProviderCode("ASAAS");
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
-    private final AsaasSandboxProperties properties;
+    private final AsaasProperties properties;
 
-    public AsaasSandboxPaymentGateway(
+    public AsaasPaymentGateway(
             RestClient restClient,
             ObjectMapper objectMapper,
-            AsaasSandboxProperties properties
+            AsaasProperties properties
     ) {
         this.restClient = restClient;
         this.objectMapper = objectMapper;
@@ -65,7 +65,7 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
                 .retrieve()
                 .body(AsaasCustomerResponse.class));
         if (response == null || response.id() == null || response.id().isBlank()) {
-            throw new PaymentGatewayException("O Asaas sandbox devolveu um cliente sem ID.");
+            throw new PaymentGatewayException("O Asaas devolveu um cliente sem ID.");
         }
         return new PaymentGatewayCustomerResult(response.id());
     }
@@ -85,7 +85,7 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
                 .retrieve()
                 .body(AsaasChargeResponse.class));
         if (response == null || response.id() == null || response.id().isBlank()) {
-            throw new PaymentGatewayException("O Asaas sandbox devolveu uma cobrança sem ID.");
+            throw new PaymentGatewayException("O Asaas devolveu uma cobrança sem ID.");
         }
         return new PaymentGatewayChargeResult(response.id(), toGatewayChargeStatus(response.status()), response.invoiceUrl());
     }
@@ -106,6 +106,24 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
     }
 
     @Override
+    public boolean cancelPendingRenewal(String externalChargeId, String expectedReference) {
+        if (externalChargeId == null || externalChargeId.isBlank() || expectedReference == null
+                || !(expectedReference.startsWith("subscription-cycle-")
+                    || expectedReference.startsWith("subscription-annual-"))) return false;
+        var payment = execute(() -> restClient.get().uri("/payments/{id}", externalChargeId)
+                .retrieve().body(RenewalPayment.class));
+        if (payment == null || !externalChargeId.equals(payment.id())
+                || !expectedReference.equals(payment.externalReference())) return false;
+        if (Boolean.TRUE.equals(payment.deleted())) return true;
+        if (!Boolean.FALSE.equals(payment.deleted()) || !"PENDING".equals(payment.status())) return false;
+        var result = execute(() -> restClient.delete().uri("/payments/{id}", externalChargeId)
+                .retrieve().body(RenewalPayment.class));
+        return result != null && externalChargeId.equals(result.id()) && Boolean.TRUE.equals(result.deleted());
+    }
+
+    private record RenewalPayment(String id, String externalReference, String status, Boolean deleted) {}
+
+    @Override
     public PaymentGatewayChargeStatus findChargeStatus(String externalChargeId) {
         if (externalChargeId == null || externalChargeId.isBlank()) {
             throw new IllegalArgumentException("Informe o ID externo da cobrança.");
@@ -115,7 +133,7 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
                 .retrieve()
                 .body(AsaasChargeResponse.class));
         if (response == null || response.id() == null || response.id().isBlank()) {
-            throw new PaymentGatewayException("O Asaas sandbox devolveu uma cobrança sem ID.");
+            throw new PaymentGatewayException("O Asaas devolveu uma cobrança sem ID.");
         }
         return toGatewayChargeStatus(response.status());
     }
@@ -195,10 +213,10 @@ public final class AsaasSandboxPaymentGateway implements PaymentGateway {
             return call.execute();
         } catch (RestClientResponseException exception) {
             throw new PaymentGatewayException(
-                    "A requisição ao Asaas sandbox falhou com HTTP " + exception.getStatusCode().value(), exception
+                    "A requisição ao Asaas falhou com HTTP " + exception.getStatusCode().value(), exception
             );
         } catch (RestClientException exception) {
-            throw new PaymentGatewayException("Asaas sandbox request failed", exception);
+            throw new PaymentGatewayException("Asaas request failed", exception);
         }
     }
 

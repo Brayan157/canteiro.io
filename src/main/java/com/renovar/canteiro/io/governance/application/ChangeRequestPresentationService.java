@@ -11,6 +11,10 @@ import com.renovar.canteiro.io.governance.domain.AuditModule;
 import com.renovar.canteiro.io.governance.domain.ChangeRequest;
 import com.renovar.canteiro.io.governance.domain.ChangeRequestOperation;
 import com.renovar.canteiro.io.identity.domain.UserRepository;
+import com.renovar.canteiro.io.payables.domain.SupplierRepository;
+import com.renovar.canteiro.io.receivables.domain.ReceivableRepository;
+import com.renovar.canteiro.io.shared.domain.CurrencyCode;
+import com.renovar.canteiro.io.works.domain.WorkRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -37,6 +41,9 @@ public class ChangeRequestPresentationService {
     private final ContractRepository contracts;
     private final ContractServiceRepository services;
     private final AccessAuthorizationService authorization;
+    private final ReceivableRepository receivables;
+    private final WorkRepository works;
+    private final SupplierRepository suppliers;
 
     public ChangeRequestListItem present(ChangeRequest request) {
         Map<String, Object> previous = safePayload(request, previousPayload(request));
@@ -49,8 +56,101 @@ public class ChangeRequestPresentationService {
                 previous,
                 proposed,
                 proposedSummary,
-                billingReview(request)
+                billingReview(request),
+                settlementReview(request),
+                payableReview(request)
         );
+    }
+
+    private SettlementApprovalReview settlementReview(ChangeRequest request) {
+        if (request.getModule() != AuditModule.RECEIVABLES
+                || !authorization.hasPermission(AccessModule.RECEIVABLES, AccessAction.READ)
+                || !authorization.hasPermission(AccessModule.RECEIVABLES, AccessAction.APPROVE)) {
+            return null;
+        }
+        var proposal = request.getSnapshot().proposedData().values();
+        UUID receivableId;
+        try {
+            if (proposal.get("receivableId") instanceof String id) {
+                receivableId = UUID.fromString(id);
+            } else if ("Receivable".equals(request.getEntityType()) && request.getEntityId() != null) {
+                receivableId = request.getEntityId();
+            } else {
+                return null;
+            }
+        } catch (IllegalArgumentException invalidSnapshot) {
+            return null;
+        }
+        UUID companyId = request.getCompanyId();
+        var receivable = receivables.findByIdAndCompanyId(receivableId, companyId).orElse(null);
+        if (receivable == null) return null;
+        var contract = contracts.findByIdAndCompanyId(receivable.getContractId(), companyId).orElse(null);
+        if (contract == null) return null;
+
+        String amount = proposal.get("amount") instanceof String value && value.matches("-?[0-9]{1,17}\\.[0-9]{2}") ? value : null;
+        LocalDate receivedOn = null;
+        if (proposal.get("receivedOn") instanceof String date) {
+            try {
+                receivedOn = LocalDate.parse(date);
+            } catch (DateTimeParseException invalidDate) {
+                receivedOn = null;
+            }
+        }
+        return new SettlementApprovalReview(receivable.getId(), safeText(receivable.getReference(), HISTORICAL),
+                contract.getId(), safeText(contract.getName(), HISTORICAL), safeText(contract.getReference(), null),
+                contract.getCurrency(), amount, receivedOn, enumValue(proposal.get("paymentMethod")));
+    }
+
+    private PayableApprovalReview payableReview(ChangeRequest request) {
+        if (request.getModule() != AuditModule.PAYABLES || request.getOperation() != ChangeRequestOperation.CREATE
+                || !"PayableCreation".equals(request.getEntityType())
+                || !authorization.hasPermission(AccessModule.PAYABLES, AccessAction.READ)
+                || !authorization.hasPermission(AccessModule.PAYABLES, AccessAction.APPROVE)) {
+            return null;
+        }
+        var proposal = request.getSnapshot().proposedData().values();
+        String scope = enumValue(proposal.get("financialScope"));
+        if (scope == null || !(proposal.get("titles") instanceof List<?> lines) || lines.isEmpty()) return null;
+        CurrencyCode currency;
+        List<PayableApprovalReview.Title> titles = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        UUID companyId = request.getCompanyId();
+        String workName = null;
+        String contractName = null;
+        String supplierName = null;
+        try {
+            // Same resolution the payable uses when it is created: the contract currency wins, otherwise the default.
+            currency = CurrencyCode.defaultIfAbsent(proposal.get("currency") instanceof String code ? CurrencyCode.valueOf(code) : null);
+            for (Object line : lines) {
+                if (!(line instanceof Map<?, ?> title)
+                        || !(title.get("originalAmount") instanceof String amount)
+                        || !amount.matches("[0-9]{1,17}\\.[0-9]{2}")
+                        || !(title.get("dueOn") instanceof String dueOn)) {
+                    return null;
+                }
+                total = total.add(new BigDecimal(amount));
+                titles.add(new PayableApprovalReview.Title(nullableText(title.get("reference")), LocalDate.parse(dueOn), amount));
+            }
+            if (proposal.get("workId") instanceof String workId) {
+                workName = works.findByIdAndCompanyId(UUID.fromString(workId), companyId)
+                        .map(work -> safeText(work.getName(), null)).orElse(null);
+            }
+            if (proposal.get("contractId") instanceof String contractId) {
+                var contract = contracts.findByIdAndCompanyId(UUID.fromString(contractId), companyId).orElse(null);
+                if (contract != null) {
+                    contractName = safeText(contract.getName(), null);
+                    currency = contract.getCurrency();
+                }
+            }
+            if (proposal.get("supplierId") instanceof String supplierId) {
+                supplierName = suppliers.find(companyId, UUID.fromString(supplierId))
+                        .map(supplier -> safeText(supplier.name(), null)).orElse(null);
+            }
+        } catch (IllegalArgumentException | DateTimeParseException invalidSnapshot) {
+            return null;
+        }
+        return new PayableApprovalReview(scope, workName, contractName, supplierName, currency,
+                total.setScale(2).toPlainString(), List.copyOf(titles));
     }
 
     private BillingApprovalReview billingReview(ChangeRequest request) {
@@ -141,6 +241,9 @@ public class ChangeRequestPresentationService {
                             UUID.fromString((String) request.getSnapshot().proposedData().values().get("employeeId")),
                             request.getCompanyId())
                     .map(Employee::getFullName).map(value -> safeText(value, HISTORICAL)).orElse(HISTORICAL);
+            case PAYABLES -> "PayableCreation".equals(request.getEntityType())
+                    ? payableCreationTitle(request.getSnapshot().proposedData().values())
+                    : entityTitle(request.getSnapshot().proposedData().values(), previousPayload(request));
             default -> entityTitle(request.getSnapshot().proposedData().values(), previousPayload(request));
         };
         return new ChangeRequestEntityProjection(request.getEntityType(), request.getEntityId(), displayName);
@@ -192,6 +295,13 @@ public class ChangeRequestPresentationService {
         copySafeText(payload, safePayload, "status");
         copySafeBoolean(payload, safePayload, "active");
         return Collections.unmodifiableMap(safePayload);
+    }
+
+    private String payableCreationTitle(Map<String, Object> proposal) {
+        if (!(proposal.get("titles") instanceof List<?> lines) || lines.isEmpty()) return HISTORICAL;
+        String first = lines.getFirst() instanceof Map<?, ?> title ? nullableText(title.get("reference")) : null;
+        if (first == null) return lines.size() == 1 ? "1 título" : lines.size() + " títulos";
+        return lines.size() == 1 ? first : first + " e mais " + (lines.size() - 1);
     }
 
     private String entityTitle(Map<String, Object> proposed, Map<String, Object> previous) {

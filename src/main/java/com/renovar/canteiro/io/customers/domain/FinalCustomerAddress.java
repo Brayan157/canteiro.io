@@ -35,13 +35,13 @@ public final class FinalCustomerAddress {
         this.finalCustomerId = require(finalCustomerId, "Final customer address customer is required");
         this.label = normalize(label);
         this.postalCode = normalizePostalCode(postalCode);
-        this.street = requireText(street, "Final customer address street is required");
+        this.street = requireText(street, "Informe a rua do endereço.");
         this.number = normalize(number);
         this.complement = normalize(complement);
         this.district = normalize(district);
-        this.city = requireText(city, "Final customer address city is required");
-        this.state = requireCode(state, "Final customer address state must use two letters");
-        this.country = requireCode(country == null ? "BR" : country, "Final customer address country must use two letters");
+        this.city = requireText(city, "Informe a cidade do endereço.");
+        this.state = requireCode(state, "Informe a UF com duas letras, por exemplo SP.");
+        this.country = requireCode(country == null ? "BR" : country, "Informe o país pela sigla de duas letras, por exemplo BR.");
         this.primaryAddress = primaryAddress;
         this.active = active;
         this.createdAt = createdAt;

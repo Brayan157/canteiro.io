@@ -14,6 +14,7 @@ public final class PlanBundlePrice {
     private final UUID id;
     private final UUID planBundleId;
     private final BigDecimal amount;
+    private final BigDecimal annualAmount;
     private final LocalDate validFrom;
     private LocalDate validUntil;
     private final Instant createdAt;
@@ -23,6 +24,7 @@ public final class PlanBundlePrice {
             UUID id,
             UUID planBundleId,
             BigDecimal amount,
+            BigDecimal annualAmount,
             LocalDate validFrom,
             LocalDate validUntil,
             Instant createdAt,
@@ -31,6 +33,7 @@ public final class PlanBundlePrice {
         this.id = id;
         this.planBundleId = requirePlanBundleId(planBundleId);
         this.amount = requireAmount(amount);
+        this.annualAmount = requireAnnualAmount(annualAmount);
         this.validFrom = requireValidFrom(validFrom);
         this.validUntil = requireValidUntil(validFrom, validUntil);
         this.createdAt = createdAt;
@@ -43,7 +46,12 @@ public final class PlanBundlePrice {
             LocalDate validFrom,
             LocalDate validUntil
     ) {
-        return new PlanBundlePrice(null, planBundleId, amount, validFrom, validUntil, null, null);
+        return create(planBundleId, amount, null, validFrom, validUntil);
+    }
+
+    public static PlanBundlePrice create(UUID planBundleId, BigDecimal amount, BigDecimal annualAmount, LocalDate validFrom,
+                                LocalDate validUntil) {
+        return new PlanBundlePrice(null, planBundleId, amount, annualAmount, validFrom, validUntil, null, null);
     }
 
     public static PlanBundlePrice rehydrate(
@@ -55,7 +63,12 @@ public final class PlanBundlePrice {
             Instant createdAt,
             Instant updatedAt
     ) {
-        return new PlanBundlePrice(id, planBundleId, amount, validFrom, validUntil, createdAt, updatedAt);
+        return rehydrate(id, planBundleId, amount, null, validFrom, validUntil, createdAt, updatedAt);
+    }
+
+    public static PlanBundlePrice rehydrate(UUID id, UUID planBundleId, BigDecimal amount, BigDecimal annualAmount, LocalDate validFrom,
+                                   LocalDate validUntil, Instant createdAt, Instant updatedAt) {
+        return new PlanBundlePrice(id, planBundleId, amount, annualAmount, validFrom, validUntil, createdAt, updatedAt);
     }
 
     public void endOn(LocalDate validUntil) {
@@ -77,6 +90,20 @@ public final class PlanBundlePrice {
             return amount.setScale(2, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
             throw new IllegalArgumentException("O preço do pacote pode ter no máximo duas casas decimais.", exception);
+        }
+    }
+
+    private static BigDecimal requireAnnualAmount(BigDecimal annualAmount) {
+        if (annualAmount == null) {
+            return null;
+        }
+        if (annualAmount.signum() <= 0) {
+            throw new IllegalArgumentException("O preço anual do pacote precisa ser maior que zero.");
+        }
+        try {
+            return annualAmount.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException("O preço anual do pacote pode ter no máximo duas casas decimais.", exception);
         }
     }
 

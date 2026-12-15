@@ -178,11 +178,16 @@ public class PreserveInvoiceXmlFiscalSnapshotUseCase {
 
     private String requireMatchingIdentity(Invoice invoice, NfseXmlPreviewParser.Parsed parsed) {
         var header = parsed.header();
-        if (header.accessKey() == null || !header.number().value().matches("[0-9]+")
+        if (header.accessKey() == null) {
+            throw conflict("O XML não traz a chave de acesso da NFS-e. Envie o XML da nota já autorizada.");
+        }
+        if (!header.number().value().matches("[0-9]+")
                 || !invoice.getNumber().matches("[0-9]+")
-                || !new BigInteger(header.number().value()).equals(new BigInteger(invoice.getNumber()))
-                || new BigDecimal(parsed.sourceTotals().commercialAmountCandidate().value()).compareTo(invoice.getTotalAmount()) != 0) {
-            throw conflict("O XML é de outra NF ou tem outro valor.");
+                || !new BigInteger(header.number().value()).equals(new BigInteger(invoice.getNumber()))) {
+            throw conflict("O número da NF no XML é diferente do número registrado.");
+        }
+        if (new BigDecimal(parsed.sourceTotals().commercialAmountCandidate().value()).compareTo(invoice.getTotalAmount()) != 0) {
+            throw conflict("O valor da NF no XML é diferente do valor registrado.");
         }
         String key = header.accessKey().value();
         if (invoice.getAccessKey() != null && !invoice.getAccessKey().equals(key)) {

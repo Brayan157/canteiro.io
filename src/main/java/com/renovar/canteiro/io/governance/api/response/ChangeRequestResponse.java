@@ -28,6 +28,12 @@ public record ChangeRequestResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "Proposed net billing installment only. Requires BILLING.READ and BILLING.APPROVE in addition to inbox access.")
         BillingApprovalReviewResponse billingReview,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Pending receivable request (settlement, reversal and similar) only. Requires RECEIVABLES.READ and RECEIVABLES.APPROVE in addition to inbox access.")
+        SettlementApprovalReviewResponse settlementReview,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Pending payable creation only. Requires PAYABLES.READ and PAYABLES.APPROVE in addition to inbox access.")
+        PayableApprovalReviewResponse payableReview,
         String justification,
         Instant createdAt
 ) {

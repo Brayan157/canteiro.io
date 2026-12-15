@@ -12,6 +12,7 @@ public record CompanyOnboardingCommand(
         String address,
         String logo,
         String ownerEmail,
-        List<UUID> planIds
+        List<UUID> planIds,
+        java.math.BigDecimal expectedAmount
 ) {
 }

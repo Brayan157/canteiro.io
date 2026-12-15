@@ -12,6 +12,8 @@ public interface BillingInstallmentRepository {
 
     Optional<BillingInstallment> findByIdAndCompanyId(UUID id, UUID companyId);
 
+    java.util.List<BillingInstallment> findByContractIdAndCompanyId(UUID contractId, UUID companyId);
+
     BillingInstallment updateStatus(BillingInstallment billingInstallment);
 
     /** Referência já usada por outra cobrança não cancelada do mesmo contrato (sem diferenciar maiúsculas/espaços). */
