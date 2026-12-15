@@ -19,7 +19,12 @@ public interface SubscriptionBillingRepository {
 
     boolean lockAndCheckCancellation(UUID companyId, UUID subscriptionId);
 
-    boolean hasEnded(UUID companyId, LocalDate today);
+    /** Data de término (exclusiva) do cancelamento já em vigor na assinatura mais recente. */
+    Optional<LocalDate> endedOn(UUID companyId, LocalDate today);
+
+    default boolean hasEnded(UUID companyId, LocalDate today) {
+        return endedOn(companyId, today).isPresent();
+    }
 
     record Cancellation(UUID requestId, UUID companyId, UUID subscriptionId, LocalDate effectiveOn) { }
 

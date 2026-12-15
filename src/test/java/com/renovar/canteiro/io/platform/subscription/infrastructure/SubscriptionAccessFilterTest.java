@@ -5,6 +5,8 @@ import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLe
 import com.renovar.canteiro.io.tenancy.application.TenantContextHolder;
 import com.renovar.canteiro.io.tenancy.domain.TenantContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -59,13 +61,14 @@ class SubscriptionAccessFilterTest {
         verify(accessService).resolveAccessLevel(companyId);
     }
 
-    @Test
-    void permitsReadsAndRejectsWritesWhenCompanyIsReadOnly() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = SubscriptionAccessLevel.class, names = {"READ_ONLY", "DELINQUENT_READ_ONLY", "ENDED_READ_ONLY"})
+    void permitsReadsAndRejectsWritesWhenCompanyIsReadOnly(SubscriptionAccessLevel level) throws Exception {
         UUID companyId = UUID.randomUUID();
         TenantContextHolder tenantContextHolder = mock(TenantContextHolder.class);
         CompanySubscriptionAccessService accessService = mock(CompanySubscriptionAccessService.class);
         when(tenantContextHolder.currentTenant()).thenReturn(Optional.of(new TenantContext(UUID.randomUUID(), companyId)));
-        when(accessService.resolveAccessLevel(companyId)).thenReturn(SubscriptionAccessLevel.READ_ONLY);
+        when(accessService.resolveAccessLevel(companyId)).thenReturn(level);
         SubscriptionAccessFilter filter = new SubscriptionAccessFilter(
                 tenantContextHolder, accessService, mock(tools.jackson.databind.ObjectMapper.class)
         );

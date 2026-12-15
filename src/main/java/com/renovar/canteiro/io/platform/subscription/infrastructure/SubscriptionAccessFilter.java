@@ -65,7 +65,9 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             return;
         }
         if (isReadOnly(accessLevel) && !READ_ONLY_METHODS.contains(request.getMethod())) {
-            writeAccessDenied(response, request, "Company access is limited to read-only operations because of overdue subscription charges.");
+            writeAccessDenied(response, request, accessLevel == SubscriptionAccessLevel.ENDED_READ_ONLY
+                    ? "A assinatura foi encerrada: a empresa pode apenas consultar e exportar seus dados até o fim do prazo de retenção."
+                    : "Company access is limited to read-only operations because of overdue subscription charges.");
             return;
         }
         filterChain.doFilter(request, response);
@@ -73,7 +75,8 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
 
     private boolean isReadOnly(SubscriptionAccessLevel accessLevel) {
         return accessLevel == SubscriptionAccessLevel.READ_ONLY
-                || accessLevel == SubscriptionAccessLevel.DELINQUENT_READ_ONLY;
+                || accessLevel == SubscriptionAccessLevel.DELINQUENT_READ_ONLY
+                || accessLevel == SubscriptionAccessLevel.ENDED_READ_ONLY;
     }
 
     private boolean isSubscriptionRead(HttpServletRequest request) {

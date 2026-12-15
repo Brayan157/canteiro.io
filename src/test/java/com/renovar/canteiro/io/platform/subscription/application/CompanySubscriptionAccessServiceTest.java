@@ -6,6 +6,7 @@ import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeReposi
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionDataRetentionPolicy;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionDunningPolicy;
 import com.renovar.canteiro.io.platform.subscription.domain.TrustUnlockRepository;
 import org.junit.jupiter.api.Test;
@@ -19,10 +20,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -56,12 +60,45 @@ class CompanySubscriptionAccessServiceTest {
         assertEquals(SubscriptionAccessLevel.BLOCKED, service().resolveAccessLevel(COMPANY_ID));
     }
 
+    @Test
+    void endedSubscriptionStaysReadOnlyDuringRetentionAndIsBlockedOnTheDeletionDay() {
+        LocalDate today = LocalDate.ofInstant(NOW, ZoneOffset.UTC);
+        LocalDate endedOn = today.minusDays(89);
+        when(billing.endedOn(COMPANY_ID, today)).thenReturn(Optional.of(endedOn));
+
+        var access = service().resolveAccess(COMPANY_ID);
+
+        assertEquals(SubscriptionAccessLevel.ENDED_READ_ONLY, access.level());
+        assertEquals(today.plusDays(1), access.dataDeletionOn());
+
+        when(billing.endedOn(COMPANY_ID, today)).thenReturn(Optional.of(today.minusDays(90)));
+
+        var expired = service().resolveAccess(COMPANY_ID);
+
+        assertEquals(SubscriptionAccessLevel.BLOCKED, expired.level());
+        assertEquals(today, expired.dataDeletionOn());
+    }
+
+    @Test
+    void endedSubscriptionIgnoresLatePaymentsAndDunning() {
+        LocalDate today = LocalDate.ofInstant(NOW, ZoneOffset.UTC);
+        when(billing.endedOn(COMPANY_ID, today)).thenReturn(Optional.of(today));
+
+        assertEquals(SubscriptionAccessLevel.ENDED_READ_ONLY, service().resolveAccessLevel(COMPANY_ID));
+        verifyNoInteractions(platformChargeRepository, trustUnlockRepository);
+    }
+
+    @Test
+    void retentionShorterThanThirtyDaysIsRejected() {
+        assertThrows(IllegalStateException.class, () -> new SubscriptionDataRetentionPolicy(10));
+    }
+
     private CompanySubscriptionAccessService service() {
         return new CompanySubscriptionAccessService(
                 platformChargeRepository,
                 trustUnlockRepository,
                 new SubscriptionDunningPolicy(),
-                Clock.fixed(NOW, ZoneOffset.UTC), billing
+                Clock.fixed(NOW, ZoneOffset.UTC), billing, new SubscriptionDataRetentionPolicy(90)
         );
     }
 }

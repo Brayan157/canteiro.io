@@ -105,9 +105,7 @@ public class AuthenticatedUserQueryService {
                         .map(role -> new AuthenticatedUserResponse.RoleSummary(role.getId(), role.getName()))
                         .toList(),
                 permissions,
-                new AuthenticatedUserResponse.AccessStatus(
-                        companySubscriptionAccessService.resolveAccessLevel(companyId)
-                )
+                accessStatus(companySubscriptionAccessService.resolveAccess(companyId))
         );
     }
 
@@ -126,5 +124,9 @@ public class AuthenticatedUserQueryService {
                 List.of(),
                 null
         );
+    }
+
+    private static AuthenticatedUserResponse.AccessStatus accessStatus(CompanySubscriptionAccessService.CompanyAccess access) {
+        return new AuthenticatedUserResponse.AccessStatus(access.level(), access.dataDeletionOn());
     }
 }

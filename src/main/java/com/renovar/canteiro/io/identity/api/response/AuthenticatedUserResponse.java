@@ -5,6 +5,7 @@ import com.renovar.canteiro.io.identity.domain.UserStatus;
 import com.renovar.canteiro.io.identity.domain.UserType;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,6 +29,7 @@ public record AuthenticatedUserResponse(
     public record RoleSummary(UUID id, String name) {
     }
 
-    public record AccessStatus(SubscriptionAccessLevel level) {
+    /** {@code dataDeletionOn}: só para assinatura encerrada, o primeiro dia sem acesso e com os dados aptos à exclusão. */
+    public record AccessStatus(SubscriptionAccessLevel level, LocalDate dataDeletionOn) {
     }
 }

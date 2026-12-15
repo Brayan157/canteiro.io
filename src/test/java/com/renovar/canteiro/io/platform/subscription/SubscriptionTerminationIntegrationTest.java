@@ -24,13 +24,18 @@ import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLe
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionStatus;
+import com.renovar.canteiro.io.identity.application.PasswordHasher;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
@@ -38,7 +43,14 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@AutoConfigureMockMvc
 class SubscriptionTerminationIntegrationTest extends AbstractPostgresIntegrationTest {
     @Autowired CompanyRepository companies;
     @Autowired SubscriptionRepository subscriptions;
@@ -53,6 +65,8 @@ class SubscriptionTerminationIntegrationTest extends AbstractPostgresIntegration
     @Autowired JdbcTemplate jdbc;
     @Autowired Clock clock;
     @Autowired SubscriptionTrialService trials;
+    @Autowired MockMvc mockMvc;
+    @Autowired PasswordHasher passwordHasher;
 
     record Customer(UUID company, UUID subscription, UUID user) {}
 
@@ -87,12 +101,13 @@ class SubscriptionTerminationIntegrationTest extends AbstractPostgresIntegration
         charges.save(charge);
         dunning.evaluateCompany(customer.company());
         assertEquals(PlatformChargeStatus.CONFIRMED, charges.findById(charge.getId()).orElseThrow().getStatus());
-        assertEquals(SubscriptionAccessLevel.BLOCKED, access.resolveAccessLevel(customer.company()));
+        assertEquals(SubscriptionAccessLevel.ENDED_READ_ONLY, access.resolveAccessLevel(customer.company()));
+        assertEquals(LocalDate.now(clock).plusDays(90), access.resolveAccess(customer.company()).dataDeletionOn());
         assertEquals(0, events(customer));
         assertEquals(0, termination.processDue().failed());
         assertEquals(0, termination.processDue().failed());
         assertEquals(1, events(customer));
-        assertEquals(SubscriptionAccessLevel.BLOCKED, access.resolveAccessLevel(customer.company()));
+        assertEquals(SubscriptionAccessLevel.ENDED_READ_ONLY, access.resolveAccessLevel(customer.company()));
         assertEquals(SubscriptionAccessLevel.FULL, access.resolveAccessLevel(other.company()));
         assertEquals(0, events(other));
     }
@@ -143,12 +158,35 @@ class SubscriptionTerminationIntegrationTest extends AbstractPostgresIntegration
                 subscriptions.findById(renewing.subscription()).orElseThrow().getStatus());
         assertEquals(SubscriptionStatus.TRIAL, subscriptions.findById(ending.subscription()).orElseThrow().getStatus());
         assertEquals(1, events(ending));
-        assertEquals(SubscriptionAccessLevel.BLOCKED, access.resolveAccessLevel(ending.company()));
+        assertEquals(SubscriptionAccessLevel.ENDED_READ_ONLY, access.resolveAccessLevel(ending.company()));
         assertTrue(billing.billableSubscriptions().stream().noneMatch(s -> s.id().equals(ending.subscription())));
         assertTrue(billing.billableSubscriptions().stream().anyMatch(s -> s.id().equals(renewing.subscription())));
         assertEquals(1, jdbc.queryForObject("""
                 select count(*) from audit_event where company_id=? and actor_type='SYSTEM' and entity_type='Subscription'
                 """, Integer.class, renewing.company()));
+    }
+
+    @Test
+    void endedCompanyReadsItsDataUntilTheDeletionDateButCannotWrite() throws Exception {
+        var customer = customer();
+        LocalDate today = LocalDate.now(clock);
+        cancel(customer, today.minusDays(10));
+        var user = users.findById(customer.user()).orElseThrow();
+        user.activate(passwordHasher.hash("Canteiro#2026Seguro"), Instant.now());
+        users.save(user);
+
+        mockMvc.perform(get("/api/v1/auth/me").with(jwt().jwt(token -> token.subject(customer.user().toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.access.level").value("ENDED_READ_ONLY"))
+                .andExpect(jsonPath("$.access.dataDeletionOn").value(today.plusDays(80).toString()));
+        mockMvc.perform(post("/api/v1/company/customers").contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .with(jwt().jwt(token -> token.subject(customer.user().toString()))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value(containsString("assinatura foi encerrada")));
+
+        var expired = customer();
+        cancel(expired, today.minusDays(90));
+        assertEquals(SubscriptionAccessLevel.BLOCKED, access.resolveAccessLevel(expired.company()));
     }
 
     private Customer customer() {

@@ -84,13 +84,15 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
     }
 
     @Override
-    public boolean hasEnded(UUID companyId, LocalDate today) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select from subscription_service_request r
+    public Optional<LocalDate> endedOn(UUID companyId, LocalDate today) {
+        return jdbc.query("""
+                select min(r.effective_on) as effective_on from subscription_service_request r
                     where r.company_id=:company and r.request_type='CANCEL' and r.effective_on<=:today
                       and r.subscription_id=(select id from subscription where company_id=:company
-                                             order by created_at desc,id limit 1))
-                """, Map.of("company", companyId, "today", today), Boolean.class));
+                                             order by created_at desc,id limit 1)
+                """, Map.of("company", companyId, "today", today),
+                (rs, n) -> rs.getObject("effective_on", LocalDate.class)).stream()
+                .filter(java.util.Objects::nonNull).findFirst();
     }
 
     @Override

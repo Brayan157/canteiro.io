@@ -1,6 +1,9 @@
 package com.renovar.canteiro.io.shared.infrastructure.storage;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Comparator;
+import java.util.List;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -41,6 +44,23 @@ final class LocalStorageProvider implements StorageProvider {
             Files.deleteIfExists(resolve(storageKey));
         } catch (IOException exception) {
             throw new IllegalStateException("Não foi possível apagar o anexo.", exception);
+        }
+    }
+
+    @Override
+    public int deleteByPrefix(String prefix) {
+        Path folder = resolve(StorageProvider.requireCompanyFolder(prefix));
+        if (!Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return 0;
+        try (var walk = Files.walk(folder)) {
+            List<Path> paths = walk.sorted(Comparator.reverseOrder()).toList();
+            int files = 0;
+            for (Path path : paths) {
+                if (Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) files++;
+                Files.delete(path);
+            }
+            return files;
+        } catch (IOException | UncheckedIOException exception) {
+            throw new IllegalStateException("Não foi possível apagar os arquivos da empresa.", exception);
         }
     }
 

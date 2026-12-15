@@ -1,0 +1,241 @@
+package com.renovar.canteiro.io.platform.subscription;
+
+import com.renovar.canteiro.io.AbstractPostgresIntegrationTest;
+import com.renovar.canteiro.io.access.domain.AccessAction;
+import com.renovar.canteiro.io.access.domain.AccessModule;
+import com.renovar.canteiro.io.access.domain.PermissionRepository;
+import com.renovar.canteiro.io.access.domain.Role;
+import com.renovar.canteiro.io.access.domain.RolePermission;
+import com.renovar.canteiro.io.access.domain.RolePermissionRepository;
+import com.renovar.canteiro.io.access.domain.RoleRepository;
+import com.renovar.canteiro.io.access.domain.UserRole;
+import com.renovar.canteiro.io.access.domain.UserRoleRepository;
+import com.renovar.canteiro.io.contracts.domain.Contract;
+import com.renovar.canteiro.io.contracts.domain.ContractPricingMode;
+import com.renovar.canteiro.io.contracts.domain.ContractRepository;
+import com.renovar.canteiro.io.contracts.domain.ContractService;
+import com.renovar.canteiro.io.contracts.domain.ContractServiceRepository;
+import com.renovar.canteiro.io.contracts.domain.ContractServiceStatus;
+import com.renovar.canteiro.io.contracts.domain.ContractStatus;
+import com.renovar.canteiro.io.customers.domain.FinalCustomer;
+import com.renovar.canteiro.io.customers.domain.FinalCustomerRepository;
+import com.renovar.canteiro.io.customers.domain.FinalCustomerType;
+import com.renovar.canteiro.io.identity.domain.CompanyUser;
+import com.renovar.canteiro.io.identity.domain.CompanyUserRepository;
+import com.renovar.canteiro.io.identity.domain.User;
+import com.renovar.canteiro.io.identity.domain.UserRepository;
+import com.renovar.canteiro.io.identity.domain.UserType;
+import com.renovar.canteiro.io.platform.catalog.domain.CatalogPriceQuote;
+import com.renovar.canteiro.io.platform.catalog.domain.CatalogPricingSource;
+import com.renovar.canteiro.io.platform.company.domain.Company;
+import com.renovar.canteiro.io.platform.company.domain.CompanyRepository;
+import com.renovar.canteiro.io.platform.subscription.application.CompanyDataPurgeService;
+import com.renovar.canteiro.io.platform.subscription.domain.Subscription;
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionRepository;
+import com.renovar.canteiro.io.receivables.domain.BillingAllocation;
+import com.renovar.canteiro.io.receivables.domain.BillingAllocationRepository;
+import com.renovar.canteiro.io.receivables.domain.BillingInstallment;
+import com.renovar.canteiro.io.receivables.domain.BillingInstallmentRepository;
+import com.renovar.canteiro.io.receivables.domain.Receivable;
+import com.renovar.canteiro.io.receivables.domain.ReceivableRepository;
+import com.renovar.canteiro.io.shared.domain.CurrencyCode;
+import com.renovar.canteiro.io.shared.infrastructure.storage.StorageProvider;
+import com.renovar.canteiro.io.works.domain.Work;
+import com.renovar.canteiro.io.works.domain.WorkExecutionLocationType;
+import com.renovar.canteiro.io.works.domain.WorkRepository;
+import com.renovar.canteiro.io.works.domain.WorkStatus;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CompanyDataPurgeIntegrationTest extends AbstractPostgresIntegrationTest {
+
+    @Autowired CompanyDataPurgeService purge;
+    @Autowired CompanyRepository companies;
+    @Autowired FinalCustomerRepository customers;
+    @Autowired WorkRepository works;
+    @Autowired ContractRepository contracts;
+    @Autowired ContractServiceRepository services;
+    @Autowired BillingInstallmentRepository installments;
+    @Autowired BillingAllocationRepository allocations;
+    @Autowired ReceivableRepository titles;
+    @Autowired UserRepository users;
+    @Autowired CompanyUserRepository memberships;
+    @Autowired RoleRepository roles;
+    @Autowired PermissionRepository permissions;
+    @Autowired RolePermissionRepository rolePermissions;
+    @Autowired UserRoleRepository userRoles;
+    @Autowired SubscriptionRepository subscriptions;
+    @Autowired TransactionTemplate transactions;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired StorageProvider storage;
+    @Autowired Clock clock;
+
+    record Tenant(UUID company, UUID subscription, UUID user) { }
+
+    @Test
+    void endedCompanyLosesOperationalDataAndFilesWhileBillingAuditAndOtherTenantsStay() {
+        LocalDate today = LocalDate.now(clock);
+        Tenant ended = transactions.execute(status -> tenant());
+        Tenant active = transactions.execute(status -> tenant());
+        Tenant recent = transactions.execute(status -> tenant());
+        terminate(ended, today.minusDays(90));
+        terminate(recent, today.minusDays(89));
+        for (Tenant t : List.of(ended, active)) {
+            storage.store("companies/" + t.company() + "/employees/photo.jpg", bytes());
+            storage.store(t.company() + "/private-contract-documents/doc.pdf", bytes());
+            storage.store("invoices/" + t.company() + "/nf/anexo.pdf", bytes());
+            storage.store("platform-charges/" + t.company() + "/comprovante.pdf", bytes());
+        }
+        long auditBefore = count("select count(*) from audit_event where company_id = ?", ended.company());
+        long activeRows = tenantRows(active.company());
+
+        var result = purge.processDue();
+
+        assertTrue(result.purged() >= 1);
+        assertEquals(0, result.failed());
+        for (String table : purge.deletionOrder()) {
+            assertEquals(0, count("select count(*) from " + table + " where company_id = ?", ended.company()), table);
+        }
+        assertEquals(0, count("""
+                select count(*) from role_permission rp join access_role r on r.id = rp.role_id where r.company_id = ?
+                """, ended.company()));
+        assertEquals(activeRows, tenantRows(active.company()));
+        assertTrue(tenantRows(recent.company()) > 0, "Empresa ainda no prazo de consulta não pode perder dados");
+
+        var user = jdbc.queryForMap("select email, status, display_name from app_user where id = ?", ended.user());
+        assertEquals("removido-" + ended.user() + "@removido.invalid", user.get("email"));
+        assertEquals("INACTIVE", user.get("status"));
+        assertEquals(null, user.get("display_name"));
+        assertEquals("ACTIVE", jdbc.queryForObject("select status from app_user where id = ?", String.class, active.user()));
+        assertFalse(jdbc.queryForObject("select active from company where id = ?", Boolean.class, ended.company()));
+        assertEquals(1, count("select count(*) from subscription where company_id = ?", ended.company()));
+        assertEquals(1, count("select count(*) from company_user where company_id = ?", ended.company()));
+        assertTrue(count("select count(*) from audit_event where company_id = ?", ended.company()) > auditBefore);
+        assertEquals(1, count("""
+                select count(*) from audit_event where company_id = ? and entity_type = 'CompanyDataPurge'
+                """, ended.company()));
+        assertNotNull(jdbc.queryForObject("select files_deleted_at from company_data_purge where company_id = ?",
+                Instant.class, ended.company()));
+
+        assertThrows(RuntimeException.class, () -> storage.load("companies/" + ended.company() + "/employees/photo.jpg"));
+        assertThrows(RuntimeException.class, () -> storage.load(ended.company() + "/private-contract-documents/doc.pdf"));
+        assertThrows(RuntimeException.class, () -> storage.load("invoices/" + ended.company() + "/nf/anexo.pdf"));
+        assertEquals(4, storage.load("platform-charges/" + ended.company() + "/comprovante.pdf").length);
+        assertEquals(4, storage.load("companies/" + active.company() + "/employees/photo.jpg").length);
+        assertEquals(4, storage.load("invoices/" + active.company() + "/nf/anexo.pdf").length);
+
+        assertEquals(0, purge.processDue().purged(), "A mesma empresa não é apagada duas vezes");
+        // Fora da transação de exclusão, os gatilhos de imutabilidade continuam valendo.
+        assertThrows(RuntimeException.class, () -> jdbc.update("delete from receivable where company_id = ?", active.company()));
+    }
+
+    @Test
+    void deletionOrderCoversTheCompanyDataAndNeverTheCanteiroBillingTables() {
+        List<String> order = purge.deletionOrder();
+        assertTrue(order.containsAll(Set.of("employee", "employee_aso_attachment", "final_customer", "obra", "contract",
+                "invoice", "receivable", "receivable_settlement", "payable", "measurement", "work_diary", "access_role",
+                "change_request", "user_role")), order.toString());
+        assertTrue(order.stream().noneMatch(t -> t.startsWith("platform_") || t.startsWith("subscription")
+                || t.equals("audit_event") || t.equals("company_user")), order.toString());
+        assertTrue(order.indexOf("receivable") < order.indexOf("contract"));
+        assertTrue(order.indexOf("contract") < order.indexOf("obra"));
+        assertTrue(order.indexOf("obra") < order.indexOf("final_customer"));
+        // Toda tabela nova com company_id precisa ser classificada: apagada ou mantida de propósito.
+        List<String> companyTables = jdbc.queryForList("""
+                select table_name from information_schema.columns where table_schema = current_schema()
+                  and column_name = 'company_id'
+                  and table_name in (select table_name from information_schema.tables
+                                     where table_schema = current_schema() and table_type = 'BASE TABLE')
+                """, String.class);
+        for (String table : companyTables) {
+            assertTrue(order.contains(table) ^ CompanyDataPurgeService.RETAINED_TABLES.contains(table), table);
+        }
+    }
+
+    @Test
+    void storageRefusesFoldersThatAreNotACompanyFolder() {
+        for (String prefix : List.of("", "/", "companies/", "companies", "../" + UUID.randomUUID() + "/",
+                "/companies/" + UUID.randomUUID() + "/", "companies/" + UUID.randomUUID())) {
+            assertThrows(IllegalArgumentException.class, () -> storage.deleteByPrefix(prefix), prefix);
+        }
+    }
+
+    private Tenant tenant() {
+        String unique = UUID.randomUUID().toString();
+        var company = companies.save(Company.create("Empresa exclusão", null,
+                Long.toUnsignedString(UUID.randomUUID().getLeastSignificantBits()), unique + "@example.test", null, null, null));
+        var customer = customers.save(FinalCustomer.create(company.getId(), FinalCustomerType.LEGAL, "Cliente", "12345678000195"));
+        var work = works.save(Work.create(company.getId(), customer.getId(), "Obra", null,
+                WorkExecutionLocationType.FINAL_CUSTOMER_LOCATION, null, WorkStatus.ACTIVE, null, null, null));
+        var contract = contracts.save(Contract.create(company.getId(), work.getId(), "CT", ContractPricingMode.FIXED, null,
+                "Contrato", ContractStatus.ACTIVE, null, null, null, CurrencyCode.BRL));
+        var service = services.save(ContractService.create(company.getId(), contract.getId(), "Serviço", null,
+                ContractServiceStatus.ACTIVE, BigDecimal.ONE, BigDecimal.TEN));
+        var installment = installments.save(BillingInstallment.createApproved(company.getId(), contract.getId(), "P-1",
+                null, null, LocalDate.of(2026, 11, 1)));
+        titles.save(Receivable.create(company.getId(), contract.getId(), installment.getId(), UUID.randomUUID(), "P-1", null,
+                LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1), BigDecimal.TEN));
+        allocations.save(BillingAllocation.createService(company.getId(), installment.getId(), contract.getId(),
+                service.getId(), BigDecimal.TEN).activate());
+
+        User user = User.create(unique + "-user@example.test", UserType.COMPANY);
+        user.activate("synthetic-hash", Instant.parse("2026-10-01T00:00:00Z"));
+        user = users.save(user);
+        memberships.save(CompanyUser.create(user.getId(), company.getId()));
+        var role = roles.save(Role.create(company.getId(), "Papel " + unique, null));
+        userRoles.save(UserRole.create(user.getId(), role.getId(), company.getId()));
+        rolePermissions.save(RolePermission.create(role.getId(),
+                permissions.findByModuleAndAction(AccessModule.BILLING, AccessAction.READ).orElseThrow().getId()));
+
+        LocalDate today = LocalDate.now(clock);
+        var subscription = Subscription.create(company.getId(), new CatalogPriceQuote(Set.of(UUID.randomUUID()),
+                new BigDecimal("99.90"), today.minusDays(200), CatalogPricingSource.INDIVIDUAL_PLANS, null));
+        subscription.startTrial(today.minusDays(200));
+        subscription.advanceTrial(today.minusDays(170));
+        return new Tenant(company.getId(), subscriptions.save(subscription).getId(), user.getId());
+    }
+
+    private void terminate(Tenant tenant, LocalDate endedOn) {
+        UUID request = UUID.randomUUID();
+        jdbc.update("""
+                insert into subscription_service_request(id,subscription_id,company_id,requested_by,requested_at,
+                    request_type,period_start,period_end_exclusive,effective_on,plan_names,plan_ids,feature_ids,
+                    previous_amount,prorated_amount)
+                values(?,?,?,?,now(),'CANCEL',?,?,?,'{}','{}','{}',99.90,0)
+                """, request, tenant.subscription(), tenant.company(), tenant.user(), endedOn.minusMonths(1), endedOn, endedOn);
+        jdbc.update("insert into subscription_termination(request_id, recorded_at) values (?, now())", request);
+    }
+
+    private long tenantRows(UUID company) {
+        long total = 0;
+        for (String table : purge.deletionOrder()) {
+            total += count("select count(*) from " + table + " where company_id = ?", company);
+        }
+        return total;
+    }
+
+    private long count(String sql, UUID company) {
+        return jdbc.queryForObject(sql, Long.class, company);
+    }
+
+    private static byte[] bytes() {
+        return "dado".getBytes(StandardCharsets.UTF_8);
+    }
+}

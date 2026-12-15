@@ -27,7 +27,7 @@ class ObjectStorageProviderIntegrationTest {
 
     @Container
     static final GenericContainer<?> S3 = new GenericContainer<>("adobe/s3mock:5.2.3")
-            .withExposedPorts(9090).waitingFor(Wait.forListeningPort());
+            .withExposedPorts(9090).waitingFor(Wait.forListeningPort().withStartupTimeout(java.time.Duration.ofMinutes(3)));
 
     private static ObjectStorageProperties properties;
 
@@ -61,6 +61,25 @@ class ObjectStorageProviderIntegrationTest {
         storage.delete(key);
         assertThatThrownBy(() -> storage.load(key)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Não foi possível carregar o anexo.");
+    }
+
+    @Test
+    void apagaSoAPastaDaEmpresaInclusiveAlemDeUmaPaginaDaListagem() {
+        var storage = ObjectStorageProvider.create(properties, BUCKET);
+        String company = java.util.UUID.randomUUID().toString();
+        String other = java.util.UUID.randomUUID().toString();
+        byte[] content = "x".getBytes(StandardCharsets.US_ASCII);
+        for (int i = 0; i < 1005; i++) storage.store("invoices/" + company + "/nf-" + i + ".pdf", content);
+        storage.store("invoices/" + other + "/nf.pdf", content);
+        storage.store("invoices/" + company + "-vizinha/nf.pdf", content);
+
+        assertThat(storage.deleteByPrefix("invoices/" + company + "/")).isEqualTo(1005);
+
+        assertThatThrownBy(() -> storage.load("invoices/" + company + "/nf-0.pdf")).isInstanceOf(IllegalStateException.class);
+        assertThat(storage.load("invoices/" + other + "/nf.pdf")).isEqualTo(content);
+        assertThat(storage.load("invoices/" + company + "-vizinha/nf.pdf")).isEqualTo(content);
+        assertThat(storage.deleteByPrefix("invoices/" + company + "/")).isZero();
+        assertThatThrownBy(() -> storage.deleteByPrefix("invoices/")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
