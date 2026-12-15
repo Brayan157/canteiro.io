@@ -136,6 +136,7 @@ public class CompanyDataPurgeService {
         for (String table : deletionOrder()) {
             deletedRows += jdbc.update("delete from " + table + " where company_id = :company", company);
         }
+        int auditEvents = anonymizeAudit(due.companyId());
         int users = anonymizeUsers(due.companyId());
         jdbc.update("update company set active = false, logo = null, updated_at = now() where id = :company", company);
         jdbc.update("""
@@ -146,20 +147,45 @@ public class CompanyDataPurgeService {
         audit.recordSystemAction(due.companyId(), AuditModule.PLATFORM, AuditAction.DEACTIVATE,
                 "CompanyDataPurge", due.companyId(), null,
                 Map.of("endedOn", due.endedOn().toString(), "retentionDays", String.valueOf(retention.retentionDays()),
-                        "deletedRows", String.valueOf(deletedRows), "anonymizedUsers", String.valueOf(users)),
+                        "deletedRows", String.valueOf(deletedRows), "anonymizedUsers", String.valueOf(users),
+                        "anonymizedAuditEvents", String.valueOf(auditEvents)),
                 Map.of("origin", "company-data-purge"));
         return true;
+    }
+
+    /** Módulos da auditoria que registram a relação comercial com o Canteiro: o conteúdo fica como prova. */
+    public static final Set<String> RETAINED_AUDIT_MODULES = Set.of("PLATFORM", "COMPANY");
+
+    /** Usuários que pertencem só a esta empresa (não são da plataforma nem de outra empresa). */
+    private static final String EXCLUSIVE_USERS = """
+            select cu.user_id from company_user cu join app_user u on u.id = cu.user_id
+            where cu.company_id = :company and u.user_type = 'COMPANY'
+              and not exists (select from company_user other where other.user_id = cu.user_id and other.company_id <> :company)
+              and not exists (select from platform_user p where p.user_id = cu.user_id)
+            """;
+
+    /**
+     * A auditoria fica (quem, o quê, módulo e quando), sem o conteúdo: dados antes e depois, nomes, referências e
+     * resumos saem. Nos módulos da relação comercial só sai o nome dos usuários anonimizados. A V131 só permite
+     * esvaziar esses campos, nunca apagar o registro ou trocar autor, ação ou data.
+     */
+    private int anonymizeAudit(UUID companyId) {
+        Map<String, Object> params = Map.of("company", companyId, "retained", RETAINED_AUDIT_MODULES);
+        int events = jdbc.update("""
+                update audit_event set before_data = null, after_data = null, metadata = '{}'::jsonb,
+                    entity_display_name = null, entity_display_reference = null, event_summary = null,
+                    actor_display_name = case when actor_type = 'COMPANY_USER' then null else actor_display_name end
+                where company_id = :company and module not in (:retained)
+                """, params);
+        jdbc.update("update audit_event set actor_display_name = null where actor_display_name is not null"
+                + " and actor_user_id in (" + EXCLUSIVE_USERS + ")", params);
+        return events;
     }
 
     /** Usuários só desta empresa: sem acesso, sem sessões e sem e-mail ou nome identificáveis. */
     private int anonymizeUsers(UUID companyId) {
         Map<String, Object> company = Map.of("company", companyId);
-        String exclusive = """
-                select cu.user_id from company_user cu join app_user u on u.id = cu.user_id
-                where cu.company_id = :company and u.user_type = 'COMPANY'
-                  and not exists (select from company_user other where other.user_id = cu.user_id and other.company_id <> :company)
-                  and not exists (select from platform_user p where p.user_id = cu.user_id)
-                """;
+        String exclusive = EXCLUSIVE_USERS;
         for (String table : List.of("refresh_token", "account_activation_token", "password_reset_token")) {
             jdbc.update("delete from " + table + " where user_id in (" + exclusive + ")", company);
         }

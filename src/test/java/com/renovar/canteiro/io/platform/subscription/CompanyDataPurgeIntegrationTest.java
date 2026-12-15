@@ -103,6 +103,9 @@ class CompanyDataPurgeIntegrationTest extends AbstractPostgresIntegrationTest {
             storage.store("invoices/" + t.company() + "/nf/anexo.pdf", bytes());
             storage.store("platform-charges/" + t.company() + "/comprovante.pdf", bytes());
         }
+        UUID employeeEvent = audit(ended, "EMPLOYEES", "Employee", "{\"compensationAmount\": 5400.00}", "Maria da Silva");
+        UUID chargeEvent = audit(ended, "PLATFORM", "PlatformCharge", "{\"amount\": 99.90}", "Mensalidade 11/2026");
+        UUID otherEvent = audit(active, "EMPLOYEES", "Employee", "{\"compensationAmount\": 3100.00}", "João Souza");
         long auditBefore = count("select count(*) from audit_event where company_id = ?", ended.company());
         long activeRows = tenantRows(active.company());
 
@@ -131,6 +134,19 @@ class CompanyDataPurgeIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals(1, count("""
                 select count(*) from audit_event where company_id = ? and entity_type = 'CompanyDataPurge'
                 """, ended.company()));
+        var employee = jdbc.queryForMap("select * from audit_event where id = ?", employeeEvent);
+        assertEquals(null, employee.get("after_data"));
+        assertEquals(null, employee.get("entity_display_name"));
+        assertEquals(null, employee.get("event_summary"));
+        assertEquals(null, employee.get("actor_display_name"));
+        assertEquals("{}", employee.get("metadata").toString());
+        assertEquals(ended.user(), employee.get("actor_user_id"));
+        assertEquals("UPDATE", employee.get("action"));
+        var charge = jdbc.queryForMap("select * from audit_event where id = ?", chargeEvent);
+        assertTrue(charge.get("after_data").toString().contains("99.90"), "Prova da cobrança do Canteiro fica");
+        assertEquals("Mensalidade 11/2026", charge.get("entity_display_name"));
+        assertEquals(null, charge.get("actor_display_name"), "Nome do usuário anonimizado sai");
+        assertEquals("João Souza", jdbc.queryForObject("select entity_display_name from audit_event where id = ?", String.class, otherEvent));
         assertNotNull(jdbc.queryForObject("select files_deleted_at from company_data_purge where company_id = ?",
                 Instant.class, ended.company()));
 
@@ -144,6 +160,29 @@ class CompanyDataPurgeIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals(0, purge.processDue().purged(), "A mesma empresa não é apagada duas vezes");
         // Fora da transação de exclusão, os gatilhos de imutabilidade continuam valendo.
         assertThrows(RuntimeException.class, () -> jdbc.update("delete from receivable where company_id = ?", active.company()));
+        assertThrows(RuntimeException.class, () -> jdbc.update("update audit_event set after_data = null where id = ?", otherEvent));
+        // Mesmo dentro da exclusão, a auditoria só pode ser esvaziada: nunca apagada nem reescrita.
+        for (String forbidden : List.of("delete from audit_event where id = ?",
+                "update audit_event set action = 'DEACTIVATE' where id = ?",
+                "update audit_event set occurred_at = now() - interval '1 day' where id = ?",
+                "update audit_event set entity_display_name = 'Outro nome' where id = ?")) {
+            assertThrows(RuntimeException.class, () -> transactions.executeWithoutResult(status -> {
+                jdbc.queryForObject("select set_config('canteiro.tenant_purge', 'on', true)", String.class);
+                jdbc.update(forbidden, otherEvent);
+            }), forbidden);
+        }
+        assertEquals("João Souza", jdbc.queryForObject("select entity_display_name from audit_event where id = ?", String.class, otherEvent));
+    }
+
+    private UUID audit(Tenant tenant, String module, String entityType, String afterData, String displayName) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into audit_event(id, company_id, actor_user_id, actor_type, module, action, entity_type, entity_id,
+                    after_data, metadata, occurred_at, actor_display_name, entity_display_name, event_summary)
+                values (?, ?, ?, 'COMPANY_USER', ?, 'UPDATE', ?, ?, ?::jsonb, '{"ip": "x"}'::jsonb, now(), 'Ana Gestora', ?, ?)
+                """, id, tenant.company(), tenant.user(), module, entityType, UUID.randomUUID(), afterData, displayName,
+                displayName + " alterado");
+        return id;
     }
 
     @Test

@@ -19,7 +19,7 @@ O prazo vem de `PLATFORM_SUBSCRIPTION_DATA_RETENTION_DAYS`: o padrão é 90 e o 
   - `subscription*`, `platform_charge*` e `platform_gateway_customer`;
   - `trust_unlock`, `company_subscription_access` e `company_onboarding_plan_selection`;
   - `company_user`, citado nos pedidos de cancelamento;
-  - `audit_event`;
+  - `audit_event`, anonimizado (ver abaixo);
   - `company_data_purge`, o registro da própria exclusão;
   - a pasta `platform-charges/{empresa}/`, com os comprovantes de mensalidade.
 - **Saem** todas as outras tabelas com `company_id`, inclusive as que forem criadas no futuro. Também saem:
@@ -37,6 +37,15 @@ O prazo vem de `PLATFORM_SUBSCRIPTION_DATA_RETENTION_DAYS`: o padrão é 90 e o 
 
   `deleteByPrefix` só aceita uma pasta que termina no ID da empresa. Os arquivos são apagados depois do commit. Se falharem, `files_deleted_at` fica nulo e o próximo ciclo tenta de novo.
 - **Cópias de segurança** não são editadas: a exclusão vale nelas quando elas vencem.
+
+## Auditoria anonimizada
+
+Os registros de auditoria ficam, mas sem conteúdo pessoal:
+
+- **Módulos operacionais** (todos, exceto `PLATFORM` e `COMPANY`): ficam autor (ID técnico), tipo de autor, ação, módulo, entidade (tipo e ID), data, origem e correlação. Saem dados antes e depois, metadados, nome e referência da entidade, resumo e nome do autor usuário da empresa.
+- **`PLATFORM` e `COMPANY`** (assinatura, mensalidades): o conteúdo fica como prova da relação comercial. Sai só o nome dos usuários anonimizados.
+
+A V131 troca a função `prevent_audit_event_mutation`. Na transação de exclusão, ela aceita apenas esvaziar esses campos. Apagar um registro ou alterar autor, ação, data, módulo, entidade ou origem continua proibido, inclusive dentro da exclusão (coberto pelo teste).
 
 ## Gatilhos de imutabilidade
 
