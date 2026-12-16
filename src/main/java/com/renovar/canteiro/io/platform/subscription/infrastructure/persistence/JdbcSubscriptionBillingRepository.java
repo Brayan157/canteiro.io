@@ -15,11 +15,12 @@ import org.springframework.stereotype.Repository;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -119,7 +120,7 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
                 on conflict (request_id) do nothing
                 """, Map.of("request", cancellation.requestId(), "company", cancellation.companyId(),
                 "subscription", cancellation.subscriptionId(), "effective", cancellation.effectiveOn(),
-                "recorded", Timestamp.from(now))) == 1;
+                "recorded", now.atOffset(ZoneOffset.UTC))) == 1;
     }
 
     @Override
@@ -221,7 +222,7 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
                 .addValue("note", value.note()).addValue("filename", value.proofFilename()).addValue("type", value.proofContentType())
                 .addValue("size", value.proofSize()).addValue("sha", value.proofSha256()).addValue("key", value.proofStorageKey())
                 .addValue("by", value.recordedByUserId()).addValue("synced", value.gatewaySynced())
-                .addValue("createdAt", Timestamp.from(value.createdAt())));
+                .addValue("createdAt", value.createdAt().atOffset(ZoneOffset.UTC)));
     }
 
     @Override
@@ -298,7 +299,7 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
-        Timestamp value = rs.getTimestamp(column);
+        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
         return value == null ? null : value.toInstant();
     }
 

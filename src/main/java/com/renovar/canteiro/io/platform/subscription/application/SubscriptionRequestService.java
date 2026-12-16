@@ -30,10 +30,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -174,7 +175,7 @@ public class SubscriptionRequestService {
                     request_type,period_start,period_end_exclusive,effective_on,plan_id,bundle_id,offer_name,plan_names,
                     plan_ids,feature_ids,previous_amount,monthly_amount,prorated_amount,charge_id,billing_period,annual_amount)
                 values(?,?,?,?,?,?,?,?,?,?,?,?,?::text[],?::uuid[],?::uuid[],?,?,?,?,?,?)
-                """, id, sub.id(), company, tenant.userId(), Timestamp.from(clock.instant()), body.type().name(),
+                """, id, sub.id(), company, tenant.userId(), clock.instant().atOffset(ZoneOffset.UTC), body.type().name(),
                 period.start(), period.end(), effective, offer.planId(), offer.bundleId(), offer.name(),
                 offer.plans().toArray(String[]::new), target.ids().toArray(UUID[]::new), target.features().toArray(UUID[]::new),
                 sub.quotedAmount(), offer.monthlyAmount() == null ? null : new BigDecimal(offer.monthlyAmount()),
@@ -294,7 +295,7 @@ public class SubscriptionRequestService {
         return jdbc.query("""
                 select * from subscription_service_request where company_id=? and subscription_id=? order by seq desc
                 """, (rs, row) -> new SubscriptionRequestResponse(rs.getObject("id", UUID.class), sub.id(),
-                Type.valueOf(rs.getString("request_type")), rs.getTimestamp("requested_at").toInstant(),
+                Type.valueOf(rs.getString("request_type")), rs.getObject("requested_at", OffsetDateTime.class).toInstant(),
                 rs.getDate("effective_on").toLocalDate(), rs.getString("offer_name"),
                 List.of((String[]) rs.getArray("plan_names").getArray()), money(rs.getBigDecimal("monthly_amount")),
                 money(rs.getBigDecimal("prorated_amount")), rs.getObject("charge_id", UUID.class),

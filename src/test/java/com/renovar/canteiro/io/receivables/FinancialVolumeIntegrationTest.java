@@ -62,6 +62,7 @@ import com.renovar.canteiro.io.receivables.domain.ContractBillingReportRepositor
 
 @AutoConfigureMockMvc
 class FinancialVolumeIntegrationTest extends AbstractPostgresIntegrationTest {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(FinancialVolumeIntegrationTest.class);
     private static final String BILLING = "/api/v1/company/billing-control/contracts";
     @Autowired private MockMvc mvc;
     @Autowired private CompanyRepository companies;
@@ -169,9 +170,9 @@ class FinancialVolumeIntegrationTest extends AbstractPostgresIntegrationTest {
                 com.renovar.canteiro.io.receivables.infrastructure.persistence.JpaReceivableRepository.class, "READ_FROM");
         String query = "select r.id, c.currency, r.due_on, r.original_amount, withholding.amount, cash.amount, credit.amount, r.status "
                 + from.replace(":company", "?") + " and r.due_on<=? and r.status not in ('CANCELLED','RENEGOTIATED')";
-        System.out.println("PRE1 plan " + phase);
+        LOG.info("PRE1 plan {}", phase);
         jdbc.queryForList("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) " + query, String.class, company, through)
-                .forEach(line -> System.out.println(line.replace(company.toString(), "<tenant>")));
+                .forEach(line -> LOG.info("{}", line.replace(company.toString(), "<tenant>")));
     }
 
     private void measureDue(Fixture f, String label) throws Throwable {
@@ -190,7 +191,7 @@ class FinancialVolumeIntegrationTest extends AbstractPostgresIntegrationTest {
         long bytes = bean.getCurrentThreadAllocatedBytes();
         long start = System.nanoTime();
         action.execute();
-        System.out.printf("PRE1 %s %d ms %d KiB%n", label, (System.nanoTime() - start) / 1000000,
+        LOG.info("PRE1 {} {} ms {} KiB", label, (System.nanoTime() - start) / 1000000,
                 (bean.getCurrentThreadAllocatedBytes() - bytes) / 1024);
     }
     private JsonNode call(UUID actor, MockHttpServletRequestBuilder request, Object body, int expected) throws Exception {

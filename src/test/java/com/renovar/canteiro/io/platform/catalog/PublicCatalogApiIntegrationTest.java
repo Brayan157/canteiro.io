@@ -46,7 +46,8 @@ class PublicCatalogApiIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Test
     void exposesOnlyActiveCatalogItemsWithPricesEffectiveTodayWithoutAuthentication() throws Exception {
-        LocalDate today = LocalDate.now();
+        // A API usa o relógio em UTC (ClockConfiguration).
+        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
         Plan plan = planRepository.save(Plan.create("ESSENTIAL", "Essential", "Base plan"));
         planPriceRepository.save(PlanPrice.create(plan.getId(), new BigDecimal("99.90"), today.minusDays(1), null));
         Plan unavailablePlan = planRepository.save(Plan.create("FUTURE", "Future", "Not yet available"));

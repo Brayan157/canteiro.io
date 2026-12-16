@@ -146,7 +146,7 @@ class CompanyOnboardingApiIntegrationTest extends AbstractPostgresIntegrationTes
         var initialSubscription = subscriptionRepository.findByCompanyId(companyId).getFirst();
         assertEquals(SubscriptionStatus.PENDING_ACTIVATION, initialSubscription.getStatus());
         assertEquals(new BigDecimal("149.90"), initialSubscription.getQuotedAmount());
-        assertEquals(LocalDate.now(), initialSubscription.getPricingEffectiveDate());
+        assertEquals(LocalDate.now(java.time.ZoneOffset.UTC), initialSubscription.getPricingEffectiveDate());
         var subscriptionItem = subscriptionItemRepository.findBySubscriptionId(initialSubscription.getId()).getFirst();
         assertEquals(plan.getId(), subscriptionItem.getPlanId());
         assertEquals(plan.getCode(), subscriptionItem.getPlanCode());

@@ -13,8 +13,9 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,13 +49,13 @@ public class JdbcReceiptDocumentRepository implements ReceiptDocumentRepository 
                 values (:id, :company, :label, :bank, :branch, :account, true, :createdAt)
                 """, new MapSqlParameterSource("id", account.id()).addValue("company", account.companyId())
                 .addValue("label", account.label()).addValue("bank", account.bankName()).addValue("branch", account.branch())
-                .addValue("account", account.accountNumber()).addValue("createdAt", Timestamp.from(account.createdAt())));
+                .addValue("account", account.accountNumber()).addValue("createdAt", account.createdAt().atOffset(ZoneOffset.UTC)));
     }
 
     @Override
     public boolean deactivateBankAccount(UUID companyId, UUID bankAccountId, Instant at) {
         return jdbc.update("update company_bank_account set active=false, deactivated_at=:at where company_id=:company and id=:id and active",
-                new MapSqlParameterSource("company", companyId).addValue("id", bankAccountId).addValue("at", Timestamp.from(at))) == 1;
+                new MapSqlParameterSource("company", companyId).addValue("id", bankAccountId).addValue("at", at.atOffset(ZoneOffset.UTC))) == 1;
     }
 
     @Override
@@ -86,7 +87,7 @@ public class JdbcReceiptDocumentRepository implements ReceiptDocumentRepository 
                 .addValue("settlement", value.settlementId()).addValue("filename", value.originalFilename())
                 .addValue("type", value.contentType()).addValue("size", value.contentSize()).addValue("sha", value.sha256())
                 .addValue("key", value.storageKey()).addValue("by", value.uploadedBy())
-                .addValue("createdAt", Timestamp.from(value.createdAt())));
+                .addValue("createdAt", value.createdAt().atOffset(ZoneOffset.UTC)));
     }
 
     @Override
@@ -152,7 +153,7 @@ public class JdbcReceiptDocumentRepository implements ReceiptDocumentRepository 
             rs.getObject("uploaded_by", UUID.class), instant(rs, "created_at"));
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
-        Timestamp value = rs.getTimestamp(column);
+        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
         return value == null ? null : value.toInstant();
     }
 }

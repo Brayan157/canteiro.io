@@ -12,9 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -61,7 +62,7 @@ class OwnerMfaService {
         jdbc.update("""
                 update platform_owner_mfa set challenge_hash=?,expires_at=?,remember_access=?,password_fingerprint=?
                 where user_id=?
-                """, attempts.key(token), Timestamp.from(expires), remember, attempts.key(user.getPasswordHash()), id);
+                """, attempts.key(token), expires.atOffset(ZoneOffset.UTC), remember, attempts.key(user.getPasswordHash()), id);
         event(id, AuditAction.UPDATE, enabled ? "CHALLENGE" : "SETUP_STARTED");
         return new MfaChallengeResponse(token, expires,
                 enabled ? MfaChallengeResponse.Step.VERIFY : MfaChallengeResponse.Step.SETUP, secret, codes);
@@ -87,7 +88,7 @@ class OwnerMfaService {
                 where m.user_id=? and m.challenge_hash=? and u.status='ACTIVE' and u.user_type='PLATFORM'
                 for update of m,u
                 """, (rs,n) -> new Factor(rs.getObject(1, UUID.class), rs.getBytes(2), rs.getBoolean(3),
-                rs.getLong(4), rs.getBoolean(5), rs.getString(6), rs.getTimestamp(7).toInstant()), id, hash);
+                rs.getLong(4), rs.getBoolean(5), rs.getString(6), rs.getObject(7, OffsetDateTime.class).toInstant()), id, hash);
         if (rows.isEmpty()) return null;
         Factor factor = rows.getFirst();
         User user = users.findById(id).orElseThrow();
