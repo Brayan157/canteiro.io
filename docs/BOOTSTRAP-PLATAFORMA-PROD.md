@@ -20,11 +20,15 @@ BOOTSTRAP_OWNER_EMAIL=<endereço verificado>
 
 Se o envio falhar durante a partida, a transação é revertida. Corrija a configuração antes de repetir. O SMTP é externo à transação e pode entregar um link inválido se o commit falhar. Se a conta já estiver pendente e o convite expirar ou não chegar, use `POST /api/v1/auth/activation/resend` com o campo `email`. O reenvio substitui o convite anterior.
 
+## Ensaio validado
+
+Em 16/12/2026 o roteiro acima foi ensaiado ponta a ponta numa cópia isolada (perfil `prod`, banco vazio com as 132 migrations, caixa de e-mail de teste): um único convite, ativação pela tela, cadastro do autenticador com os oito códigos, código errado recusado, entrada na área da plataforma, cadastro do plano com preço e consulta pública do catálogo. Também foram conferidos: reiniciar com as variáveis ainda ligadas não cria nada nem reenvia convite; reiniciar sem elas mantém o login com segundo fator; configurar outro e-mail com um dono existente impede a API de subir; um único evento de auditoria de criação.
+
 ## Configurar a oferta aprovada
 
 Use a sessão do dono e JSON. O suporte não administra o catálogo. Não reutilize valores do perfil local. Obtenha códigos, nomes, escopo, preços e vigências aprovados pela Diretoria antes de cadastrar.
 
 1. Envie `POST /api/v1/platform/catalog/plans` com `code`, `name` e, se aplicável, `description`. Guarde o `id` devolvido.
 2. Para módulos, cadastre em `POST /api/v1/platform/catalog/features` com `code`, `type` igual a `MODULE` e `name`. Vincule pelo campo `featureId` em `POST /api/v1/platform/catalog/plans/{planId}/features`.
-3. Envie `POST /api/v1/platform/catalog/plans/{planId}/prices` com `amount` como texto decimal com ponto e duas casas, `validFrom` em `AAAA-MM-DD` e `validUntil` opcional. Não sobreponha vigências. Para pacotes aprovados, crie em `POST /api/v1/platform/catalog/bundles`, associe cada `planId` em `POST /api/v1/platform/catalog/bundles/{bundleId}/plans` e configure o preço da combinação em `POST /api/v1/platform/catalog/bundles/{bundleId}/prices`.
+3. Envie `POST /api/v1/platform/catalog/plans/{planId}/prices` com `amount` como texto decimal com ponto e duas casas, `validFrom` em `AAAA-MM-DD` e `validUntil` opcional. Para oferecer também o pagamento anual, envie no mesmo preço `annualAmount`, no mesmo formato (por exemplo `amount` `197.00` e `annualAmount` `1970.00`). Não sobreponha vigências. Para pacotes aprovados, crie em `POST /api/v1/platform/catalog/bundles`, associe cada `planId` em `POST /api/v1/platform/catalog/bundles/{bundleId}/plans` e configure o preço da combinação em `POST /api/v1/platform/catalog/bundles/{bundleId}/prices`.
 4. Consulte `GET /api/v1/catalog` sem autenticação. Confira `effectiveOn`, códigos, composição, valores e vigências. Só libere o onboarding quando pelo menos um plano ativo com preço vigente estiver disponível. Um preço futuro não disponibiliza o plano hoje.
