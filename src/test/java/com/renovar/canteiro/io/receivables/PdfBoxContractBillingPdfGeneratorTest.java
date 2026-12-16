@@ -130,9 +130,10 @@ class PdfBoxContractBillingPdfGeneratorTest {
         var output=new ByteArrayOutputStream();new PdfBoxContractBillingPdfGenerator().write(data,source,output);
         try(var pdf=Loader.loadPDF(output.toByteArray())) {
             var stripper=new PDFTextStripper();stripper.setSortByPosition(true);String text=stripper.getText(pdf);
-            assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-1.*?500,00\\s+500,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
-            assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-2.*?250,00\\s+250,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
-            assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-3.*?250,00\\s+0,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
+            assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-1.*?R\\$ 500,00\\s+R\\$ 500,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
+            assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-2.*?R\\$ 250,00\\s+R\\$ 250,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
+            assertTrue(java.util.regex.Pattern.compile("NF-SINTETICA-3.*?R\\$ 250,00\\s+R\\$ 0,00",java.util.regex.Pattern.DOTALL).matcher(text).find(),text);
+            assertFalse(java.util.regex.Pattern.compile("\\d,\\d{2}").matcher(text.replaceAll("R\\$ -?[\\d.]+,\\d{2}","")).find(),"valor sem R$: "+text);
             assertFalse(text.contains("Total NF serviço"));assertFalse(text.contains("Total recebido em dinheiro"));assertTrue(text.contains("1/2027"));
             assertTrue(text.contains("01/02/2026"),text);assertFalse(text.contains("2026-02-01"),text);
             assertTrue(text.contains("Gerado em: 29/10/2026 09:00"),text);

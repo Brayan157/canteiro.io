@@ -103,8 +103,8 @@ class PlatformChargeNoticeDeliveryPersistenceIntegrationTest extends AbstractPos
         verify(smtpCapture, times(2)).send(messages.capture());
         SimpleMailMessage sent = messages.getValue();
         assertEquals(companyRepository.findById(charge.getCompanyId()).orElseThrow().getEmail(), sent.getTo()[0]);
-        assertTrue(sent.getText().contains("99.90"));
-        assertTrue(sent.getText().contains(charge.getDueDate().toString()));
+        assertTrue(sent.getText().contains("R$ 99,90"), sent.getText());
+        assertTrue(sent.getText().contains(charge.getDueDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))), sent.getText());
     }
 
     @Test

@@ -180,9 +180,14 @@ public class PdfBoxContractBillingPdfGenerator implements ContractBillingPdfGene
                 } finally {reader.dispose();}
             } catch(IOException|RuntimeException ignored){return null;}
         }
-        String money(BigDecimal amount){return amount==null?"Indisponível":format.format(amount);}
+        /** Valor com o símbolo da moeda oficial do contrato (R$ 902.222,22), nunca o número solto. */
+        String money(BigDecimal amount){
+            if(amount==null) return "Indisponível";
+            return data!=null&&data.currency()!=null?money(amount,data.currency()):format.format(amount);
+        }
         String money(BigDecimal amount, CurrencyCode currency) {
-            return (amount.signum() < 0 ? "-" : "") + currency.getSymbol() + " " + money(amount.abs());
+            if(amount==null) return "Indisponível";
+            return (amount.signum() < 0 ? "-" : "") + currency.getSymbol() + " " + format.format(amount.abs());
         }
         void matrix(List<Column> columns,int offset) throws IOException {
             matrixColumns=columns;matrixOffset=offset;section="SERVIÇOS - PARCELAS "+(columns.isEmpty()?"nenhuma":(offset+1)+" a "+(offset+columns.size()));

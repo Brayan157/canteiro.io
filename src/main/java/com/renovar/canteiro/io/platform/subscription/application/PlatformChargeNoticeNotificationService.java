@@ -9,8 +9,13 @@ import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeReposi
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.List;
 
 @Service
@@ -51,11 +56,16 @@ public class PlatformChargeNoticeNotificationService {
         return new EmailNotification(
                 notice.getRecipientEmail(),
                 subjectFor(notice.getNoticeType()),
-                "A cobranca da sua assinatura no valor de R$ " + charge.getAmount().toPlainString()
-                        + " venceu em " + charge.getDueDate() + ".\n\n"
+                "A cobranca da sua assinatura no valor de " + brl(charge.getAmount())
+                        + " venceu em " + charge.getDueDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ".\n\n"
                         + messageFor(notice.getNoticeType()) + "\n\n"
                         + "Regularize a cobranca para manter o acesso completo ao Canteiro.io."
         );
+    }
+
+    /** Mensalidade da plataforma é sempre em reais: R$ 1.970,00. */
+    static String brl(BigDecimal amount) {
+        return "R$ " + new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.forLanguageTag("pt-BR"))).format(amount);
     }
 
     private String subjectFor(PlatformChargeNoticeType noticeType) {
