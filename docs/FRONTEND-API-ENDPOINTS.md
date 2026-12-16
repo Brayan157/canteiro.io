@@ -258,14 +258,14 @@ Base por obra: `/api/v1/company/works/{workId}/diary`. O backend deriva a empres
 
 | Operação | Caminho | Acesso |
 |---|---|---|
-| Consultar fuso | GET `/time-zone` | `READ` e concessão `READ` |
+| Consultar fuso | GET `/time-zone` | `READ` e concessão `READ`. Obra sem fuso configurado responde `204` sem corpo. |
 | Configurar fuso IANA | PUT `/time-zone` | `WORKFORCE.MANAGE_USERS`. O fuso fica fixo após o primeiro diário efetivo. |
-| Consultar diário do dia | GET `/{date}` | `READ` e concessão `READ` |
+| Consultar diário do dia | GET `/{date}` | `READ` e concessão `READ`. Dia ainda sem diário (inclusive com solicitação pendente) responde `204` sem corpo; `404` fica para obra fora do alcance. Data futura não pode ser criada (`400`). |
 | Selecionar equipe | GET `/{date}/employees` | Mesma leitura, com nome e ID operacionais. Candidatos avulsos exigem concessão `REGISTER_OCCASIONAL`. |
 | Ler totais oficiais | GET `/time-summary?from=...&through=...` | Mesma leitura. Soma em minutos por funcionário e serviço, com datas inclusivas. |
 | Ler revisões | GET `/{date}/revisions` e `/{date}/revisions/{revision}` | Mesma leitura. A lista usa limite e cursor exclusivo `before`. |
 | Consultar auditoria da obra | GET `/audit` | Mesma leitura e `AUDIT.READ`. Cada evento retorna `actorDisplayName` com a identificação segura e mantém `actorId`. A lista global de auditoria omite eventos do Diário, cujo acesso depende da obra. |
-| Criar ou corrigir | POST ou PUT `/{date}` | Alçada de criação ou edição e concessão `CREATE` ou `UPDATE`. |
+| Criar ou corrigir | POST ou PUT `/{date}` | Alçada de criação ou edição e concessão `CREATE` ou `UPDATE`. A data não pode ser futura no fuso da obra. Na fila de aprovações, a solicitação aparece como “Diário de dd/mm/aaaa · obra”. |
 | Fechar ou reabrir | POST `/{date}/close` ou `/{date}/reopen` | Alçada de edição e concessão específica `CLOSE` ou `REOPEN`. |
 
 `date`, `from` e `through` são datas locais `YYYY-MM-DD`. Cada comando informa um UUID `operationId`. Uma correção envia a revisão atual em `expectedRevision`, o motivo e as coleções completas de atividades e ocorrências. A atividade pode ser geral ou apontar o `serviceId` pertencente à obra. A contribuição envia um ID estável e `employeeId`, com `minutes` em inteiro positivo ou `start` e `end` completos com deslocamento da obra. Participação avulsa informa `occasionalReason`. O fechamento e a reabertura enviam a versão e motivo, sem coleções. Um fechamento sem execução explícita informa `noExecutionReason`.

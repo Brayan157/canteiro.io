@@ -17,9 +17,13 @@ import com.renovar.canteiro.io.shared.domain.CurrencyCode;
 import com.renovar.canteiro.io.works.domain.WorkRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,6 +48,7 @@ public class ChangeRequestPresentationService {
     private final ReceivableRepository receivables;
     private final WorkRepository works;
     private final SupplierRepository suppliers;
+    private final ObjectMapper mapper;
 
     public ChangeRequestListItem present(ChangeRequest request) {
         Map<String, Object> previous = safePayload(request, previousPayload(request));
@@ -227,7 +232,7 @@ public class ChangeRequestPresentationService {
                 .orElseGet(() -> new ChangeRequestRequesterProjection(
                         request.getRequesterUserId(),
                         userRepository.findById(request.getRequesterUserId())
-                                .map(user -> safeText(user.getEmail(), "Usuário da empresa"))
+                                .map(user -> safeText(user.getDisplayName(), safeText(user.getEmail(), "Usuário da empresa")))
                                 .orElse(HISTORICAL),
                         null,
                         null
@@ -244,9 +249,27 @@ public class ChangeRequestPresentationService {
             case PAYABLES -> "PayableCreation".equals(request.getEntityType())
                     ? payableCreationTitle(request.getSnapshot().proposedData().values())
                     : entityTitle(request.getSnapshot().proposedData().values(), previousPayload(request));
+            case WORK_DIARY -> diaryTitle(request);
             default -> entityTitle(request.getSnapshot().proposedData().values(), previousPayload(request));
         };
         return new ChangeRequestEntityProjection(request.getEntityType(), request.getEntityId(), displayName);
+    }
+
+    /** O aprovador precisa saber de qual dia e obra é o diário, inclusive quando ele ainda não existe. */
+    private String diaryTitle(ChangeRequest request) {
+        if (!(request.getSnapshot().proposedData().values().get("command") instanceof String command)) {
+            return HISTORICAL;
+        }
+        try {
+            JsonNode node = mapper.readTree(command);
+            LocalDate date = LocalDate.parse(node.path("date").asString());
+            String work = works.findByIdAndCompanyId(UUID.fromString(node.path("workId").asString()), request.getCompanyId())
+                    .map(found -> safeText(found.getName(), null)).orElse(null);
+            String day = "Diário de " + date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            return work == null ? day : day + " · " + work;
+        } catch (JacksonException | DateTimeParseException | IllegalArgumentException exception) {
+            return HISTORICAL;
+        }
     }
 
     private String employeeDisplayName(ChangeRequest request, Map<String, Object> proposedSummary) {

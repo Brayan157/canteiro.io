@@ -1221,6 +1221,9 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
                 .andExpect(status().isNotFound());
         mvc.perform(get(diaryPath(sameTenantElsewhere)).with(jwt().jwt(token -> token.subject(first.userId().toString()))))
                 .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/company/works/" + first.workId() + "/diary/" + FIRST_DAY.minusDays(1))
+                        .with(jwt().jwt(token -> token.subject(first.userId().toString()))))
+                .andExpect(status().isNoContent());
 
         String transition = json.writeValueAsString(Map.of("operationId", UUID.randomUUID(), "expectedRevision", 0, "reason", "Conferido"));
         mvc.perform(post(path + "/close").with(jwt().jwt(token -> token.subject(first.userId().toString())))
@@ -1390,10 +1393,15 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
                 .contentType("application/json").content(body)).andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
         String approval = "/api/v1/company/change-requests/" + json.readTree(pending).get("changeRequestId").asText() + "/approve";
         mvc.perform(get(path).with(jwt().jwt(token -> token.subject(requester.userId().toString()))))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNoContent());
         mvc.perform(post(approval).with(jwt().jwt(token -> token.subject(reviewer.userId().toString())))
                 .contentType("application/json").content("{}")).andExpect(status().isNotFound());
         grantDiaryOperations(reviewer.companyId(), reviewer.workId(), reviewer.userId(), WorkOperation.APPROVE);
+        grantRolePermissions(reviewer, "AUDIT", "READ");
+        grantDiaryOperations(reviewer.companyId(), reviewer.workId(), reviewer.userId(), WorkOperation.READ);
+        mvc.perform(get("/api/v1/company/change-requests?status=PENDING").with(jwt().jwt(token -> token.subject(reviewer.userId().toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].entity.displayName").value(org.hamcrest.Matchers.startsWith("Diário de 01/10/2026")));
         mvc.perform(post(approval).with(jwt().jwt(token -> token.subject(reviewer.userId().toString())))
                 .contentType("application/json").content("{}")).andExpect(status().isOk());
         mvc.perform(get(path).with(jwt().jwt(token -> token.subject(requester.userId().toString()))))

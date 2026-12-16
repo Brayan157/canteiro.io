@@ -55,8 +55,11 @@ public class WorkDiaryController {
 
     @GetMapping("/time-zone")
     @Operation(operationId = "getWorkDiaryTimeZone", summary = "Read the authorized work time zone")
-    public ZoneResponse timeZone(@PathVariable UUID workId) {
-        return new ZoneResponse(diaries.zone(workId));
+    @ApiResponse(responseCode = "200", description = "Configured time zone")
+    @ApiResponse(responseCode = "204", description = "The work has no time zone yet")
+    public ResponseEntity<ZoneResponse> timeZone(@PathVariable UUID workId) {
+        return diaries.findZone(workId).map(zone -> ResponseEntity.ok(new ZoneResponse(zone)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @GetMapping("/{date}/employees")
@@ -97,9 +100,12 @@ public class WorkDiaryController {
 
     @GetMapping("/{date}")
     @Operation(operationId = "getWorkDiary", summary = "Read the effective diary for the work date")
-    public WorkDiaryResponse read(@PathVariable UUID workId,
-                                  @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return WorkDiaryResponse.from(diaries.read(workId, date));
+    @ApiResponse(responseCode = "200", description = "Diary of the date")
+    @ApiResponse(responseCode = "204", description = "No diary was created for the date yet")
+    public ResponseEntity<WorkDiaryResponse> read(@PathVariable UUID workId,
+                                                  @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return diaries.findCurrent(workId, date).map(diary -> ResponseEntity.ok(WorkDiaryResponse.from(diary)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @GetMapping("/{date}/revisions")

@@ -51,6 +51,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -95,17 +96,18 @@ public class WorkDiaryService {
         return zoneId;
     }
 
+    /** Dia ainda sem diário é um estado normal da tela: devolve vazio, sem erro. Obra fora do alcance continua 404. */
     @Transactional(readOnly = true)
-    public WorkDiary read(UUID workId, LocalDate date) {
+    public Optional<WorkDiary> findCurrent(UUID workId, LocalDate date) {
         TenantContext tenant = requireRead(workId);
-        return current(tenant.companyId(), workId, date);
+        return diaries.findCurrent(tenant.companyId(), workId, date);
     }
 
+    /** Obra sem fuso configurado devolve vazio; obra fora do alcance continua 404. */
     @Transactional(readOnly = true)
-    public String zone(UUID workId) {
+    public Optional<String> findZone(UUID workId) {
         TenantContext tenant = requireRead(workId);
-        return diaries.findZone(tenant.companyId(), workId).map(ZoneId::getId)
-                .orElseThrow(WorkDiaryService::notFound);
+        return diaries.findZone(tenant.companyId(), workId).map(ZoneId::getId);
     }
 
     @Transactional(readOnly = true)
