@@ -138,6 +138,6 @@ class AccountActivationIntegrationTest extends AbstractPostgresIntegrationTest {
         Subscription trialSubscription = subscriptionRepository.findById(pendingSubscription.getId()).orElseThrow();
         assertEquals(SubscriptionStatus.TRIAL, trialSubscription.getStatus());
         assertEquals(LocalDate.now(ZoneOffset.UTC), trialSubscription.getTrialStartedOn());
-        assertEquals(LocalDate.now(ZoneOffset.UTC).plusDays(30), trialSubscription.getTrialEndsOn());
+        assertEquals(LocalDate.now(ZoneOffset.UTC).plusDays(14), trialSubscription.getTrialEndsOn());
     }
 }

@@ -111,7 +111,7 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
                 "assinante-" + UUID.randomUUID() + "@example.com", null, null, null));
         Subscription subscription = Subscription.create(company.getId(), new CatalogPriceQuote(Set.of(UUID.randomUUID()), new BigDecimal("99.90"),
                 today.minusDays(30), CatalogPricingSource.INDIVIDUAL_PLANS, null));
-        subscription.startTrial(today.minusDays(30));
+        subscription.startTrial(today.minusDays(Subscription.TRIAL_DAYS));
         subscription.advanceTrial(today);
         subscription = subscriptions.save(subscription);
         assertEquals(SubscriptionStatus.AWAITING_PAYMENT, subscription.getStatus());
@@ -224,7 +224,7 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
         assertTrue(history.path("canManage").asBoolean());
         assertTrue(history.path("canCancel").asBoolean());
         String end = history.path("periodEndExclusive").asText();
-        assertEquals(LocalDate.now(clock).plusDays(30).toString(),end);
+        assertEquals(LocalDate.now(clock).plusDays(14).toString(),end);
         assertFalse(call(staff,get(company),200).path("canManage").asBoolean());
         String change = upgrade(a,offer(history,second));
         call(staff,postJson(company,change),403);
@@ -598,7 +598,7 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
                 UUID.randomUUID()+"@example.test",null,null,null));
         var sub = Subscription.create(company.getId(),new CatalogPriceQuote(Set.of(plan),new BigDecimal("99.90"),
                 LocalDate.now(clock),CatalogPricingSource.INDIVIDUAL_PLANS,null));
-        sub.startTrial(LocalDate.now(clock).minusDays(paid ? 37 : 0));
+        sub.startTrial(LocalDate.now(clock).minusDays(paid ? Subscription.TRIAL_DAYS + 7 : 0));
         if (paid) sub.advanceTrial(LocalDate.now(clock));
         sub = subscriptions.save(sub);
         jdbc.update("""

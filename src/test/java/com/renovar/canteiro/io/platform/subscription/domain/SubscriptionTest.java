@@ -43,16 +43,29 @@ class SubscriptionTest {
     }
 
     @Test
-    void startsTrialForThirtyDaysAndMovesToAwaitingPaymentOnItsEndDate() {
+    void keepsTrialsStartedWithThirtyDaysAndRejectsOtherLengths() {
+        LocalDate startedOn = LocalDate.of(2026, 8, 12);
+        Subscription legacy = Subscription.rehydrate(UUID.randomUUID(), UUID.randomUUID(), SubscriptionStatus.TRIAL,
+                new BigDecimal("99.90"), CatalogPricingSource.INDIVIDUAL_PLANS, null, startedOn, startedOn,
+                startedOn.plusDays(30), null, null);
+        assertEquals(false, legacy.advanceTrial(LocalDate.of(2026, 9, 10)));
+        assertEquals(true, legacy.advanceTrial(LocalDate.of(2026, 9, 11)));
+        assertThrows(IllegalArgumentException.class, () -> Subscription.rehydrate(UUID.randomUUID(), UUID.randomUUID(),
+                SubscriptionStatus.TRIAL, new BigDecimal("99.90"), CatalogPricingSource.INDIVIDUAL_PLANS, null, startedOn,
+                startedOn, startedOn.plusDays(20), null, null));
+    }
+
+    @Test
+    void startsTrialForFourteenDaysAndMovesToAwaitingPaymentOnItsEndDate() {
         Subscription subscription = Subscription.create(UUID.randomUUID(), individualPlanQuote());
         LocalDate startedOn = LocalDate.of(2026, 8, 12);
 
         assertEquals(true, subscription.startTrial(startedOn));
         assertEquals(SubscriptionStatus.TRIAL, subscription.getStatus());
         assertEquals(startedOn, subscription.getTrialStartedOn());
-        assertEquals(LocalDate.of(2026, 9, 11), subscription.getTrialEndsOn());
-        assertEquals(false, subscription.advanceTrial(LocalDate.of(2026, 9, 10)));
-        assertEquals(true, subscription.advanceTrial(LocalDate.of(2026, 9, 11)));
+        assertEquals(LocalDate.of(2026, 8, 26), subscription.getTrialEndsOn());
+        assertEquals(false, subscription.advanceTrial(LocalDate.of(2026, 8, 25)));
+        assertEquals(true, subscription.advanceTrial(LocalDate.of(2026, 8, 26)));
         assertEquals(SubscriptionStatus.AWAITING_PAYMENT, subscription.getStatus());
     }
 

@@ -12,6 +12,11 @@ import java.util.UUID;
 
 @Getter
 public final class Subscription {
+    /** Dias de teste grátis de quem ativa a conta. */
+    public static final int TRIAL_DAYS = 14;
+    /** Prazo das assinaturas que entraram em teste antes da redução para 14 dias. */
+    private static final int LEGACY_TRIAL_DAYS = 30;
+
 
     private final UUID id;
     private final UUID companyId;
@@ -108,7 +113,7 @@ public final class Subscription {
         }
         status = SubscriptionStatus.TRIAL;
         trialStartedOn = startedOn;
-        trialEndsOn = startedOn.plusDays(30);
+        trialEndsOn = startedOn.plusDays(TRIAL_DAYS);
         return true;
     }
 
@@ -182,8 +187,9 @@ public final class Subscription {
             throw new IllegalArgumentException("Uma assinatura pendente não pode ter datas de teste.");
         }
         if (status != SubscriptionStatus.PENDING_ACTIVATION
-                && (trialStartedOn == null || trialEndsOn == null || !trialEndsOn.equals(trialStartedOn.plusDays(30)))) {
-            throw new IllegalArgumentException("A assinatura em teste precisa manter os 30 dias de teste.");
+                && (trialStartedOn == null || trialEndsOn == null || !(trialEndsOn.equals(trialStartedOn.plusDays(TRIAL_DAYS))
+                        || trialEndsOn.equals(trialStartedOn.plusDays(LEGACY_TRIAL_DAYS))))) {
+            throw new IllegalArgumentException("A assinatura em teste precisa manter o prazo de teste contratado.");
         }
     }
 }

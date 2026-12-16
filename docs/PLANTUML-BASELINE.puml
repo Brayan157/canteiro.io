@@ -528,7 +528,7 @@ note bottom of AuditEvent
 end note
 
 note bottom of PlatformCharge
-  Trial: 30 dias.
+  Trial: 14 dias (30 nas assinaturas anteriores a 16/12/2026).
   Vencida: consulta.
   D+5: inadimplente em consulta.
   D+10: bloqueio total.

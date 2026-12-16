@@ -93,12 +93,12 @@ class SubscriptionSnapshotPersistenceIntegrationTest extends AbstractPostgresInt
 
         subscription.startTrial(LocalDate.of(2026, 8, 12));
         Subscription trialSubscription = subscriptionRepository.save(subscription);
-        trialSubscription.advanceTrial(LocalDate.of(2026, 9, 11));
+        trialSubscription.advanceTrial(LocalDate.of(2026, 8, 26));
         Subscription awaitingPaymentSubscription = subscriptionRepository.save(trialSubscription);
 
         assertEquals(SubscriptionStatus.AWAITING_PAYMENT, awaitingPaymentSubscription.getStatus());
         assertEquals(LocalDate.of(2026, 8, 12), awaitingPaymentSubscription.getTrialStartedOn());
-        assertEquals(LocalDate.of(2026, 9, 11), awaitingPaymentSubscription.getTrialEndsOn());
+        assertEquals(LocalDate.of(2026, 8, 26), awaitingPaymentSubscription.getTrialEndsOn());
         assertEquals(new BigDecimal("219.90"), awaitingPaymentSubscription.getQuotedAmount());
     }
 }

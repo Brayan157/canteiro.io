@@ -59,7 +59,7 @@ class SubscriptionTrialServiceTest {
         verify(subscriptionRepository).save(savedSubscription.capture());
         assertEquals(SubscriptionStatus.TRIAL, savedSubscription.getValue().getStatus());
         assertEquals(LocalDate.of(2026, 8, 12), savedSubscription.getValue().getTrialStartedOn());
-        assertEquals(LocalDate.of(2026, 9, 11), savedSubscription.getValue().getTrialEndsOn());
+        assertEquals(LocalDate.of(2026, 8, 26), savedSubscription.getValue().getTrialEndsOn());
     }
 
     @Test

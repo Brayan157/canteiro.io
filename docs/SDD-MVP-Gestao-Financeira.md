@@ -68,7 +68,7 @@ O frontend será um projeto separado no futuro e consumirá a API REST Spring. E
    - empresas assinantes;
    - catálogo de planos/módulos cumulativos;
    - regras de preço para combinações de planos;
-   - período de teste de 30 dias;
+   - período de teste de 14 dias (as assinaturas que entraram em teste antes de 16/12/2026 mantêm 30 dias);
    - assinaturas, cobranças, inadimplência, desbloqueios de confiança e cortesias temporárias;
    - usuários de suporte da plataforma.
 
@@ -532,7 +532,7 @@ Implementação: F06-20/21; [contrato para o frontend](FRONTEND-SUPPLIER-CONTACT
 2. O onboarding é público e não exige aceite manual da plataforma: cria o proprietário pendente, o papel administrativo inicial, as seleções de plano e um token de ativação enviado por e-mail. A ativação define a senha do proprietário e libera seu login; não é aprovação da Company.
 3. Planos são cumulativos. A precificação usa pacotes de combinação configurados pelo proprietário, para que combinações como Plano 1 + Plano 2 tenham preço promocional sem alterar preços individuais.
 4. Cada contratação mantém foto do preço, desconto, composição e vigência para preservar histórico.
-5. O período de teste é de 30 dias, iniciado quando o proprietário inicial ativa a conta pelo token. Ao fim do trial, a assinatura passa para aguardando pagamento; a cobrança e a liberação por pagamento são tratadas pelo fluxo de gateway posterior.
+5. O período de teste é de 14 dias (30 dias para as assinaturas que entraram em teste antes de 16/12/2026), iniciado quando o proprietário inicial ativa a conta pelo token. Ao fim do trial, a assinatura passa para aguardando pagamento; a cobrança e a liberação por pagamento são tratadas pelo fluxo de gateway posterior.
 6. A integração é encapsulada pela porta `PaymentGateway`, com criação neutra de pagador, solicitação de cobrança contendo chave de idempotência e resultado normalizado. O adapter inicial usa HTTP contra o sandbox do Asaas, isolado na infraestrutura e habilitado somente por configuração; nenhum contrato do domínio depende de DTO ou SDK do provedor. O Asaas suporta cobranças por boleto, Pix e cartão de crédito, além de webhooks de cobrança. O cartão pode ser cobrado automaticamente; Pix e boleto têm geração recorrente de cobrança, mas o pagador realiza o pagamento. Veja a documentação oficial do Asaas: https://docs.asaas.com/docs/faq-assinaturas
 7. Webhooks chegam como payload bruto e cabeçalhos; o adapter verifica a autenticidade antes de traduzi-los para eventos neutros. Somente o evento neutro já autenticado é persistido em `PaymentGatewayEvent`, que registra origem, identificadores externos, tipo, ocorrência, recebimento, atributos e estado de processamento. A idempotência usa código neutro do provedor + identificador externo do evento, combinando bloqueio transacional e constraint única; a mesma chave com conteúdo diferente é rejeitada. O endpoint responde rapidamente após a persistência. Eventos `RECEIVED` e `FAILED` são reprocessados em lote respeitando intervalo de retry; cobranças abertas são reconciliadas periodicamente por consulta pontual ao gateway. Atualizações concorrentes usam lock e versão otimista, eventos antigos não regridem estado mais recente, e transições automáticas geram auditoria com ator `SYSTEM`.
 8. A regra de inadimplência é:
