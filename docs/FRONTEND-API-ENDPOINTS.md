@@ -443,6 +443,11 @@ Base: `/api/v1/company/employees`
 | POST | `/{employeeId}/photo` | `multipart/form-data`, campo `file` | `{ photoUrl }` | `200` |
 | GET | `/{employeeId}/photo` | — | bytes da imagem | `200` |
 | DELETE | `/{employeeId}/photo` | — | — | `204` |
+| GET | `/import/template` | — | modelo `.xlsx` (aba Funcionários e aba Instruções) | `200`; exige `EMPLOYEES.CREATE_DIRECT` |
+| POST | `/import/preview` | `multipart/form-data`, campo `file` (.xlsx, até 5 MB, até 1.000 linhas) | `EmployeeImportPreviewResponse` | `200`; nada é gravado |
+| POST | `/import/confirm` | `multipart/form-data`, `file` + `spreadsheetHash` da prévia | `EmployeeImportResultResponse` | `201`; `409` se o arquivo mudou ou tem linha com erro |
+
+Importação por planilha: só quem cadastra funcionários direto (`EMPLOYEES.CREATE_DIRECT`) importa; não existe importação por aprovação. A confirmação confere o arquivo de novo e grava todas as linhas ou nenhuma. Documento, PIS e matrícula repetidos só barram dentro da mesma empresa e dentro do arquivo: o mesmo documento em outra empresa é aceito, porque o funcionário pode ter mudado de empregador sem a baixa na anterior. O vínculo de cada um é registrado a partir da data de admissão apenas quando quem importa também tem `WORKFORCE.MANAGE_USERS` (`registersEmployment` na prévia). A prévia mostra só o tipo e o final do documento e nunca a remuneração; o arquivo não é armazenado.
 
 Filtros da listagem:
 

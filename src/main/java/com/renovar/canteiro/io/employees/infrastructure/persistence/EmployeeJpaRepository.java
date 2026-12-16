@@ -17,4 +17,6 @@ interface EmployeeJpaRepository extends JpaRepository<EmployeeJpaEntity, UUID>, 
 
     @Query("select e.fullName from EmployeeJpaEntity e where e.userId = :userId and e.companyId = :companyId")
     Optional<String> findFullNameByUserIdAndCompanyId(@Param("userId") UUID userId, @Param("companyId") UUID companyId);
+    @Query("select e.documentType, e.documentNumber, e.pis, e.registrationNumber from EmployeeJpaEntity e where e.companyId = :companyId")
+    java.util.List<Object[]> findIdentifiers(@Param("companyId") UUID companyId);
 }

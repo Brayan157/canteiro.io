@@ -35,6 +35,26 @@ public class JpaEmployeeRepository implements EmployeeRepository {
     }
 
     @Override
+    public void flush() {
+        jpaRepository.flush();
+    }
+
+    @Override
+    public EmployeeIdentifiers findIdentifiers(UUID companyId) {
+        var documents = new java.util.HashSet<String>();
+        var pis = new java.util.HashSet<String>();
+        var registrations = new java.util.HashSet<String>();
+        for (Object[] row : jpaRepository.findIdentifiers(companyId)) {
+            if (row[0] != null && row[1] != null) {
+                documents.add(EmployeeIdentifiers.documentKey((com.renovar.canteiro.io.employees.domain.EmployeeDocumentType) row[0], (String) row[1]));
+            }
+            if (row[2] != null) pis.add((String) row[2]);
+            if (row[3] != null) registrations.add((String) row[3]);
+        }
+        return new EmployeeIdentifiers(documents, pis, registrations);
+    }
+
+    @Override
     public boolean existsByIdAndCompanyId(UUID id, UUID companyId) {
         return jpaRepository.existsByIdAndCompanyId(id, companyId);
     }

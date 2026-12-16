@@ -34,6 +34,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class EmployeeManagementService {
+    private static final String IMPORT_PREVIEW_REGISTRATION = "IMPORTACAO";
 
     private final TenantContextHolder tenantContextHolder;
     private final AccessAuthorizationService authorizationService;
@@ -87,6 +88,26 @@ public class EmployeeManagementService {
         Employee employee = persist(request.getCompanyId(), fromProposal(request.getSnapshot().proposedData().values()));
         auditEventRecorder.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.CREATE, "Employee", employee.getId(),
                 null, auditData(employee), Map.of("origin", "approved-change-request", "changeRequestId", request.getId().toString()));
+        return employee;
+    }
+
+    /** Monta o funcionário só para validar uma linha de importação: não grava nem consome número de matrícula. */
+    public Employee validateImportRow(UUID companyId, CreateEmployeeCommand command) {
+        String registration = command.registrationNumber() == null || command.registrationNumber().isBlank()
+                ? IMPORT_PREVIEW_REGISTRATION : command.registrationNumber();
+        return Employee.create(companyId, command.fullName(), command.preferredName(), command.jobTitle(),
+                command.department(), command.phone(), registration, command.documentType(),
+                command.documentNumber(), command.pis(), command.birthDate(), command.employmentType(), command.employmentStartDate(),
+                command.employmentEndDate(), command.currentlyEmployed(), command.gender(), command.ethnicity(),
+                command.compensationFrequency(), decimal(command.compensationAmount()));
+    }
+
+    /** Grava uma linha já conferida da importação; a permissão de cadastro direto é exigida por quem chama. */
+    @Transactional
+    public Employee createImported(UUID companyId, CreateEmployeeCommand command) {
+        Employee employee = persist(companyId, command);
+        auditEventRecorder.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.CREATE, "Employee", employee.getId(),
+                null, auditData(employee), Map.of("origin", "spreadsheet-import"));
         return employee;
     }
 
