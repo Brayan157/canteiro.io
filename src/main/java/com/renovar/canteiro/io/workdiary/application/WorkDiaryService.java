@@ -116,6 +116,13 @@ public class WorkDiaryService {
         return diaries.selectEmployees(tenant.companyId(), workId, date, includeOccasional, offset, limit);
     }
 
+    /** Serviços da obra para a atividade do diário, só com a leitura do diário: sem exigir contratos ou preços. */
+    @Transactional(readOnly = true)
+    public List<WorkDiaryRepository.ServiceSelection> services(UUID workId, int offset, int limit) {
+        TenantContext tenant = requireRead(workId);
+        return diaries.selectServices(tenant.companyId(), workId, offset, limit);
+    }
+
     @Transactional(readOnly = true)
     public List<WorkDiaryRepository.TimeSummary> summary(UUID workId, LocalDate from, LocalDate through, int offset, int limit) {
         TenantContext tenant = requireRead(workId);

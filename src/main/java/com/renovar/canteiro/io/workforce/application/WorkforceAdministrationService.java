@@ -67,6 +67,32 @@ public class WorkforceAdministrationService {
         return workforce.listGrants(requireManager(AccessAction.MANAGE_ROLES).companyId(), work, user, offset, limit);
     }
 
+    /**
+     * Se o papel do usuário permite usar a operação liberada na obra. A liberação por obra sozinha não dá acesso:
+     * o diário exige também a permissão do papel (mesma regra de ReadDiaryOperationsUseCase).
+     */
+    @Transactional(readOnly = true)
+    public boolean roleAllowsOperation(UUID userId, WorkOperation operation) {
+        var diary = authorization.actionsForTenantUser(userId, AccessModule.WORK_DIARY);
+        boolean create = diary.contains(AccessAction.CREATE_DIRECT) || diary.contains(AccessAction.REQUEST_CREATE);
+        boolean update = diary.contains(AccessAction.UPDATE_DIRECT) || diary.contains(AccessAction.REQUEST_UPDATE);
+        return switch (operation) {
+            case READ -> diary.contains(AccessAction.READ);
+            case CREATE -> create;
+            case UPDATE, CLOSE, REOPEN, PLAN -> update;
+            case APPROVE -> diary.contains(AccessAction.APPROVE);
+            case REJECT -> diary.contains(AccessAction.REJECT);
+            case REGISTER_OCCASIONAL -> create || update;
+            case READ_FINANCIAL -> reads(userId, AccessModule.REPORTING) && reads(userId, AccessModule.WORKS)
+                    && reads(userId, AccessModule.PAYABLES) && (reads(userId, AccessModule.RECEIVABLES)
+                    || reads(userId, AccessModule.BILLING) && reads(userId, AccessModule.INVOICES));
+        };
+    }
+
+    private boolean reads(UUID userId, AccessModule module) {
+        return authorization.actionsForTenantUser(userId, module).contains(AccessAction.READ);
+    }
+
     @Transactional
     public EmployeeEmployment recordEmployment(UUID employeeId, LocalDate startedOn, LocalDate endedOn) {
         TenantContext tenant = requireManager(AccessAction.MANAGE_USERS);

@@ -345,6 +345,57 @@ class QaBusinessRulesApiIntegrationTest extends AbstractPostgresIntegrationTest 
 
     // ---------- Apoio ----------
 
+    @Test
+    void diaryListsWorkServicesWithoutPricesAndWithoutContractOrServicePermissions() throws Exception {
+        var f = fixture();
+        User owner = owner(f.company());
+        grant(owner, f.company(), AccessModule.WORK_DIARY, AccessAction.READ);
+        Work work = work(f, WorkStatus.ACTIVE, TODAY.minusDays(5));
+        Contract contract = contractRepository.save(Contract.create(f.company().getId(), work.getId(), null, "Estrutura",
+                ContractStatus.ACTIVE, null, null, null));
+        ContractService active = serviceRepository.save(ContractService.create(f.company().getId(), contract.getId(), "Forma", null,
+                ContractServiceStatus.ACTIVE, new BigDecimal("1.0000"), new BigDecimal("9876.54")));
+        serviceRepository.save(ContractService.create(f.company().getId(), contract.getId(), "Cancelado", null,
+                ContractServiceStatus.CANCELLED, new BigDecimal("1.0000"), new BigDecimal("10.00")));
+        Contract foreign = contractRepository.save(Contract.create(f.company().getId(), work(f, WorkStatus.ACTIVE, null).getId(),
+                null, "Outra obra", ContractStatus.ACTIVE, null, null, null));
+        serviceRepository.save(ContractService.create(f.company().getId(), foreign.getId(), "Fora", null,
+                ContractServiceStatus.ACTIVE, new BigDecimal("1.0000"), new BigDecimal("10.00")));
+        String services = "/api/v1/company/works/" + work.getId() + "/diary/services";
+
+        String body = mockMvc.perform(get(services).with(as(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].serviceId").value(active.getId().toString()))
+                .andExpect(jsonPath("$[0].serviceName").value("Forma"))
+                .andExpect(jsonPath("$[0].contractId").value(contract.getId().toString()))
+                .andExpect(jsonPath("$[0].contractName").value("Estrutura"))
+                .andReturn().getResponse().getContentAsString();
+        org.junit.jupiter.api.Assertions.assertFalse(body.contains("9876"), "Sem preço na consulta do diário");
+
+        User outsider = user(f.company());
+        grant(outsider, f.company(), AccessModule.WORK_DIARY, AccessAction.READ);
+        mockMvc.perform(get(services).with(as(outsider))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void workGrantTellsWhenTheRoleDoesNotAllowTheOperation() throws Exception {
+        var f = fixture();
+        grant(f.manager(), f.company(), AccessModule.WORKFORCE, AccessAction.MANAGE_ROLES);
+        Work work = work(f, WorkStatus.ACTIVE, TODAY.minusDays(5));
+        User worker = user(f.company());
+        String request = "{\"workId\":\"" + work.getId() + "\",\"userId\":\"" + worker.getId()
+                + "\",\"operation\":\"READ\",\"startsAt\":\"" + Instant.now().minusSeconds(60) + "\"}";
+
+        mockMvc.perform(post("/api/v1/company/workforce/grants").with(as(f.manager())).contentType("application/json")
+                .content(request)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.roleAllowsOperation").value(false));
+
+        grant(worker, f.company(), AccessModule.WORK_DIARY, AccessAction.READ);
+        mockMvc.perform(get("/api/v1/company/workforce/grants").param("workId", work.getId().toString()).with(as(f.manager())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].grant.roleAllowsOperation").value(true));
+    }
+
     private record Fixture(Company company, User manager, FinalCustomer customer) { }
 
     private Fixture fixture() {

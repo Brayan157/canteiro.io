@@ -68,6 +68,15 @@ public class WorkDiaryController {
         return diaries.employees(workId, date, offset, limit);
     }
 
+    @GetMapping("/services")
+    @Operation(operationId = "listWorkDiaryServices", summary = "List the work's contract services with a minimal projection, without prices")
+    public List<WorkDiaryRepository.ServiceSelection> services(
+            @PathVariable UUID workId,
+            @RequestParam(defaultValue = "0") @Min(0) int offset,
+            @RequestParam(defaultValue = "100") @Min(1) @Max(200) int limit) {
+        return diaries.services(workId, offset, limit);
+    }
+
     @GetMapping("/time-summary")
     @Operation(operationId = "summarizeWorkDiaryTime", summary = "Sum effective minutes by employee and service for an inclusive period")
     public List<WorkDiaryRepository.TimeSummary> timeSummary(

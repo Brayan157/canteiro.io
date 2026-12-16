@@ -69,6 +69,13 @@ public class AccessAuthorizationService {
         return activeActions(tenantContextHolder.requireCurrentTenant(), module);
     }
 
+    /** Ações que os papéis ativos de outro usuário da mesma empresa concedem no módulo. */
+    @Transactional(readOnly = true)
+    public Set<AccessAction> actionsForTenantUser(java.util.UUID userId, AccessModule module) {
+        TenantContext current = tenantContextHolder.requireCurrentTenant();
+        return activeActions(new TenantContext(userId, current.companyId()), module);
+    }
+
     @Transactional(readOnly = true)
     public boolean canRequestForTenantUser(AccessModule module, ChangeOperation operation, java.util.UUID userId) {
         TenantContext current = tenantContextHolder.requireCurrentTenant();

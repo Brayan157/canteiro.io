@@ -66,8 +66,12 @@ public class WorkforceAdministrationController {
             @RequestParam(required = false) UUID userId,
             @RequestParam(defaultValue = "0") @Min(0) int offset,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit) {
+        var allowed = new java.util.HashMap<String, Boolean>();
         return administration.grants(workId, userId, offset, limit).stream()
-                .map(row -> new GrantSelectionResponse(GrantResponse.from(row.grant()), row.userLabel())).toList();
+                .map(row -> new GrantSelectionResponse(GrantResponse.from(row.grant(), allowed.computeIfAbsent(
+                        row.grant().userId() + ":" + row.grant().operation(),
+                        key -> administration.roleAllowsOperation(row.grant().userId(), row.grant().operation()))),
+                        row.userLabel())).toList();
     }
 
     @PostMapping("/employments")
@@ -108,13 +112,17 @@ public class WorkforceAdministrationController {
     @PostMapping("/grants")
     @ResponseStatus(HttpStatus.CREATED)
     public GrantResponse grantAccess(@Valid @RequestBody GrantCreateRequest request) {
-        return GrantResponse.from(administration.grantAccess(request.workId(), request.userId(), request.operation(),
+        return withRole(administration.grantAccess(request.workId(), request.userId(), request.operation(),
                 request.startsAt(), request.endsAt()));
     }
 
     @PutMapping("/grants/{grantId}/revoke")
     public GrantResponse revokeAccess(@PathVariable UUID grantId) {
-        return GrantResponse.from(administration.revokeAccess(grantId));
+        return withRole(administration.revokeAccess(grantId));
+    }
+
+    private GrantResponse withRole(WorkAccessGrant grant) {
+        return GrantResponse.from(grant, administration.roleAllowsOperation(grant.userId(), grant.operation()));
     }
 
     public record EmploymentCreateRequest(@NotNull UUID employeeId, @NotNull LocalDate startedOn, LocalDate endedOn,
@@ -160,11 +168,12 @@ public class WorkforceAdministrationController {
         }
     }
 
+    /** {@code roleAllowsOperation}: falso quando o papel da pessoa não permite a operação; a liberação fica sem efeito. */
     public record GrantResponse(UUID id, UUID workId, UUID userId, WorkOperation operation, Instant startsAt,
-                                Instant endsAt, Instant revokedAt) {
-        static GrantResponse from(WorkAccessGrant grant) {
+                                Instant endsAt, Instant revokedAt, boolean roleAllowsOperation) {
+        static GrantResponse from(WorkAccessGrant grant, boolean roleAllowsOperation) {
             return new GrantResponse(grant.id(), grant.workId(), grant.userId(), grant.operation(), grant.startsAt(),
-                    grant.endsAt(), grant.revokedAt());
+                    grant.endsAt(), grant.revokedAt(), roleAllowsOperation);
         }
     }
 }

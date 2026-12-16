@@ -42,11 +42,17 @@ public interface WorkDiaryRepository {
     List<EmployeeSelection> selectEmployees(UUID companyId, UUID workId, LocalDate date, boolean includeOccasional,
                                             int offset, int limit);
 
+    List<ServiceSelection> selectServices(UUID companyId, UUID workId, int offset, int limit);
+
     List<TimeSummary> summarize(UUID companyId, UUID workId, LocalDate from, LocalDate through, int offset, int limit);
 
     List<AuditRow> activityLog(UUID companyId, UUID workId, int offset, int limit);
 
     record EmployeeSelection(UUID employeeId, String name, boolean assigned) {
+    }
+
+    /** Projeção mínima para escolher o serviço da atividade: sem preço, quantidade ou valores. */
+    record ServiceSelection(UUID serviceId, String serviceName, UUID contractId, String contractName) {
     }
 
     record TimeSummary(UUID employeeId, UUID serviceId, long minutes) {

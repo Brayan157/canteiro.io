@@ -200,6 +200,19 @@ public class JdbcWorkDiaryRepository implements WorkDiaryRepository {
     }
 
     @Override
+    public List<ServiceSelection> selectServices(UUID company, UUID work, int offset, int limit) {
+        return scoped("""
+                SELECT s.id, s.name, c.id AS contract_id, c.name AS contract_name
+                FROM contract_service s
+                JOIN contract c ON c.id = s.contract_id AND c.company_id = s.company_id
+                WHERE s.company_id = :company AND c.work_id = :work AND s.status <> 'CANCELLED'
+                ORDER BY c.name, c.id, s.name, s.id LIMIT :limit OFFSET :offset
+                """, company, work).param("limit", limit).param("offset", offset)
+                .query((row, index) -> new ServiceSelection(uuid(row, "id"), row.getString("name"),
+                        uuid(row, "contract_id"), row.getString("contract_name"))).list();
+    }
+
+    @Override
     public List<TimeSummary> summarize(UUID company, UUID work, LocalDate from, LocalDate through, int offset, int limit) {
         return scoped("""
                 SELECT employee_id, contract_service_id, SUM(minutes) AS minutes
