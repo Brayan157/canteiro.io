@@ -545,7 +545,7 @@ class ManualInvoiceSettlementApiIntegrationTest extends AbstractPostgresIntegrat
         assertThrows(DataAccessException.class,()->jdbc.update("delete from invoice_financial_snapshot where invoice_id=?",id));
         try(var pdf=org.apache.pdfbox.Loader.loadPDF(report(f))) {
             String text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
-            assertTrue(text.contains("Saldo histórico"));assertFalse(text.contains("no registro: 80,00"));
+            assertTrue(text.contains("Saldo histórico"));assertFalse(text.contains("no registro: R$ 80,00"));
             assertFalse(text.contains("Total recebido em dinheiro:"));
         }
     }
@@ -582,8 +582,8 @@ class ManualInvoiceSettlementApiIntegrationTest extends AbstractPostgresIntegrat
         receivables.save(Receivable.create(f.companyId(),f.contractId(),extra.getId(),UUID.randomUUID(),"TITULO-SEM-NF",null,today(),today().plusDays(30),new BigDecimal("5.00")));
         try(var pdf=org.apache.pdfbox.Loader.loadPDF(report(f))) {
             var text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
-            assertFalse(text.contains("Total recebido em dinheiro:"));assertFalse(text.contains("não recebido em dinheiro: 70,00"));
-            assertTrue(text.contains("Saldo pendente: 60,00"));assertTrue(text.contains("TITULO-SEM-NF"));assertTrue(text.contains("Sem NF"));
+            assertFalse(text.contains("Total recebido em dinheiro:"));assertFalse(text.contains("não recebido em dinheiro: R$ 70,00"));
+            assertTrue(text.contains("Saldo pendente: R$ 60,00"));assertTrue(text.contains("TITULO-SEM-NF"));assertTrue(text.contains("Sem NF"));
         }
         revoke(f,AccessModule.RECEIVABLES,AccessAction.READ);
         try(var pdf=org.apache.pdfbox.Loader.loadPDF(report(f))) {
