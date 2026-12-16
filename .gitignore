@@ -52,3 +52,5 @@ out/
 
 # Segredos de produção gerados por deploy/gerar-segredos.sh
 /deploy/secrets/
+# Cópias locais dos backups do banco (cifradas, mas com dados reais)
+/deploy/backups/

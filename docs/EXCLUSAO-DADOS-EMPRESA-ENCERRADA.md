@@ -36,7 +36,7 @@ O prazo vem de `PLATFORM_SUBSCRIPTION_DATA_RETENTION_DAYS`: o padrão é 90 e o 
   - `receivable-settlements/{c}/`.
 
   `deleteByPrefix` só aceita uma pasta que termina no ID da empresa. Os arquivos são apagados depois do commit. Se falharem, `files_deleted_at` fica nulo e o próximo ciclo tenta de novo.
-- **Cópias de segurança** não são editadas: a exclusão vale nelas quando elas vencem.
+- **Cópias de segurança** não são editadas: a exclusão vale nelas quando elas vencem (30 dias, `deploy/LEIA-ME.md`, seção Backup). Se um backup anterior à exclusão for restaurado, a empresa volta, mas a rotina a exclui de novo na rodada seguinte: o encerramento continua registrado e não há linha em `company_data_purge` no banco restaurado.
 
 ## Auditoria anonimizada
 

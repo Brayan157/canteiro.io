@@ -9,6 +9,7 @@ O front é um site estático publicado à parte (veja o fim deste guia).
 - Um servidor Linux com Docker e Docker Compose, com pelo menos 2 vCPU e 4 GB de RAM. O ClamAV sozinho usa cerca de 1,5 GB.
 - Um PostgreSQL 17 gerenciado, com backup automático ligado e conexão SSL.
 - Dois buckets **privados** no object storage, um para os anexos e outro só para ASOs. Por exemplo, Cloudflare R2, AWS S3 ou Backblaze B2.
+- Um terceiro bucket privado só para os backups do banco, de preferência em outro provedor ou outra conta, com credencial própria.
 - Um domínio, com um registro DNS da API (por exemplo `api.seudominio.com.br`) apontando para o IP do servidor.
 - Uma conta de e-mail transacional (SMTP) com SPF e DKIM do domínio configurados.
 - A conta Asaas de **produção**, que exige CNPJ.
@@ -52,11 +53,54 @@ As migrations novas rodam na subida. Antes de atualizar, confira se existe um ba
 
 | Item | Onde fica | Backup |
 |---|---|---|
-| Banco | PostgreSQL gerenciado | Backup automático do provedor. Teste uma restauração antes de lançar. |
+| Banco | PostgreSQL gerenciado | Backup automático do provedor **e** o backup diário cifrado desta pasta (seção abaixo). |
 | Anexos, fotos, PDFs | Bucket `STORAGE_S3_BUCKET` | Ligue o versionamento do bucket. |
 | ASOs | Bucket `SECURITY_ASO_S3_BUCKET` | Ligue o versionamento. O acesso deve ser ainda mais restrito. |
 | Chaves de cifra e segredos | `deploy/secrets/` e `.env.prod` | Cópia no cofre de senhas. |
 | Base do antivírus e certificado HTTPS | Volumes do Docker | Não precisam de backup: são recriados sozinhos. |
+
+## Backup do banco
+
+O backup automático do provedor protege contra falha do servidor do banco, mas fica na mesma conta. Por isso há também um backup próprio: um `pg_dump` diário, cifrado com AES-256 pela chave `secrets/backup.key` e enviado para o bucket de backups. O arquivo no bucket é ilegível sem essa chave.
+
+1. Preencha as variáveis `BACKUP_S3_*` do `.env.prod`. Se `secrets/` foi criada antes desta versão do kit, gere a chave uma vez:
+   ```sh
+   openssl rand -base64 48 | tr -d '\n' > secrets/backup.key && chmod 644 secrets/backup.key
+   ```
+   Guarde a chave no cofre de senhas junto com as outras.
+2. No bucket de backups, crie uma regra de ciclo de vida que apague os arquivos com mais de **30 dias**. Esse é o prazo que os termos e a política de privacidade prometem para as cópias de segurança; se mudar um, mude o outro.
+3. Rode um backup à mão e confira a mensagem `Backup concluído`:
+   ```sh
+   docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --build backup
+   ```
+4. Agende no cron do servidor (`crontab -e`), todo dia às 3h:
+   ```sh
+   0 3 * * * cd /CAMINHO/canteiro.io/deploy && docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm backup >> backups/backup.log 2>&1
+   ```
+   Confira o `backups/backup.log` de vez em quando. Um dia sem `Backup concluído` precisa de atenção.
+
+### Testar a restauração (antes de lançar e depois a cada 3 meses)
+
+A restauração só vai para um banco **novo e vazio**. O script recusa o banco em uso e recusa um banco que já tenha tabelas.
+
+1. Crie um banco vazio no provedor (por exemplo `canteiro_teste_restauracao`).
+2. Restaure o backup mais recente do bucket:
+   ```sh
+   docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --entrypoint restaurar.sh \
+     -e RESTORE_DATABASE_URL='jdbc:postgresql://HOST:5432/canteiro_teste_restauracao?sslmode=require' \
+     -e RESTORE_DATABASE_USERNAME=... -e RESTORE_DATABASE_PASSWORD=... \
+     backup ultimo
+   ```
+   O script confere a soma SHA-256, decifra, restaura e mostra a versão do banco e algumas contagens (empresas, usuários, obras, contratos, auditoria). Compare com o sistema em produção.
+3. Apague o banco de teste depois: ele tem dados reais.
+
+### Recuperar de verdade
+
+1. Pare a API: `docker compose -f docker-compose.prod.yml stop api`.
+2. Restaure, como acima, num banco novo. Prefira a restauração do provedor quando a perda for recente: ela volta a um minuto exato, e esta, ao último backup diário.
+3. Troque `DATABASE_URL` no `.env.prod` para o banco restaurado e suba a API.
+4. Os arquivos (anexos, fotos, PDFs) não voltam no tempo com o banco. Com o versionamento dos buckets ligado, um arquivo apagado depois do backup ainda pode ser recuperado pelo painel do provedor.
+5. Uma empresa cujos dados foram excluídos depois da data do backup volta no banco restaurado, mas a rotina de exclusão a apaga de novo na próxima rodada, porque o encerramento dela continua registrado.
 
 ## Front
 

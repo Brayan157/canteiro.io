@@ -50,6 +50,17 @@ services:
       - clamd-socket:/run/clamav
       - ./clamd.conf:/etc/clamav/clamd.conf:ro
 
+  # Backup do banco: não sobe com "up"; é rodado pelo cron do servidor (LEIA-ME, seção Backup).
+  backup:
+    profiles: ["backup"]
+    build:
+      context: ./backup
+    image: canteiro-backup:latest
+    env_file: .env.prod
+    volumes:
+      - ./secrets/backup.key:/run/canteiro-secrets/backup.key:ro
+      - ./backups:/backups
+
   caddy:
     image: caddy:2
     restart: unless-stopped

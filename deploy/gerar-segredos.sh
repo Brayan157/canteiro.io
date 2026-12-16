@@ -16,6 +16,8 @@ mkdir secrets
 for name in aso certificates exams contract-documents; do
 	openssl rand -base64 32 | tr -d '\n' > "secrets/$name.key"
 done
+# Chave que cifra os backups do banco. Sem ela, nenhum backup pode ser restaurado.
+openssl rand -base64 48 | tr -d '\n' > secrets/backup.key
 # Os arquivos precisam ser legíveis pelo usuário da API dentro do container. Proteja a pasta deploy/
 # no servidor (chmod 700 no diretório pai) para que outros usuários da máquina não cheguem até eles.
 chmod 755 secrets
