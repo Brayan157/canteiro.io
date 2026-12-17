@@ -37,6 +37,7 @@ public class PlatformCompanyQueryService {
     private final SubscriptionItemRepository subscriptionItemRepository;
     private final CompanySubscriptionAccessService companySubscriptionAccessService;
     private final java.time.Clock clock;
+    private final com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository billing;
 
     @Transactional(readOnly = true)
     public Page<PlatformCompanySummaryResponse> findCompanies(Pageable pageable) {
@@ -85,13 +86,16 @@ public class PlatformCompanyQueryService {
         if (!latest.isEmpty()) {
             var current = latest.getFirst();
             var source = current.bundle() == null ? CatalogPricingSource.INDIVIDUAL_PLANS : CatalogPricingSource.PLAN_BUNDLE;
+            // O valor em vigor considera também um reajuste agendado pela plataforma que já começou a valer.
+            var terms = billing.termsOn(subscription.getCompanyId(), subscription.getId(), java.time.LocalDate.now(clock));
             return new PlatformCompanyDetailsResponse.SubscriptionResponse(subscription.getId(), subscription.getStatus(),
-                    current.amount(), source, current.bundle(), current.effectiveOn(), subscription.getTrialStartedOn(),
+                    terms.monthlyAmount(), source, current.bundle(), current.effectiveOn(), subscription.getTrialStartedOn(),
                     subscription.getTrialEndsOn(), subscription.getCreatedAt(), latest.stream().map(CurrentPlan::item).toList(),
-                    changes(subscription), current.billingPeriod(), current.annualAmount());
+                    changes(subscription), current.billingPeriod(), money(terms.annualAmount()));
         }
+        var terms = billing.termsOn(subscription.getCompanyId(), subscription.getId(), java.time.LocalDate.now(clock));
         return new PlatformCompanyDetailsResponse.SubscriptionResponse(
-                subscription.getId(), subscription.getStatus(), subscription.getQuotedAmount(),
+                subscription.getId(), subscription.getStatus(), terms.monthlyAmount(),
                 subscription.getPricingSource(), subscription.getPlanBundleId(), subscription.getPricingEffectiveDate(),
                 subscription.getTrialStartedOn(), subscription.getTrialEndsOn(), subscription.getCreatedAt(),
                 subscriptionItemRepository.findBySubscriptionId(subscription.getId()).stream()

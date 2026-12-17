@@ -87,6 +87,42 @@ class PlatformCatalogApiIntegrationTest extends AbstractPostgresIntegrationTest 
     }
 
     @Test
+    void ownerEndsAnOpenPriceSoTheNextPriceCanFollowIt() throws Exception {
+        User owner = createPlatformUser("catalog-end-" + java.util.UUID.randomUUID() + "@example.com", PlatformUserRole.PLATFORM_OWNER);
+        String planId = createPlan(owner, "END_" + Long.toUnsignedString(java.util.UUID.randomUUID().getLeastSignificantBits()).substring(0, 10), "Fundador");
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+        String priceId = com.jayway.jsonpath.JsonPath.read(mockMvc.perform(post("/api/v1/platform/catalog/plans/{planId}/prices", planId)
+                        .with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":\"197.00\",\"validFrom\":\"" + today.minusDays(10) + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String next = "{\"amount\":\"297.00\",\"validFrom\":\"" + today.plusDays(1) + "\"}";
+        mockMvc.perform(post("/api/v1/platform/catalog/plans/{planId}/prices", planId)
+                        .with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON).content(next))
+                .andExpect(status().isConflict());
+        String end = "/api/v1/platform/catalog/plans/{planId}/prices/{priceId}/end";
+        mockMvc.perform(post(end, planId, priceId).with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"validUntil\":\"" + today.minusDays(1) + "\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post(end, planId, priceId).with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"validUntil\":\"" + today + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.validUntil").value(today.toString()));
+        mockMvc.perform(post(end, planId, priceId).with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"validUntil\":\"" + today.plusDays(5) + "\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/platform/catalog/plans/{planId}/prices", planId)
+                        .with(jwt().jwt(token -> token.subject(owner.getId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON).content(next))
+                .andExpect(status().isCreated());
+        User support = createPlatformUser("catalog-end-support-" + java.util.UUID.randomUUID() + "@example.com", PlatformUserRole.PLATFORM_SUPPORT);
+        mockMvc.perform(post(end, planId, priceId).with(jwt().jwt(token -> token.subject(support.getId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"validUntil\":\"" + today + "\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void platformSupportCannotManageTheCatalog() throws Exception {
         User support = createPlatformUser("catalog-support@example.com", PlatformUserRole.PLATFORM_SUPPORT);
 

@@ -50,6 +50,7 @@ public class PlatformCatalogManagementService {
     private final PlanBundleRepository planBundleRepository;
     private final PlanBundleItemRepository planBundleItemRepository;
     private final PlanBundlePriceRepository planBundlePriceRepository;
+    private final java.time.Clock clock;
 
     @Transactional
     public Plan createPlan(String code, String name, String description) {
@@ -134,6 +135,52 @@ public class PlatformCatalogManagementService {
         PlanPrice price = planPriceRepository.save(candidate);
         record(AuditAction.CREATE, "PlanPrice", price.getId(), null, priceData(price));
         return price;
+    }
+
+    /**
+     * Encerra um preço que estava sem data final, para que um novo preço possa valer depois dele.
+     * Só preços em aberto, e nunca com data final no passado: o que já valeu não é reescrito.
+     */
+    @Transactional
+    public PlanPrice endPlanPrice(UUID planId, UUID priceId, LocalDate validUntil) {
+        requireOwner();
+        requirePlan(planId);
+        PlanPrice price = planPriceRepository.findByPlanId(planId).stream().filter(value -> value.getId().equals(priceId)).findFirst()
+                .orElseThrow(() -> notFound("Preço não encontrado neste plano."));
+        Map<String, Object> before = priceData(price);
+        requireEndable(price.getValidFrom(), price.getValidUntil(), validUntil);
+        price.endOn(validUntil);
+        PlanPrice saved = planPriceRepository.save(price);
+        record(AuditAction.UPDATE, "PlanPrice", saved.getId(), before, priceData(saved));
+        return saved;
+    }
+
+    @Transactional
+    public PlanBundlePrice endBundlePrice(UUID bundleId, UUID priceId, LocalDate validUntil) {
+        requireOwner();
+        requireBundle(bundleId);
+        PlanBundlePrice price = planBundlePriceRepository.findByPlanBundleId(bundleId).stream().filter(value -> value.getId().equals(priceId))
+                .findFirst().orElseThrow(() -> notFound("Preço não encontrado neste pacote."));
+        Map<String, Object> before = bundlePriceData(price);
+        requireEndable(price.getValidFrom(), price.getValidUntil(), validUntil);
+        price.endOn(validUntil);
+        PlanBundlePrice saved = planBundlePriceRepository.save(price);
+        record(AuditAction.UPDATE, "PlanBundlePrice", saved.getId(), before, bundlePriceData(saved));
+        return saved;
+    }
+
+    private void requireEndable(LocalDate validFrom, LocalDate currentUntil, LocalDate validUntil) {
+        if (currentUntil != null) {
+            throw conflict("Este preço já tem data final.");
+        }
+        if (validUntil == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "Informe a data final.");
+        }
+        LocalDate today = LocalDate.now(clock.withZone(java.time.ZoneId.of("America/Sao_Paulo")));
+        if (validUntil.isBefore(today) || validUntil.isBefore(validFrom)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
+                    "A data final não pode ser anterior a hoje nem ao início do preço.");
+        }
     }
 
     @Transactional

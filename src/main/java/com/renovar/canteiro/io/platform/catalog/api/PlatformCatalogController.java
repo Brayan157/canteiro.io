@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -94,6 +95,25 @@ public class PlatformCatalogController {
         return platformCatalogApiMapper.toResponse(platformCatalogManagementService.addPlanPrice(
                 planId, request.amountAsBigDecimal(), request.annualAmountAsBigDecimal(), request.validFrom(), request.validUntil()
         ));
+    }
+
+    @Schema(name = "EndCatalogPriceRequest")
+    public record EndPriceRequest(@Schema(description = "Último dia em que o preço vale; hoje ou depois.") LocalDate validUntil) { }
+
+    @PostMapping("/plans/{planId}/prices/{priceId}/end")
+    @Operation(summary = "Sets the last day of an open-ended plan price so a new price can follow it",
+            description = "Platform owner only. Only a price without an end date; the end cannot be in the past. Audited.")
+    public CatalogPriceResponse endPlanPrice(@PathVariable UUID planId, @PathVariable UUID priceId, @RequestBody EndPriceRequest request) {
+        return platformCatalogApiMapper.toResponse(platformCatalogManagementService.endPlanPrice(planId, priceId,
+                request == null ? null : request.validUntil()));
+    }
+
+    @PostMapping("/bundles/{bundleId}/prices/{priceId}/end")
+    @Operation(summary = "Sets the last day of an open-ended bundle price so a new price can follow it",
+            description = "Platform owner only. Only a price without an end date; the end cannot be in the past. Audited.")
+    public CatalogPriceResponse endBundlePrice(@PathVariable UUID bundleId, @PathVariable UUID priceId, @RequestBody EndPriceRequest request) {
+        return platformCatalogApiMapper.toResponse(platformCatalogManagementService.endBundlePrice(bundleId, priceId,
+                request == null ? null : request.validUntil()));
     }
 
     @GetMapping("/plans/{planId}/prices")

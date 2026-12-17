@@ -41,7 +41,7 @@ public class CompanyDataPurgeService {
     public static final Set<String> RETAINED_TABLES = Set.of(
             "audit_event", "company_onboarding_plan_selection", "company_subscription_access", "company_user",
             "platform_charge", "platform_charge_manual_payment", "platform_charge_notice", "platform_gateway_customer",
-            "subscription", "subscription_service_request", "trust_unlock", "company_data_purge"
+            "subscription", "subscription_service_request", "subscription_price_adjustment", "trust_unlock", "company_data_purge"
     );
 
     /** Pastas da empresa no armazenamento principal. Comprovantes de mensalidade (platform-charges/) ficam. */

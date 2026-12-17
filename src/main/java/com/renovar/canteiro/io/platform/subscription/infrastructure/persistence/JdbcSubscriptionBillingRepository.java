@@ -37,12 +37,32 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
     private final CompanySubscriptionAccessRepository locks;
     private final Clock clock;
     // Condições em vigor hoje: trocas de periodicidade agendadas para o fim do período ainda não valem.
-    private static final String LATEST_CHANGE = """
+    /**
+     * Condições em vigor em :today. A última troca de plano ou periodicidade já iniciada define a composição;
+     * um reajuste agendado pela plataforma substitui o valor a partir da data dele, desde que seja posterior
+     * a essa troca e que o assinante não tenha pedido outra troca depois do agendamento (ela já usa o preço de tabela).
+     */
+    static final String LATEST_CHANGE = """
             left join lateral (
-                select r.monthly_amount, r.annual_amount, r.billing_period, r.plan_names from subscription_service_request r
-                where r.company_id=s.company_id and r.subscription_id=s.id
-                  and r.request_type in ('CHANGE_PLAN','CHANGE_PERIOD') and r.effective_on<=:today
-                order by r.seq desc limit 1
+                select case when adj.id is not null then adj.new_monthly_amount else ch.monthly_amount end monthly_amount,
+                    case when adj.id is not null then adj.new_annual_amount else ch.annual_amount end annual_amount,
+                    ch.billing_period, ch.plan_names
+                from (select 1) one
+                left join lateral (
+                    select r.monthly_amount, r.annual_amount, r.billing_period, r.plan_names, r.effective_on from subscription_service_request r
+                    where r.company_id=s.company_id and r.subscription_id=s.id
+                      and r.request_type in ('CHANGE_PLAN','CHANGE_PERIOD') and r.effective_on<=:today
+                    order by r.seq desc limit 1
+                ) ch on true
+                left join lateral (
+                    select a.id, a.new_monthly_amount, a.new_annual_amount from subscription_price_adjustment a
+                    where a.company_id=s.company_id and a.subscription_id=s.id and a.cancelled_at is null
+                      and a.effective_on<=:today and (ch.effective_on is null or a.effective_on>=ch.effective_on)
+                      and not exists (select from subscription_service_request later
+                          where later.company_id=a.company_id and later.subscription_id=a.subscription_id
+                            and later.request_type in ('CHANGE_PLAN','CHANGE_PERIOD') and later.requested_at>a.scheduled_at)
+                    order by a.effective_on desc, a.seq desc limit 1
+                ) adj on true
             ) changed on true
             """;
     private static final String BILLABLE = """

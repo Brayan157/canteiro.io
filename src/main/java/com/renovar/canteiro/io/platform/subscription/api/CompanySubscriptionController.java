@@ -1,6 +1,7 @@
 package com.renovar.canteiro.io.platform.subscription.api;
 
 import com.renovar.canteiro.io.platform.subscription.application.SubscriptionBillingService;
+import com.renovar.canteiro.io.platform.subscription.application.SubscriptionPriceAdjustmentService;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository;
@@ -19,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -36,6 +38,22 @@ import java.util.UUID;
 @Tag(name = "Company subscription")
 public class CompanySubscriptionController {
     private final SubscriptionBillingService service;
+    private final SubscriptionPriceAdjustmentService adjustments;
+
+    @Schema(name = "CompanySubscriptionPriceChangeResponse", description = "Reajuste agendado que ainda vai valer.")
+    public record PriceChangeResponse(UUID id, SubscriptionBillingRepository.BillingPeriod billingPeriod,
+                                      @Schema(type = "string", format = "decimal") String currentAmount,
+                                      @Schema(type = "string", format = "decimal") String newAmount,
+                                      @Schema(description = "Primeiro vencimento com o novo valor; até a véspera dá para cancelar sem multa.") LocalDate effectiveOn,
+                                      @Schema(description = "Leitura confirmada na fase atual (primeiro aviso ou, nos 7 dias antes, o lembrete).") boolean acknowledged,
+                                      @Schema(description = "Está nos 7 dias antes da data: o aviso volta como lembrete, mesmo já lido antes.") boolean reminder,
+                                      @Schema(description = "A pessoa logada é o dono da empresa e pode confirmar a leitura.") boolean canAcknowledge) {
+        static PriceChangeResponse from(SubscriptionPriceAdjustmentService.CompanyNotice notice) {
+            var value = notice.adjustment();
+            return new PriceChangeResponse(value.id(), value.billingPeriod(), money(value.previousAmount()), money(value.newAmount()),
+                    value.effectiveOn(), notice.acknowledged(), notice.reminder(), notice.canAcknowledge());
+        }
+    }
 
     @Schema(name = "CompanySubscriptionPlanResponse")
     public record PlanResponse(UUID id, SubscriptionStatus status, List<String> plans,
@@ -58,7 +76,8 @@ public class CompanySubscriptionController {
 
     @Schema(name = "CompanySubscriptionResponse")
     public record OverviewResponse(@Schema(nullable = true) PlanResponse subscription, SubscriptionAccessLevel accessLevel,
-                                   List<ChargeResponse> charges) { }
+                                   List<ChargeResponse> charges,
+                                   @Schema(nullable = true) PriceChangeResponse scheduledPriceChange) { }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Shows the company plan, access level and the last 36 invoices with payment links",
@@ -74,8 +93,21 @@ public class CompanySubscriptionController {
                 money(overview.subscription().annualAmount()), overview.subscription().priceGuaranteedUntil());
         var body = new OverviewResponse(plan, overview.accessLevel(), overview.charges().stream().map(charge -> new ChargeResponse(charge.id(),
                 charge.dueDate(), money(charge.amount()), charge.status(), charge.billingMethod(), charge.paymentUrl(), charge.paidOn(),
-                charge.paidManually(), charge.receiptAvailable())).toList());
+                charge.paidManually(), charge.receiptAvailable())).toList(),
+                adjustments.companyNotice().map(PriceChangeResponse::from).orElse(null));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+
+    @PostMapping(value = "/price-adjustments/{adjustmentId}/acknowledgement", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "The company owner confirms having read the scheduled price adjustment",
+            description = "Requires COMPANY.READ and company ownership. Idempotent; records who read it and when.")
+    @ApiResponses({@ApiResponse(responseCode = "200", useReturnTypeSchema = true, description = "Acknowledged"),
+            @ApiResponse(responseCode = "401", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "404", ref = "#/components/responses/ProblemDetail"),
+            @ApiResponse(responseCode = "409", ref = "#/components/responses/ProblemDetail")})
+    public PriceChangeResponse acknowledge(@PathVariable UUID adjustmentId) {
+        return PriceChangeResponse.from(adjustments.acknowledge(adjustmentId));
     }
 
     @GetMapping("/charges/{chargeId}/receipt")

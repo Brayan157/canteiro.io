@@ -535,6 +535,204 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
         return gateway;
     }
 
+    @Autowired org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate namedJdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    @Test
+    void platformSchedulesTheTablePriceAfterTheGuaranteeWithNoticeAcknowledgementAndNewCycleAmount() throws Exception {
+        var plan = servicePlan("Profissional", "297.00");
+        var a = subscriber(plan, true);
+        UUID owner = platformUser(PlatformUserRole.PLATFORM_OWNER);
+        UUID support = platformUser(PlatformUserRole.PLATFORM_SUPPORT);
+        call(support, get("/api/v1/platform/subscriptions/price-review"), 403);
+        var row = reviewRow(owner, a.subscription());
+        assertEquals("99.90", row.path("currentAmount").asText());
+        assertEquals("297.00", row.path("tableAmount").asText());
+        assertTrue(row.path("block").isNull());
+        LocalDate guarantee = LocalDate.parse(row.path("priceGuaranteedUntil").asText());
+        // A garantia de 12 meses vale mais que os 60 dias de aviso: o reajuste começa no dia seguinte a ela.
+        assertEquals(guarantee.plusDays(1).toString(), row.path("earliestEffectiveOn").asText());
+        String path = "/api/v1/platform/subscriptions/" + a.subscription() + "/price-adjustments";
+        assertEquals("PRICE_ADJUSTMENT_TABLE_CHANGED", call(owner, postJson(path, "{\"expectedNewAmount\":\"250.00\"}"), 409).path("reason").asText());
+        var scheduled = call(owner, postJson(path, "{\"expectedNewAmount\":\"297.00\"}"), 200);
+        assertEquals("ALREADY_SCHEDULED", scheduled.path("block").asText());
+        var pending = scheduled.path("pendingAdjustment");
+        LocalDate effective = LocalDate.parse(pending.path("effectiveOn").asText());
+        assertEquals(guarantee.plusDays(1), effective);
+        assertEquals("PRICE_ADJUSTMENT_ALREADY_SCHEDULED", call(owner, postJson(path, "{\"expectedNewAmount\":\"297.00\"}"), 409).path("reason").asText());
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
+                "update subscription_price_adjustment set effective_on = effective_on - 30 where subscription_id = ?", a.subscription()));
+
+        // Aviso na tela do assinante, com confirmação de leitura registrada
+        var overview = call(a.owner(), get("/api/v1/company/subscription"), 200);
+        assertEquals("99.90", overview.at("/subscription/monthlyAmount").asText());
+        assertEquals("297.00", overview.at("/scheduledPriceChange/newAmount").asText());
+        assertEquals(effective.toString(), overview.at("/scheduledPriceChange/effectiveOn").asText());
+        assertFalse(overview.at("/scheduledPriceChange/acknowledged").asBoolean());
+        assertTrue(overview.at("/scheduledPriceChange/canAcknowledge").asBoolean());
+        String ack = "/api/v1/company/subscription/price-adjustments/" + pending.path("id").asText() + "/acknowledgement";
+        call(companyUser(a.company(), AccessModule.COMPANY, AccessAction.READ), postJson(ack, ""), 403);
+        assertTrue(call(a.owner(), postJson(ack, ""), 200).path("acknowledged").asBoolean());
+        assertTrue(call(a.owner(), get("/api/v1/company/subscription"), 200).at("/scheduledPriceChange/acknowledged").asBoolean());
+        assertFalse(reviewRow(owner, a.subscription()).at("/pendingAdjustment/acknowledgedAt").isNull());
+
+        // E-mails: aviso agora, lembrete só a partir de 7 dias antes, nada repetido
+        var port = mock(com.renovar.canteiro.io.notifications.application.NotificationPort.class);
+        var sent = org.mockito.ArgumentCaptor.forClass(com.renovar.canteiro.io.notifications.domain.EmailNotification.class);
+        notices(port, LocalDate.now(clock)).deliverPending();
+        notices(port, LocalDate.now(clock)).deliverPending();
+        notices(port, effective.minusDays(8)).deliverPending();
+        notices(port, effective.minusDays(7)).deliverPending();
+        notices(port, effective.minusDays(6)).deliverPending();
+        org.mockito.Mockito.verify(port, org.mockito.Mockito.atLeast(0)).send(sent.capture());
+        var mine = sent.getAllValues().stream().filter(mail -> mail.recipient().equals(companyEmail(a.company()))).toList();
+        assertEquals(2, mine.size());
+        assertTrue(mine.get(0).content().contains("R$ 99,90 para R$ 297,00"));
+        assertTrue(mine.get(0).content().contains("sem multa ate " + effective.minusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))));
+        assertTrue(mine.get(1).subject().contains("lembrete"));
+
+        // A fatura do mês anterior ao reajuste mantém o valor; a primeira com vencimento na data já vem com o novo
+        PaymentGateway gateway = mock(PaymentGateway.class);
+        when(gateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(gateway.createCustomer(any())).thenAnswer(call -> new PaymentGatewayCustomerResult("cus_" + UUID.randomUUID()));
+        when(gateway.createCharge(any(PaymentGatewayChargeRequest.class))).thenAnswer(call -> new PaymentGatewayChargeResult(
+                "pay_" + UUID.randomUUID(), PaymentGatewayChargeStatus.PENDING, "https://sandbox.asaas.com/i/" + UUID.randomUUID()));
+        cycleService(gateway, effective.minusMonths(1)).generateDueCharges();
+        cycleService(gateway, effective).generateDueCharges();
+        var amounts = jdbc.queryForList("select amount from platform_charge where subscription_id = ? order by due_date", BigDecimal.class, a.subscription());
+        assertEquals(List.of(new BigDecimal("99.90"), new BigDecimal("297.00")), amounts);
+        assertEquals("297.00", billing.termsOn(a.company(), a.subscription(), effective).monthlyAmount().toPlainString());
+        assertEquals("99.90", billing.termsOn(a.company(), a.subscription(), effective.minusDays(1)).monthlyAmount().toPlainString());
+    }
+
+    @Test
+    void cancelledAdjustmentKeepsThePriceAndTellsTheSubscriber() throws Exception {
+        var plan = servicePlan("Profissional", "297.00");
+        var a = subscriber(plan, true);
+        UUID owner = platformUser(PlatformUserRole.PLATFORM_OWNER);
+        var pending = call(owner, postJson("/api/v1/platform/subscriptions/" + a.subscription() + "/price-adjustments",
+                "{\"expectedNewAmount\":\"297.00\"}"), 200).path("pendingAdjustment");
+        LocalDate effective = LocalDate.parse(pending.path("effectiveOn").asText());
+        var port = mock(com.renovar.canteiro.io.notifications.application.NotificationPort.class);
+        notices(port, LocalDate.now(clock)).deliverPending();
+        String cancel = "/api/v1/platform/subscriptions/price-adjustments/" + pending.path("id").asText() + "/cancellation";
+        call(owner, postJson(cancel, "{\"reason\":\"\"}"), 400);
+        assertFalse(call(owner, postJson(cancel, "{\"reason\":\"Mantido o preço de fundador.\"}"), 200).path("cancelledAt").isNull());
+        assertEquals("PRICE_ADJUSTMENT_ALREADY_CANCELLED", call(owner, postJson(cancel, "{\"reason\":\"de novo\"}"), 409).path("reason").asText());
+        notices(port, LocalDate.now(clock)).deliverPending();
+        notices(port, effective.minusDays(3)).deliverPending();
+        var sent = org.mockito.ArgumentCaptor.forClass(com.renovar.canteiro.io.notifications.domain.EmailNotification.class);
+        org.mockito.Mockito.verify(port, org.mockito.Mockito.atLeast(0)).send(sent.capture());
+        var mine = sent.getAllValues().stream().filter(mail -> mail.recipient().equals(companyEmail(a.company()))).toList();
+        assertEquals(2, mine.size());
+        assertTrue(mine.get(1).subject().contains("cancelado"));
+        assertTrue(call(a.owner(), get("/api/v1/company/subscription"), 200).path("scheduledPriceChange").isNull());
+        assertEquals("99.90", billing.termsOn(a.company(), a.subscription(), effective.plusMonths(1)).monthlyAmount().toPlainString());
+        assertTrue(reviewRow(owner, a.subscription()).path("block").isNull());
+    }
+
+    @Test
+    void guaranteeEndingSoonStillGivesSixtyDaysOfNoticeAndTablePriceIsNotAdjustable() throws Exception {
+        var plan = servicePlan("Profissional", "297.00");
+        var company = companies.save(Company.create("Antiga Ltda.", "Antiga", uniqueDigits(14), UUID.randomUUID() + "@example.test", null, null, null));
+        var sub = Subscription.create(company.getId(), new CatalogPriceQuote(Set.of(plan), new BigDecimal("197.00"),
+                LocalDate.now(clock).minusDays(400), CatalogPricingSource.INDIVIDUAL_PLANS, null));
+        sub.startTrial(LocalDate.now(clock).minusDays(370));
+        sub.advanceTrial(LocalDate.now(clock));
+        sub = subscriptions.save(sub);
+        jdbc.update("insert into subscription_item(id,subscription_id,plan_id,plan_code,plan_name) select ?,?,id,code,name from plan where id=?",
+                UUID.randomUUID(), sub.getId(), plan);
+        UUID owner = platformUser(PlatformUserRole.PLATFORM_OWNER);
+        var row = reviewRow(owner, sub.getId());
+        assertTrue(row.path("guaranteeEndsSoon").asBoolean());
+        var effective = LocalDate.parse(row.path("earliestEffectiveOn").asText());
+        assertTrue(effective.isAfter(LocalDate.parse(row.path("priceGuaranteedUntil").asText())));
+        assertTrue(!effective.isBefore(LocalDate.now(clock).plusDays(59)));
+
+        var atTable = subscriber(servicePlan("Básico", "99.90"), true);
+        assertEquals("AT_TABLE_PRICE", reviewRow(owner, atTable.subscription()).path("block").asText());
+        assertEquals("PRICE_ADJUSTMENT_AT_TABLE_PRICE", call(owner, postJson("/api/v1/platform/subscriptions/" + atTable.subscription()
+                + "/price-adjustments", "{\"expectedNewAmount\":\"99.90\"}"), 409).path("reason").asText());
+    }
+
+    @Test
+    void subscriberWhoCancelsBeforeTheDateIsNeverChargedTheNewPrice() throws Exception {
+        var plan = servicePlan("Profissional", "297.00");
+        var b = subscriber(plan, false);
+        UUID owner = platformUser(PlatformUserRole.PLATFORM_OWNER);
+        var pending = call(owner, postJson("/api/v1/platform/subscriptions/" + b.subscription() + "/price-adjustments",
+                "{\"expectedNewAmount\":\"297.00\"}"), 200).path("pendingAdjustment");
+        LocalDate effective = LocalDate.parse(pending.path("effectiveOn").asText());
+        var port = mock(com.renovar.canteiro.io.notifications.application.NotificationPort.class);
+        notices(port, LocalDate.now(clock)).deliverPending();
+        String requests = "/api/v1/company/subscription/requests";
+        String end = call(b.owner(), get(requests), 200).path("periodEndExclusive").asText();
+        call(b.owner(), postJson(requests, cancel(b, end)), 200);
+        // Cancelou: o aviso sai da tela, não há lembrete e a plataforma vê o motivo
+        assertTrue(call(b.owner(), get("/api/v1/company/subscription"), 200).path("scheduledPriceChange").isNull());
+        assertEquals("CANCELLATION_REQUESTED", reviewRow(owner, b.subscription()).path("block").asText());
+        notices(port, effective.minusDays(5)).deliverPending();
+        var sent = org.mockito.ArgumentCaptor.forClass(com.renovar.canteiro.io.notifications.domain.EmailNotification.class);
+        org.mockito.Mockito.verify(port, org.mockito.Mockito.atLeast(0)).send(sent.capture());
+        assertEquals(1, sent.getAllValues().stream().filter(mail -> mail.recipient().equals(companyEmail(b.company()))).count());
+        // Nenhuma fatura com o preço novo na data do reajuste
+        PaymentGateway gateway = mock(PaymentGateway.class);
+        when(gateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(gateway.createCustomer(any())).thenAnswer(call -> new PaymentGatewayCustomerResult("cus_" + UUID.randomUUID()));
+        when(gateway.createCharge(any(PaymentGatewayChargeRequest.class))).thenAnswer(call -> new PaymentGatewayChargeResult(
+                "pay_" + UUID.randomUUID(), PaymentGatewayChargeStatus.PENDING, "https://sandbox.asaas.com/i/" + UUID.randomUUID()));
+        cycleService(gateway, effective).generateDueCharges();
+        assertEquals(0, jdbc.queryForObject("select count(*) from platform_charge where subscription_id = ? and amount = 297.00",
+                Integer.class, b.subscription()));
+    }
+
+    @Test
+    void inTheLastSevenDaysTheNoticeComesBackAsAReminderEvenIfAlreadyRead() throws Exception {
+        var plan = servicePlan("Profissional", "297.00");
+        var a = subscriber(plan, true);
+        UUID owner = platformUser(PlatformUserRole.PLATFORM_OWNER);
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+        UUID id = UUID.randomUUID();
+        // Agendado há 55 dias (60 de aviso), primeiro aviso já lido; faltam 5 dias para valer.
+        jdbc.update("""
+                insert into subscription_price_adjustment(id, subscription_id, company_id, scheduled_by, scheduled_at, billing_period,
+                    previous_amount, new_monthly_amount, effective_on, notice_sent_at, acknowledged_at, acknowledged_by)
+                values (?, ?, ?, ?, now() - interval '55 days', 'MONTHLY', 99.90, 297.00, ?, now() - interval '55 days',
+                    now() - interval '50 days', ?)
+                """, id, a.subscription(), a.company(), owner, today.plusDays(5), a.owner());
+        var change = call(a.owner(), get("/api/v1/company/subscription"), 200).path("scheduledPriceChange");
+        assertTrue(change.path("reminder").asBoolean());
+        assertFalse(change.path("acknowledged").asBoolean());
+        String ack = "/api/v1/company/subscription/price-adjustments/" + id + "/acknowledgement";
+        var read = call(a.owner(), postJson(ack, ""), 200);
+        assertTrue(read.path("acknowledged").asBoolean());
+        assertTrue(read.path("reminder").asBoolean());
+        assertTrue(call(a.owner(), get("/api/v1/company/subscription"), 200).at("/scheduledPriceChange/acknowledged").asBoolean());
+        assertEquals(a.owner(), jdbc.queryForObject("select reminder_acknowledged_by from subscription_price_adjustment where id = ?", UUID.class, id));
+        assertFalse(reviewRow(platformUser(PlatformUserRole.PLATFORM_OWNER), a.subscription()).at("/pendingAdjustment/reminderAcknowledgedAt").isNull());
+        // Idempotente e imutável depois de registrado
+        call(a.owner(), postJson(ack, ""), 200);
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
+                "update subscription_price_adjustment set reminder_acknowledged_at = now() where id = ?", id));
+    }
+
+    private JsonNode reviewRow(UUID owner, UUID subscription) throws Exception {
+        for (var row : call(owner, get("/api/v1/platform/subscriptions/price-review"), 200))
+            if (row.path("subscriptionId").asText().equals(subscription.toString())) return row;
+        throw new AssertionError("Assinatura fora da revisão de preços.");
+    }
+
+    private com.renovar.canteiro.io.platform.subscription.application.SubscriptionPriceAdjustmentNoticeService notices(
+            com.renovar.canteiro.io.notifications.application.NotificationPort port, LocalDate on) {
+        var fixed = Clock.fixed(on.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().plusSeconds(54000), java.time.ZoneOffset.UTC);
+        return new com.renovar.canteiro.io.platform.subscription.application.SubscriptionPriceAdjustmentNoticeService(namedJdbc, port,
+                transactionManager, fixed);
+    }
+
+    private String companyEmail(UUID company) {
+        return jdbc.queryForObject("select email from company where id = ?", String.class, company);
+    }
+
     private SubscriptionBillingCycleService cycleService(PaymentGateway gateway, LocalDate on) {
         @SuppressWarnings("unchecked") ObjectProvider<PaymentGateway> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(gateway);
