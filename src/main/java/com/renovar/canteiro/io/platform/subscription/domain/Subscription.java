@@ -16,6 +16,8 @@ public final class Subscription {
     public static final int TRIAL_DAYS = 14;
     /** Prazo das assinaturas que entraram em teste antes da redução para 14 dias. */
     private static final int LEGACY_TRIAL_DAYS = 30;
+    /** Meses em que o preço contratado fica garantido, contados da primeira mensalidade (fim do teste). */
+    public static final int PRICE_GUARANTEE_MONTHS = 12;
 
 
     private final UUID id;
@@ -27,6 +29,7 @@ public final class Subscription {
     private final LocalDate pricingEffectiveDate;
     private LocalDate trialStartedOn;
     private LocalDate trialEndsOn;
+    private LocalDate priceGuaranteedUntil;
     private final Instant createdAt;
     private final Instant updatedAt;
 
@@ -40,6 +43,7 @@ public final class Subscription {
             LocalDate pricingEffectiveDate,
             LocalDate trialStartedOn,
             LocalDate trialEndsOn,
+            LocalDate priceGuaranteedUntil,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -53,6 +57,7 @@ public final class Subscription {
         this.trialStartedOn = trialStartedOn;
         this.trialEndsOn = trialEndsOn;
         requireTrialDates(status, trialStartedOn, trialEndsOn);
+        this.priceGuaranteedUntil = requirePriceGuarantee(status, trialEndsOn, priceGuaranteedUntil);
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -69,6 +74,7 @@ public final class Subscription {
                 quote.source(),
                 quote.planBundleId(),
                 quote.effectiveDate(),
+                null,
                 null,
                 null,
                 null,
@@ -89,6 +95,24 @@ public final class Subscription {
             Instant createdAt,
             Instant updatedAt
     ) {
+        return rehydrate(id, companyId, status, quotedAmount, pricingSource, planBundleId, pricingEffectiveDate,
+                trialStartedOn, trialEndsOn, trialEndsOn == null ? null : guaranteeEnd(trialEndsOn), createdAt, updatedAt);
+    }
+
+    public static Subscription rehydrate(
+            UUID id,
+            UUID companyId,
+            SubscriptionStatus status,
+            BigDecimal quotedAmount,
+            CatalogPricingSource pricingSource,
+            UUID planBundleId,
+            LocalDate pricingEffectiveDate,
+            LocalDate trialStartedOn,
+            LocalDate trialEndsOn,
+            LocalDate priceGuaranteedUntil,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
         return new Subscription(
                 id,
                 companyId,
@@ -99,6 +123,7 @@ public final class Subscription {
                 pricingEffectiveDate,
                 trialStartedOn,
                 trialEndsOn,
+                priceGuaranteedUntil,
                 createdAt,
                 updatedAt
         );
@@ -114,6 +139,7 @@ public final class Subscription {
         status = SubscriptionStatus.TRIAL;
         trialStartedOn = startedOn;
         trialEndsOn = startedOn.plusDays(TRIAL_DAYS);
+        priceGuaranteedUntil = guaranteeEnd(trialEndsOn);
         return true;
     }
 
@@ -126,6 +152,22 @@ public final class Subscription {
         }
         status = SubscriptionStatus.AWAITING_PAYMENT;
         return true;
+    }
+
+    /** Último dia com o preço garantido: 12 meses a partir da primeira mensalidade, que vence no fim do teste. */
+    static LocalDate guaranteeEnd(LocalDate firstChargeOn) {
+        return firstChargeOn.plusMonths(PRICE_GUARANTEE_MONTHS).minusDays(1);
+    }
+
+    private static LocalDate requirePriceGuarantee(SubscriptionStatus status, LocalDate trialEndsOn, LocalDate priceGuaranteedUntil) {
+        if (status == SubscriptionStatus.PENDING_ACTIVATION) {
+            if (priceGuaranteedUntil != null) throw new IllegalArgumentException("Uma assinatura pendente ainda não tem garantia de preço.");
+            return null;
+        }
+        if (priceGuaranteedUntil == null || trialEndsOn == null || !priceGuaranteedUntil.isAfter(trialEndsOn)) {
+            throw new IllegalArgumentException("A garantia de preço precisa terminar depois do fim do teste.");
+        }
+        return priceGuaranteedUntil;
     }
 
     private static UUID requireCompanyId(UUID companyId) {

@@ -64,6 +64,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -323,7 +324,13 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
         call(a.owner(),postJson(path,body),409);
         org.mockito.Mockito.verify(selfGateway,org.mockito.Mockito.times(1)).createCharge(any(PaymentGatewayChargeRequest.class));
         assertEquals(1,jdbc.queryForObject("select count(*) from platform_charge where company_id=? and idempotency_key like 'subscription-upgrade-%'",Integer.class,a.company()));
-        assertEquals("199.90",call(a.owner(),get("/api/v1/company/subscription"),200).at("/subscription/monthlyAmount").asText());
+        var afterUpgrade = call(a.owner(),get("/api/v1/company/subscription"),200);
+        assertEquals("199.90",afterUpgrade.at("/subscription/monthlyAmount").asText());
+        // A troca de plano escolhida pelo assinante não mexe na garantia de 12 meses do preço.
+        assertEquals(start.plusMonths(Subscription.PRICE_GUARANTEE_MONTHS).minusDays(1).toString(),
+                afterUpgrade.at("/subscription/priceGuaranteedUntil").asText());
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
+                "update subscription set price_guaranteed_until = price_guaranteed_until + 30 where id = ?", a.subscription()));
         cycle(a,end,PlatformChargeStatus.PENDING);
         assertFalse(call(a.owner(),get(path),200).path("canManage").asBoolean());
         assertTrue(call(a.owner(),get(path),200).path("canCancel").asBoolean());

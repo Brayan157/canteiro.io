@@ -69,6 +69,34 @@ class SubscriptionTest {
         assertEquals(SubscriptionStatus.AWAITING_PAYMENT, subscription.getStatus());
     }
 
+    @Test
+    void guaranteesThePriceForTwelveMonthsFromTheFirstCharge() {
+        Subscription subscription = Subscription.create(UUID.randomUUID(), individualPlanQuote());
+        assertEquals(null, subscription.getPriceGuaranteedUntil());
+
+        subscription.startTrial(LocalDate.of(2026, 8, 12));
+
+        // A primeira mensalidade vence em 26/08/2026; o preço vale até a véspera do 13º mês.
+        assertEquals(LocalDate.of(2027, 8, 25), subscription.getPriceGuaranteedUntil());
+        subscription.advanceTrial(LocalDate.of(2026, 8, 26));
+        assertEquals(LocalDate.of(2027, 8, 25), subscription.getPriceGuaranteedUntil());
+    }
+
+    @Test
+    void keepsTheStoredGuaranteeAndRejectsOneEndingBeforeTheFirstCharge() {
+        LocalDate startedOn = LocalDate.of(2026, 8, 12);
+        Subscription stored = Subscription.rehydrate(UUID.randomUUID(), UUID.randomUUID(), SubscriptionStatus.AWAITING_PAYMENT,
+                new BigDecimal("99.90"), CatalogPricingSource.INDIVIDUAL_PLANS, null, startedOn, startedOn,
+                startedOn.plusDays(14), LocalDate.of(2027, 2, 25), null, null);
+        assertEquals(LocalDate.of(2027, 2, 25), stored.getPriceGuaranteedUntil());
+        assertThrows(IllegalArgumentException.class, () -> Subscription.rehydrate(UUID.randomUUID(), UUID.randomUUID(),
+                SubscriptionStatus.TRIAL, new BigDecimal("99.90"), CatalogPricingSource.INDIVIDUAL_PLANS, null, startedOn,
+                startedOn, startedOn.plusDays(14), startedOn.plusDays(14), null, null));
+        assertThrows(IllegalArgumentException.class, () -> Subscription.rehydrate(UUID.randomUUID(), UUID.randomUUID(),
+                SubscriptionStatus.PENDING_ACTIVATION, new BigDecimal("99.90"), CatalogPricingSource.INDIVIDUAL_PLANS, null, startedOn,
+                null, null, LocalDate.of(2027, 8, 25), null, null));
+    }
+
     private CatalogPriceQuote individualPlanQuote() {
         return new CatalogPriceQuote(
                 Set.of(UUID.randomUUID()), new BigDecimal("99.90"), LocalDate.of(2026, 8, 12),

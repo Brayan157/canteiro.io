@@ -49,6 +49,9 @@ public class SubscriptionJpaEntity extends BaseJpaEntity {
     @Column(name = "trial_ends_on")
     private LocalDate trialEndsOn;
 
+    @Column(name = "price_guaranteed_until")
+    private LocalDate priceGuaranteedUntil;
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -61,7 +64,8 @@ public class SubscriptionJpaEntity extends BaseJpaEntity {
             UUID planBundleId,
             LocalDate pricingEffectiveDate,
             LocalDate trialStartedOn,
-            LocalDate trialEndsOn
+            LocalDate trialEndsOn,
+            LocalDate priceGuaranteedUntil
     ) {
         this.companyId = companyId;
         this.status = status;
@@ -71,11 +75,13 @@ public class SubscriptionJpaEntity extends BaseJpaEntity {
         this.pricingEffectiveDate = pricingEffectiveDate;
         this.trialStartedOn = trialStartedOn;
         this.trialEndsOn = trialEndsOn;
+        this.priceGuaranteedUntil = priceGuaranteedUntil;
     }
 
-    public void updateLifecycle(SubscriptionStatus status, LocalDate trialStartedOn, LocalDate trialEndsOn) {
+    public void updateLifecycle(SubscriptionStatus status, LocalDate trialStartedOn, LocalDate trialEndsOn, LocalDate priceGuaranteedUntil) {
         this.status = status;
         this.trialStartedOn = trialStartedOn;
         this.trialEndsOn = trialEndsOn;
+        this.priceGuaranteedUntil = priceGuaranteedUntil;
     }
 }

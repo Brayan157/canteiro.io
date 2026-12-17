@@ -90,7 +90,7 @@ public interface SubscriptionBillingRepository {
     /** quotedAmount é a mensalidade da composição em vigor; no anual, annualAmount é o valor cobrado por ciclo. */
     record SubscriptionOverview(UUID id, UUID companyId, SubscriptionStatus status, BigDecimal quotedAmount, LocalDate trialStartedOn,
                                 LocalDate trialEndsOn, List<String> plans, SubscriptionAccessLevel accessLevel,
-                                BillingPeriod billingPeriod, BigDecimal annualAmount) { }
+                                BillingPeriod billingPeriod, BigDecimal annualAmount, LocalDate priceGuaranteedUntil) { }
 
     record CompanyCharge(UUID id, UUID subscriptionId, String billingMethod, BigDecimal amount, LocalDate dueDate,
                          PlatformChargeStatus status, Instant lastGatewayEventAt, Instant updatedAt) { }

@@ -239,7 +239,7 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
     @Override
     public Optional<SubscriptionOverview> currentSubscription(UUID companyId) {
         return jdbc.query("""
-                select s.id, s.company_id, s.status, coalesce(changed.monthly_amount,s.quoted_amount) quoted_amount, s.trial_started_on, s.trial_ends_on,
+                select s.id, s.company_id, s.status, coalesce(changed.monthly_amount,s.quoted_amount) quoted_amount, s.trial_started_on, s.trial_ends_on, s.price_guaranteed_until,
                     coalesce(changed.billing_period,'MONTHLY') billing_period, changed.annual_amount,
                     coalesce(changed.plan_names,array(select i.plan_name from subscription_item i where i.subscription_id = s.id order by i.plan_name)) plans,
                     a.access_level
@@ -253,7 +253,7 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
                 rs.getObject("company_id", UUID.class), SubscriptionStatus.valueOf(rs.getString("status")), rs.getBigDecimal("quoted_amount"),
                 date(rs, "trial_started_on"), date(rs, "trial_ends_on"), strings(rs.getArray("plans")),
                 rs.getString("access_level") == null ? SubscriptionAccessLevel.FULL : SubscriptionAccessLevel.valueOf(rs.getString("access_level")),
-                BillingPeriod.valueOf(rs.getString("billing_period")), rs.getBigDecimal("annual_amount")))
+                BillingPeriod.valueOf(rs.getString("billing_period")), rs.getBigDecimal("annual_amount"), date(rs, "price_guaranteed_until")))
                 .stream().findFirst();
     }
 

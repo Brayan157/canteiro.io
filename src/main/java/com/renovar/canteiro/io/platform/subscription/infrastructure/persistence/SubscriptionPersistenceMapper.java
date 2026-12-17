@@ -15,12 +15,14 @@ public class SubscriptionPersistenceMapper {
                 subscription.getPlanBundleId(),
                 subscription.getPricingEffectiveDate(),
                 subscription.getTrialStartedOn(),
-                subscription.getTrialEndsOn()
+                subscription.getTrialEndsOn(),
+                subscription.getPriceGuaranteedUntil()
         );
     }
 
     public void updateJpaEntity(SubscriptionJpaEntity entity, Subscription subscription) {
-        entity.updateLifecycle(subscription.getStatus(), subscription.getTrialStartedOn(), subscription.getTrialEndsOn());
+        entity.updateLifecycle(subscription.getStatus(), subscription.getTrialStartedOn(), subscription.getTrialEndsOn(),
+                subscription.getPriceGuaranteedUntil());
     }
 
     public Subscription toDomain(SubscriptionJpaEntity entity) {
@@ -34,6 +36,7 @@ public class SubscriptionPersistenceMapper {
                 entity.getPricingEffectiveDate(),
                 entity.getTrialStartedOn(),
                 entity.getTrialEndsOn(),
+                entity.getPriceGuaranteedUntil(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
         );

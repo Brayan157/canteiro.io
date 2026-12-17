@@ -45,7 +45,9 @@ public class CompanySubscriptionController {
                                @Schema(description = "Periodicidade em vigor hoje. monthlyAmount continua sendo a mensalidade da composição.")
                                SubscriptionBillingRepository.BillingPeriod billingPeriod,
                                @Schema(types = {"string", "null"}, format = "decimal", description = "Valor do ciclo anual em vigor, só no ANNUAL.")
-                               String annualAmount) { }
+                               String annualAmount,
+                               @Schema(types = {"string", "null"}, format = "date", description = "Último dia em que o preço contratado está garantido: 12 meses a partir da primeira mensalidade. Nulo antes do teste começar.")
+                               LocalDate priceGuaranteedUntil) { }
 
     @Schema(name = "CompanySubscriptionChargeResponse")
     public record ChargeResponse(UUID id, LocalDate dueDate, @Schema(type = "string", format = "decimal") String amount,
@@ -69,7 +71,7 @@ public class CompanySubscriptionController {
         var plan = overview.subscription() == null ? null : new PlanResponse(overview.subscription().id(), overview.subscription().status(),
                 overview.subscription().plans(), money(overview.subscription().quotedAmount()), overview.subscription().trialStartedOn(),
                 overview.subscription().trialEndsOn(), overview.subscription().billingPeriod(),
-                money(overview.subscription().annualAmount()));
+                money(overview.subscription().annualAmount()), overview.subscription().priceGuaranteedUntil());
         var body = new OverviewResponse(plan, overview.accessLevel(), overview.charges().stream().map(charge -> new ChargeResponse(charge.id(),
                 charge.dueDate(), money(charge.amount()), charge.status(), charge.billingMethod(), charge.paymentUrl(), charge.paidOn(),
                 charge.paidManually(), charge.receiptAvailable())).toList());
