@@ -79,13 +79,13 @@ class SubscriptionDunningPersistenceIntegrationTest extends AbstractPostgresInte
         SubscriptionDunningRunResult firstRun = subscriptionDunningService.evaluateCompany(company.getId());
         SubscriptionDunningRunResult secondRun = subscriptionDunningService.evaluateCompany(company.getId());
 
-        assertEquals(new SubscriptionDunningRunResult(1, 1, 4), firstRun);
+        assertEquals(new SubscriptionDunningRunResult(1, 1, 1), firstRun);
         assertEquals(new SubscriptionDunningRunResult(1, 0, 0), secondRun);
         assertEquals(SubscriptionAccessLevel.BLOCKED, companySubscriptionAccessRepository.findByCompanyId(company.getId())
                 .orElseThrow()
                 .getAccessLevel());
-        assertEquals(4, platformChargeNoticeRepository.findByChargeId(charge.getId()).size());
-        assertEquals(5, auditEventRepository.findByCompanyId(company.getId(), PageRequest.of(0, 10))
+        assertEquals(1, platformChargeNoticeRepository.findByChargeId(charge.getId()).size());
+        assertEquals(2, auditEventRepository.findByCompanyId(company.getId(), PageRequest.of(0, 10))
                 .getContent()
                 .size());
         assertTrue(auditEventRepository.findByCompanyId(company.getId(), PageRequest.of(0, 10))

@@ -93,15 +93,19 @@ class PlatformChargeNoticeDeliveryPersistenceIntegrationTest extends AbstractPos
         platformChargeRepository.save(paid);
         assertEquals(1, notificationService.deliverPendingNotices().cancelled());
         assertEquals(PlatformChargeNoticeStatus.CANCELLED,
-                platformChargeNoticeRepository.findByChargeId(paid.getId()).getFirst().getStatus());
+                platformChargeNoticeRepository.findByChargeId(paid.getId()).stream()
+                        .filter(n -> n.getNoticeType() == PlatformChargeNoticeType.DUE_DATE).findFirst().orElseThrow().getStatus());
+        assertEquals(1, platformChargeNoticeRepository.findByChargeId(paid.getId()).stream()
+                .filter(n -> n.getNoticeType() == PlatformChargeNoticeType.PAYMENT_CONFIRMED
+                        && n.getStatus() == PlatformChargeNoticeStatus.DELIVERED).count());
 
         PlatformChargeNotice delivered = platformChargeNoticeRepository.findByChargeId(charge.getId()).getFirst();
         assertEquals(PlatformChargeNoticeStatus.DELIVERED, delivered.getStatus());
         assertEquals(2, delivered.getDeliveryAttempts());
         assertTrue(delivered.getDeliveredAt() != null);
         ArgumentCaptor<SimpleMailMessage> messages = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(smtpCapture, times(2)).send(messages.capture());
-        SimpleMailMessage sent = messages.getValue();
+        verify(smtpCapture, times(3)).send(messages.capture());
+        SimpleMailMessage sent = messages.getAllValues().get(1);
         assertEquals(companyRepository.findById(charge.getCompanyId()).orElseThrow().getEmail(), sent.getTo()[0]);
         assertTrue(sent.getText().contains("R$ 99,90"), sent.getText());
         assertTrue(sent.getText().contains(charge.getDueDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))), sent.getText());

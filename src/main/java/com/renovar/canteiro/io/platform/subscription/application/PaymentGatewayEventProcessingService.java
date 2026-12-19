@@ -30,6 +30,11 @@ public class PaymentGatewayEventProcessingService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void process(UUID eventId) {
+        processInCurrentTransaction(eventId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void processInCurrentTransaction(UUID eventId) {
         PaymentGatewayEvent event = eventRepository.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new IllegalArgumentException("O evento do gateway não existe."));
         if (event.getStatus() == PaymentGatewayEventStatus.PROCESSED) {

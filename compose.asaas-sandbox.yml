@@ -1,0 +1,10 @@
+# Somente para homologacao local. Forneca os segredos pelo ambiente do processo.
+services:
+  api:
+    environment:
+      PLATFORM_BILLING_CYCLE_ENABLED: 'false'
+      ASAAS_ENABLED: "true"
+      ASAAS_ENVIRONMENT: SANDBOX
+      ASAAS_BASE_URL: https://api-sandbox.asaas.com/v3
+      ASAAS_API_KEY: ${ASAAS_API_KEY:?Informe a chave de testes}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:?Informe o token do webhook de testes}

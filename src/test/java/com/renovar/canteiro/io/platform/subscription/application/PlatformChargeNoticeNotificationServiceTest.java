@@ -73,7 +73,7 @@ class PlatformChargeNoticeNotificationServiceTest {
 
     @Test
     void recordsAFailedDeliveryWithoutLeakingTheProviderMessage() {
-        PlatformChargeNotice notice = notice(PlatformChargeNoticeType.BLOCKED);
+        PlatformChargeNotice notice = notice(PlatformChargeNoticeType.READ_ONLY);
         when(deliveryLifecycleService.claimPendingDeliveries()).thenReturn(List.of(notice));
         when(platformChargeRepository.findById(CHARGE_ID)).thenReturn(Optional.of(unpaidCharge()));
         org.mockito.Mockito.doThrow(new IllegalStateException("smtp-password=secret"))
@@ -83,6 +83,17 @@ class PlatformChargeNoticeNotificationServiceTest {
 
         assertEquals(new NotificationDeliveryRunResult(1, 0, 1, 0), result);
         verify(deliveryLifecycleService).markFailed(notice.getId(), "IllegalStateException");
+    }
+
+    @Test
+    void discardsStaleNoticeAndSendsOnlyCurrentStage() {
+        var stale = notice(PlatformChargeNoticeType.DUE_DATE);
+        var current = notice(PlatformChargeNoticeType.READ_ONLY);
+        when(deliveryLifecycleService.claimPendingDeliveries()).thenReturn(List.of(stale, current));
+        when(platformChargeRepository.findById(CHARGE_ID)).thenReturn(Optional.of(unpaidCharge()));
+        assertEquals(new NotificationDeliveryRunResult(2, 1, 0, 1), service().deliverPendingNotices());
+        verify(deliveryLifecycleService).cancel(stale.getId());
+        verify(deliveryLifecycleService).markDelivered(current.getId());
     }
 
     private PlatformChargeNoticeNotificationService service() {
@@ -110,7 +121,7 @@ class PlatformChargeNoticeNotificationServiceTest {
         return PlatformCharge.rehydrate(
                 CHARGE_ID, COMPANY_ID, UUID.randomUUID(), new PaymentGatewayProviderCode("TEST_GATEWAY"), "charge-key",
                 "cus_123", "pay_123", PaymentGatewayBillingMethod.PIX, new BigDecimal("99.90"),
-                LocalDate.of(2026, 8, 22), status, null, null
+                LocalDate.of(2026, 8, 21), status, null, null
         );
     }
 }

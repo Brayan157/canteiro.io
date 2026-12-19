@@ -347,4 +347,38 @@ class TrustUnlockApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 )
         ));
     }
+
+    @Test
+    void ownerReviewsUnmatchedEventsAndRetriesLinkedFailuresWithoutLeakingPayload() throws Exception {
+        var owner = createPlatformUser(PlatformUserRole.PLATFORM_OWNER);
+        var support = createPlatformUser(PlatformUserRole.PLATFORM_SUPPORT);
+        String path = "/api/v1/platform/subscriptions/gateway-events";
+        var now = Instant.now();
+        var event = paymentGatewayEventService.receiveVerifiedWebhook(PROVIDER, new PaymentGatewayWebhook(
+                "evt-" + UUID.randomUUID(), "unknown-" + UUID.randomUUID(),
+                PaymentGatewayWebhookEventType.CHARGE_CONFIRMED, now, Map.of("private", "ignored")), now);
+        paymentGatewayEventProcessingService.process(event.getId());
+        var asOwner = jwt().jwt(token -> token.subject(owner.getId().toString()));
+        var asSupport = jwt().jwt(token -> token.subject(support.getId().toString()));
+        mockMvc.perform(get(path).with(asSupport)).andExpect(status().isForbidden());
+        mockMvc.perform(post(path + "/{id}/reprocess", event.getId()).with(asSupport)).andExpect(status().isForbidden());
+        mockMvc.perform(get(path).with(asOwner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(event.getId().toString()))
+                .andExpect(jsonPath("$.items[0].attributes").doesNotExist());
+        mockMvc.perform(post(path + "/{id}/reprocess", event.getId()).with(asOwner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.chargeId").doesNotExist());
+        var charge = chargeDueOn(LocalDate.now(ZoneOffset.UTC).plusDays(2));
+        var linked = paymentGatewayEventService.receiveVerifiedWebhook(PROVIDER, new PaymentGatewayWebhook(
+                "evt-" + UUID.randomUUID(), charge.getExternalChargeId(),
+                PaymentGatewayWebhookEventType.CHARGE_CONFIRMED, now, Map.of()), now);
+        paymentGatewayEventProcessingService.markFailed(linked.getId(), "temporary");
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(post(path + "/{id}/reprocess", linked.getId()).with(asOwner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSED"))
+                    .andExpect(jsonPath("$.chargeId").value(charge.getId().toString()));
+        }
+        assertEquals(PlatformChargeStatus.CONFIRMED, platformChargeRepository.findById(charge.getId()).orElseThrow().getStatus());
+    }
+
 }

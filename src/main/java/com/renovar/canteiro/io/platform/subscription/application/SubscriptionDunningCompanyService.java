@@ -16,6 +16,8 @@ import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLe
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionDunningAssessment;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionDunningPolicy;
 import com.renovar.canteiro.io.platform.subscription.domain.TrustUnlockRepository;
+import com.renovar.canteiro.io.platform.subscription.domain.ChargeConfirmed;
+import org.springframework.context.event.EventListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -104,6 +106,12 @@ class SubscriptionDunningCompanyService {
                 Map.of(ORIGIN, true)
         );
         return true;
+    }
+
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onConfirmation(ChargeConfirmed event) {
+        createNotices(event.charge().getCompanyId(), List.of(event.charge()), LocalDate.now(clock));
     }
 
     private int createNotices(UUID companyId, List<PlatformCharge> charges, LocalDate currentDate) {

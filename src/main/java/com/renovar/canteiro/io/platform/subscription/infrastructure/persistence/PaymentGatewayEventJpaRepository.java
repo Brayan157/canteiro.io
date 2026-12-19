@@ -27,7 +27,9 @@ interface PaymentGatewayEventJpaRepository extends JpaRepository<PaymentGatewayE
     @Query("""
             SELECT event FROM PaymentGatewayEventJpaEntity event
             WHERE event.status = :received
-               OR (event.status = :failed AND event.processedAt < :retryBefore)
+               OR (event.status = :failed AND event.processedAt < :retryBefore
+                   AND EXISTS (SELECT charge.id FROM PlatformChargeJpaEntity charge
+                               WHERE charge.provider = event.provider AND charge.externalChargeId = event.externalChargeId))
             ORDER BY event.receivedAt ASC
             """)
     List<PaymentGatewayEventJpaEntity> findRetryable(

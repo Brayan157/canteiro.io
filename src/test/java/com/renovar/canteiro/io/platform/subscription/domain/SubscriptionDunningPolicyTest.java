@@ -19,6 +19,17 @@ class SubscriptionDunningPolicyTest {
     private final SubscriptionDunningPolicy policy = new SubscriptionDunningPolicy();
 
     @Test
+    void selectsOnlyTheCurrentStageEvenAfterDowntime() {
+        LocalDate due = LocalDate.of(2026, 8, 12);
+        var charge = charge(PlatformChargeStatus.PENDING, due);
+        assertEquals(Set.of(PlatformChargeNoticeType.FIVE_DAYS_BEFORE), policy.noticesFor(charge, due.minusDays(5)));
+        assertTrue(policy.noticesFor(charge, due.minusDays(2)).isEmpty());
+        assertEquals(Set.of(PlatformChargeNoticeType.TOMORROW), policy.noticesFor(charge, due.minusDays(1)));
+        assertEquals(Set.of(PlatformChargeNoticeType.BLOCK_TOMORROW), policy.noticesFor(charge, due.plusDays(9)));
+        assertEquals(Set.of(PlatformChargeNoticeType.BLOCKED), policy.noticesFor(charge, due.plusDays(13)));
+    }
+
+    @Test
     void createsTheDueDateNoticeButKeepsFullAccessOnTheDueDate() {
         PlatformCharge charge = charge(PlatformChargeStatus.PENDING, LocalDate.of(2026, 8, 12));
 

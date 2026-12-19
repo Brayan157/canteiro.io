@@ -72,23 +72,20 @@ class SubscriptionDunningServiceTest {
 
         SubscriptionDunningRunResult result = service().evaluateCompany(COMPANY_ID);
 
-        assertEquals(new SubscriptionDunningRunResult(1, 1, 4), result);
+        assertEquals(new SubscriptionDunningRunResult(1, 1, 1), result);
         ArgumentCaptor<CompanySubscriptionAccess> accessCaptor = ArgumentCaptor.forClass(CompanySubscriptionAccess.class);
         verify(companySubscriptionAccessRepository).save(accessCaptor.capture());
         assertEquals(SubscriptionAccessLevel.BLOCKED, accessCaptor.getValue().getAccessLevel());
         assertEquals(CHARGE_ID, accessCaptor.getValue().getRestrictionChargeId());
         ArgumentCaptor<PlatformChargeNotice> noticeCaptor = ArgumentCaptor.forClass(PlatformChargeNotice.class);
-        verify(platformChargeNoticeRepository, org.mockito.Mockito.times(4)).saveIfAbsent(noticeCaptor.capture());
+        verify(platformChargeNoticeRepository, org.mockito.Mockito.times(1)).saveIfAbsent(noticeCaptor.capture());
         assertEquals(
                 List.of(
-                        PlatformChargeNoticeType.DUE_DATE,
-                        PlatformChargeNoticeType.READ_ONLY,
-                        PlatformChargeNoticeType.DELINQUENT,
                         PlatformChargeNoticeType.BLOCKED
                 ),
                 noticeCaptor.getAllValues().stream().map(PlatformChargeNotice::getNoticeType).sorted().toList()
         );
-        verify(auditEventRecorder, org.mockito.Mockito.times(5)).recordSystemAction(
+        verify(auditEventRecorder, org.mockito.Mockito.times(2)).recordSystemAction(
                 org.mockito.ArgumentMatchers.any(), any(), any(), any(), any(), any(), any(), any()
         );
     }

@@ -4,6 +4,8 @@ import com.renovar.canteiro.io.platform.subscription.domain.PaymentGatewayProvid
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformCharge;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.PlatformChargeStatus;
+import com.renovar.canteiro.io.platform.subscription.domain.ChargeConfirmed;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Repository;
@@ -23,6 +25,7 @@ public class JpaPlatformChargeRepository implements PlatformChargeRepository {
 
     private final PlatformChargeJpaRepository repository;
     private final PlatformChargePersistenceMapper mapper;
+    private final ApplicationEventPublisher events;
     private final EntityManager entityManager;
 
     @Override
@@ -31,14 +34,19 @@ public class JpaPlatformChargeRepository implements PlatformChargeRepository {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public PlatformCharge save(PlatformCharge charge) {
         if (charge.getId() == null) {
             return mapper.toDomain(repository.saveAndFlush(mapper.toJpaEntity(charge)));
         }
         PlatformChargeJpaEntity entity = repository.findById(charge.getId())
                 .orElseThrow(() -> new IllegalArgumentException("A cobrança da plataforma não existe."));
+        boolean confirmed = entity.getStatus() != PlatformChargeStatus.CONFIRMED
+                && charge.getStatus() == PlatformChargeStatus.CONFIRMED;
         entity.updateLifecycle(charge.getStatus(), charge.getLastGatewayEventAt());
-        return mapper.toDomain(repository.saveAndFlush(entity));
+        PlatformCharge saved = mapper.toDomain(repository.saveAndFlush(entity));
+        if (confirmed) events.publishEvent(new ChargeConfirmed(saved));
+        return saved;
     }
 
     @Override
