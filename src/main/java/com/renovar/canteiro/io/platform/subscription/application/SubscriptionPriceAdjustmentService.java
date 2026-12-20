@@ -122,6 +122,7 @@ public class SubscriptionPriceAdjustmentService {
                 select distinct on (s.company_id) s.company_id, s.id, coalesce(nullif(btrim(c.trade_name), ''), c.corporate_name) name
                 from subscription s join company c on c.id = s.company_id
                 where c.active and s.status in ('TRIAL','AWAITING_PAYMENT')
+                  and not exists (select from subscription_courtesy k where k.company_id = s.company_id and k.ended_at is null)
                 order by s.company_id, s.created_at desc, s.id
                 """, Map.of(), (rs, n) -> new Object[]{rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3)})) {
             billing.currentSubscription((UUID) row[0]).filter(sub -> sub.id().equals(row[1]))
@@ -243,7 +244,8 @@ public class SubscriptionPriceAdjustmentService {
         if (guarantee != null && !guarantee.plusDays(1).isBefore(earliest)) earliest = guarantee.plusDays(1);
         var pending = upcoming(sub.companyId(), sub.id(), today).orElse(null);
         Block block = null;
-        if (sub.status() != SubscriptionStatus.TRIAL && sub.status() != SubscriptionStatus.AWAITING_PAYMENT) block = Block.NOT_BILLED;
+        if (sub.courtesy()) block = Block.NOT_BILLED;
+        else if (sub.status() != SubscriptionStatus.TRIAL && sub.status() != SubscriptionStatus.AWAITING_PAYMENT) block = Block.NOT_BILLED;
         else if (cancellationRequested(sub)) block = Block.CANCELLATION_REQUESTED;
         else if (pending != null) block = Block.ALREADY_SCHEDULED;
         else if (tableAmount == null || current == null) block = Block.NOT_IN_CATALOG;
@@ -324,12 +326,13 @@ public class SubscriptionPriceAdjustmentService {
             from subscription_price_adjustment a
             """;
 
-    /** Sem troca pedida pelo assinante depois do agendamento e sem cancelamento pedido: nos dois casos o novo valor nunca é cobrado. */
+    /** Sem troca pedida depois do agendamento, sem cancelamento e sem cortesia: nesses casos o novo valor nunca é cobrado. */
     static final String NOT_SUPERSEDED = """
             and not exists (select from subscription_service_request later
                 where later.company_id = a.company_id and later.subscription_id = a.subscription_id
                   and (later.request_type = 'CANCEL'
                        or (later.request_type in ('CHANGE_PLAN','CHANGE_PERIOD') and later.requested_at > a.scheduled_at)))
+            and not exists (select from subscription_courtesy k where k.subscription_id = a.subscription_id)
             """;
 
     static Adjustment adjustment(ResultSet rs, int row) throws SQLException {

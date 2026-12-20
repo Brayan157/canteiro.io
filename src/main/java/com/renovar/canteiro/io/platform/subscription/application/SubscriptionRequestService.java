@@ -51,6 +51,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class SubscriptionRequestService {
+    @org.springframework.beans.factory.annotation.Value("${commercial.signup.enabled:true}")
+    private boolean commercialEnabled = true;
+
     public enum Type { CHANGE_PLAN, CHANGE_PERIOD, CANCEL }
 
     @Schema(name = "SubscriptionServiceCreateRequest")
@@ -104,6 +107,10 @@ public class SubscriptionRequestService {
         }
         var subscription = current.get();
         var history = history(subscription);
+        // Em cortesia não há o que trocar nem cancelar: só a plataforma muda a situação.
+        if (subscription.courtesy()) {
+            return new HistoryResponse(false, false, null, null, null, List.of(), history, subscription.billingPeriod(), null, null);
+        }
         var cancellation = history.stream().filter(r -> r.type() == Type.CANCEL).findFirst().orElse(null);
         LocalDate today = LocalDate.now(clock);
         var scheduled = scheduledChange(history, today);
@@ -128,7 +135,11 @@ public class SubscriptionRequestService {
         }
         var sub = billing.currentSubscription(company).filter(s -> s.id().equals(body.subscriptionId())).orElseThrow(
                 () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Assinatura não encontrada."));
+        if (sub.courtesy()) throw conflict("Esta empresa está em cortesia. Fale com o Canteiro para mudar de plano.");
         boolean cancel = body.type() == Type.CANCEL;
+        if (!cancel && !commercialEnabled) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.BUSINESS_RULE_VIOLATION, "Contratação comercial fechada.");
+        }
         if (!Boolean.TRUE.equals(body.confirmed()) || cancel == (body.quoteId() != null)
                 || cancel != (body.periodEndExclusive() != null)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "Confira a oferta e a confirmação.");

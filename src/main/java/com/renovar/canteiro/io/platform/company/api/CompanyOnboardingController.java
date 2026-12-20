@@ -24,10 +24,18 @@ public class CompanyOnboardingController {
 
     private final CompanyOnboardingService companyOnboardingService;
 
+    @org.springframework.beans.factory.annotation.Value("${commercial.signup.enabled:true}")
+    private boolean commercialEnabled;
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Creates a company after an obligatory plan selection")
     public CompanyOnboardingResponse onboard(@Valid @RequestBody CompanyOnboardingCreateRequest request) {
+        if (!commercialEnabled) {
+            throw new com.renovar.canteiro.io.shared.api.error.ApiException(
+                    HttpStatus.FORBIDDEN, com.renovar.canteiro.io.shared.api.error.ErrorCode.BUSINESS_RULE_VIOLATION,
+                    "Cadastro comercial fechado.");
+        }
         CompanyOnboardingResult result = companyOnboardingService.onboard(new CompanyOnboardingCommand(
                 request.corporateName(), request.tradeName(), request.document(), request.email(), request.phone(),
                 request.address(), null, request.ownerEmail(), request.planIds(), request.expectedAmount()

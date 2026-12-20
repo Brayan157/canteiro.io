@@ -960,6 +960,10 @@ Base: `/api/v1/platform/companies`
 |---|---|---|---|---|
 | GET | `/` | `page`, `size`, `sort` | `PageResponse<PlatformCompanySummaryResponse>` | `200` |
 | GET | `/{companyId}` | path UUID | `PlatformCompanyDetailsResponse` | `200` |
+| POST | `/{companyId}/courtesy` | `GrantSubscriptionCourtesyRequest` (`reason`) | `SubscriptionCourtesyResponse` | `200`, `400`, `403`, `404`, `409` |
+| POST | `/{companyId}/courtesy/conversion` | `ConvertSubscriptionCourtesyRequest` (`planId` ou `bundleId`, `billingPeriod`, `amount` decimal textual, `firstChargeOn`) | `SubscriptionCourtesyResponse` | `200`, `400`, `403`, `404`, `409` |
+
+Cortesia é só do dono da plataforma, não tem prazo e nunca vira cobrança sozinha. No detalhe, `subscriptions[].courtesy` com `endedAt` nulo está valendo; `fromCourtesy` marca a assinatura paga que nasceu dela, em que `trialEndsOn` é a primeira cobrança. Em `GET /api/v1/company/subscription`, `courtesy` e `firstChargeOn` substituem as datas de teste.
 
 A listagem permite ordenar por `corporateName`, `tradeName`, `createdAt` e `updatedAt`. O detalhe inclui o histórico de assinaturas, seus planos contratados e o nível de acesso efetivo da empresa.
 
@@ -1324,3 +1328,6 @@ Anexação e tributos continuam operações separadas. [Detalhes da evidência e
 | GET | `/api/v1/company/billing-control/works/{workId}/report/pdf` | Acrescenta `BILLING.EXPORT` e `INVOICES.EXPORT`. PDF privado inline com título, referência, tabela de contratos e totais por moeda. |
 
 [Guia do controle por obra](FRONTEND-WORK-BILLING-CONTROL.md).
+
+## Lançamento privado
+Com COMMERCIAL_SIGNUP_ENABLED=false, o cadastro comercial e a conversão de cortesia para pagante respondem 403. O catálogo continua público. O dono da plataforma pode usar POST /api/v1/platform/companies/courtesy com os campos do cadastro comercial, sem expectedAmount, adicionando reason obrigatório de até 250 caracteres. O retorno 201 inclui companyId, ownerUserId e ownerEmail. A transação registra a cortesia com auditoria antes de enviar o convite de ativação após commit. O cadastro exige ao menos um plano com preço vigente. A entrega do convite requer SMTP configurado.

@@ -7,7 +7,9 @@ import com.renovar.canteiro.io.platform.company.api.response.PlatformCompanyDeta
 import com.renovar.canteiro.io.platform.company.api.response.PlatformCompanySummaryResponse;
 import com.renovar.canteiro.io.platform.company.domain.Company;
 import com.renovar.canteiro.io.platform.company.domain.CompanyRepository;
+import com.renovar.canteiro.io.platform.subscription.api.PlatformSubscriptionCourtesyController.CourtesyResponse;
 import com.renovar.canteiro.io.platform.subscription.application.CompanySubscriptionAccessService;
+import com.renovar.canteiro.io.platform.subscription.application.SubscriptionCourtesyService;
 import com.renovar.canteiro.io.platform.subscription.domain.Subscription;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionItemRepository;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionRepository;
@@ -38,6 +40,7 @@ public class PlatformCompanyQueryService {
     private final CompanySubscriptionAccessService companySubscriptionAccessService;
     private final java.time.Clock clock;
     private final com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository billing;
+    private final SubscriptionCourtesyService courtesies;
 
     @Transactional(readOnly = true)
     public Page<PlatformCompanySummaryResponse> findCompanies(Pageable pageable) {
@@ -51,6 +54,7 @@ public class PlatformCompanyQueryService {
         Company company = companyRepository.findById(companyId).orElseThrow(
                 () -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, "Empresa não encontrada.")
         );
+        var granted = courtesies.bySubscription(companyId);
         return new PlatformCompanyDetailsResponse(
                 company.getId(), company.getCorporateName(), company.getTradeName(), company.getDocument(),
                 company.getEmail(), company.getPhone(), company.getAddress(), company.getLogo(), company.isActive(),
@@ -62,12 +66,12 @@ public class PlatformCompanyQueryService {
                                 Subscription::getCreatedAt,
                                 Comparator.nullsLast(Comparator.reverseOrder())
                         ))
-                        .map(subscription -> toSubscriptionResponse(subscription))
+                        .map(subscription -> toSubscriptionResponse(subscription, CourtesyResponse.from(granted.get(subscription.getId()))))
                         .toList()
         );
     }
 
-    private PlatformCompanyDetailsResponse.SubscriptionResponse toSubscriptionResponse(Subscription subscription) {
+    private PlatformCompanyDetailsResponse.SubscriptionResponse toSubscriptionResponse(Subscription subscription, CourtesyResponse courtesy) {
         var latest = jdbc.query("""
                 select u.monthly_amount, u.bundle_id, u.effective_on, p.id, p.code, item.name, u.billing_period, u.annual_amount
                 from (select monthly_amount,bundle_id,effective_on,plan_ids,plan_names,billing_period,annual_amount
@@ -91,7 +95,8 @@ public class PlatformCompanyQueryService {
             return new PlatformCompanyDetailsResponse.SubscriptionResponse(subscription.getId(), subscription.getStatus(),
                     terms.monthlyAmount(), source, current.bundle(), current.effectiveOn(), subscription.getTrialStartedOn(),
                     subscription.getTrialEndsOn(), subscription.getCreatedAt(), latest.stream().map(CurrentPlan::item).toList(),
-                    changes(subscription), current.billingPeriod(), money(terms.annualAmount()));
+                    changes(subscription), current.billingPeriod(), money(terms.annualAmount()),
+                    subscription.isFromCourtesy(), courtesy);
         }
         var terms = billing.termsOn(subscription.getCompanyId(), subscription.getId(), java.time.LocalDate.now(clock));
         return new PlatformCompanyDetailsResponse.SubscriptionResponse(
@@ -103,7 +108,7 @@ public class PlatformCompanyQueryService {
                                 item.getPlanId(), item.getPlanCode(), item.getPlanName()
                         ))
                         .toList(),
-                changes(subscription), "MONTHLY", null
+                changes(subscription), terms.billingPeriod().name(), money(terms.annualAmount()), subscription.isFromCourtesy(), courtesy
         );
     }
 
@@ -140,7 +145,8 @@ public class PlatformCompanyQueryService {
                 company.getEmail(), company.isActive(), subscription == null ? null : subscription.getId(),
                 subscription == null ? null : subscription.getStatus(),
                 companySubscriptionAccessService.resolveAccessLevel(company.getId()),
-                subscription == null ? null : subscription.getTrialEndsOn()
+                subscription == null ? null : subscription.getTrialEndsOn(),
+                subscription != null && courtesies.bySubscription(company.getId()).containsKey(subscription.getId())
         );
     }
 

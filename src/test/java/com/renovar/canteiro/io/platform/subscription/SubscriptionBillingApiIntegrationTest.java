@@ -66,6 +66,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -716,6 +717,202 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
                 "update subscription_price_adjustment set reminder_acknowledged_at = now() where id = ?", id));
     }
 
+    @Test
+    void courtesyCancelsOpenInvoicesRestoresAccessAndIsNeverChargedUntilTheOwnerConverts() throws Exception {
+        var plan = servicePlan("Cortesia Mensal", "297.00");
+        var a = subscriber(plan, true);
+        UUID owner = platformUser(PlatformUserRole.PLATFORM_OWNER);
+        LocalDate today = LocalDate.now(BRAZIL);
+        String courtesy = "/api/v1/platform/companies/" + a.company() + "/courtesy";
+        String conversion = courtesy + "/conversion";
+        String overviewPath = "/api/v1/company/subscription";
+        String requests = overviewPath + "/requests";
+        // Fatura vencida há 40 dias: a empresa está bloqueada.
+        var overdue = charges.save(PlatformCharge.create(a.company(), a.subscription(), CYCLE_PROVIDER,
+                "subscription-cycle-" + a.subscription() + "-" + java.time.YearMonth.from(today.minusDays(40)), "cus_fixture",
+                "pay_" + UUID.randomUUID(), PaymentGatewayBillingMethod.PIX, new BigDecimal("99.90"), today.minusDays(40),
+                PlatformChargeStatus.PENDING));
+        dunning.evaluateCompany(a.company());
+        assertEquals("BLOCKED", call(a.owner(), get(overviewPath), 200).path("accessLevel").asText());
+
+        // Só o dono da plataforma, com motivo, e sem cancelar no gateway nada muda
+        call(platformUser(PlatformUserRole.PLATFORM_SUPPORT), postJson(courtesy, "{\"reason\":\"Família\"}"), 403);
+        call(a.owner(), postJson(courtesy, "{\"reason\":\"Família\"}"), 403);
+        call(owner, postJson(courtesy, "{\"reason\":\"  \"}"), 400);
+        call(owner, postJson("/api/v1/platform/companies/" + UUID.randomUUID() + "/courtesy", "{\"reason\":\"Família\"}"), 404);
+        assertEquals("COURTESY_NOT_ACTIVE", call(owner, postJson(conversion, conversion(plan, "MONTHLY", "150.00", today.plusDays(20))), 409)
+                .path("reason").asText());
+        when(selfGateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        assertEquals("OPEN_CHARGE_NOT_CANCELLED", call(owner, postJson(courtesy, "{\"reason\":\"Família\"}"), 409).path("reason").asText());
+        assertEquals("PENDING", jdbc.queryForObject("select status from platform_charge where id=?", String.class, overdue.getId())
+                .replace("OVERDUE", "PENDING"));
+        when(selfGateway.cancelUnpaidCharge(any(), any())).thenReturn(true);
+        var granted = call(owner, postJson(courtesy, "{\"reason\":\"Empresa da família\"}"), 200);
+        assertTrue(granted.path("endedAt").isNull());
+        assertEquals("COURTESY_ALREADY_ACTIVE", call(owner, postJson(courtesy, "{\"reason\":\"de novo\"}"), 409).path("reason").asText());
+
+        // Acesso completo na hora, fatura cancelada no histórico, sem teste, sem troca e sem cancelamento pela empresa
+        var overview = call(a.owner(), get(overviewPath), 200);
+        assertEquals("FULL", overview.path("accessLevel").asText());
+        assertTrue(overview.at("/subscription/courtesy").asBoolean());
+        assertTrue(overview.at("/subscription/trialEndsOn").isNull());
+        assertTrue(overview.at("/subscription/firstChargeOn").isNull());
+        assertEquals("CANCELLED", overview.at("/charges/0/status").asText());
+        var management = call(a.owner(), get(requests), 200);
+        assertFalse(management.path("canManage").asBoolean());
+        assertFalse(management.path("canCancel").asBoolean());
+        assertEquals(0, management.path("offers").size());
+        call(a.owner(), postJson(requests, cancel(a, today.plusDays(10).toString())), 409);
+        assertNull(debtor(call(owner, get("/api/v1/platform/subscriptions/delinquency"), 200), a.company()));
+        for (var row : call(owner, get("/api/v1/platform/subscriptions/price-review"), 200))
+            assertFalse(row.path("companyId").asText().equals(a.company().toString()));
+        var details = call(owner, get("/api/v1/platform/companies/" + a.company()), 200);
+        assertEquals("Empresa da família", details.at("/subscriptions/0/courtesy/reason").asText());
+
+        // Um ano de cortesia não gera nenhuma fatura
+        for (int month = 0; month <= 12; month++) cycleService(cycleGateway(), today.plusMonths(month)).generateDueCharges();
+        assertEquals(1, jdbc.queryForObject("select count(*) from platform_charge where company_id=?", Integer.class, a.company()));
+
+        // Passagem para pagante: valida data, valor e plano
+        call(owner, postJson(conversion, conversion(plan, "MONTHLY", "150.00", today.plusDays(4))), 400);
+        call(owner, postJson(conversion, conversion(plan, "MONTHLY", "0", today.plusDays(20))), 400);
+        call(owner, postJson(conversion, conversion(plan, "MONTHLY", "150.001", today.plusDays(20))), 400);
+        assertEquals("COURTESY_PLAN_NOT_IN_CATALOG", call(owner, postJson(conversion,
+                conversion(UUID.randomUUID(), "MONTHLY", "150.00", today.plusDays(20))), 409).path("reason").asText());
+        LocalDate first = today.plusDays(40);
+        var converted = call(owner, postJson(conversion, conversion(plan, "MONTHLY", "150.00", first)), 200);
+        assertEquals("150.00", converted.path("agreedAmount").asText());
+        assertEquals(first.toString(), converted.path("firstChargeOn").asText());
+        assertFalse(converted.path("endedAt").isNull());
+        call(owner, postJson(conversion, conversion(plan, "MONTHLY", "150.00", first)), 409);
+
+        var paid = call(a.owner(), get(overviewPath), 200);
+        assertFalse(paid.at("/subscription/courtesy").asBoolean());
+        assertEquals("150.00", paid.at("/subscription/monthlyAmount").asText());
+        assertEquals(first.toString(), paid.at("/subscription/firstChargeOn").asText());
+        assertTrue(paid.at("/subscription/trialEndsOn").isNull());
+        assertEquals("Cortesia Mensal", paid.at("/subscription/plans/0").asText());
+        assertEquals(first.plusMonths(12).minusDays(1).toString(), paid.at("/subscription/priceGuaranteedUntil").asText());
+        assertFalse(paid.at("/subscription/id").asText().equals(a.subscription().toString()));
+        // Antes da primeira cobrança a empresa pode cancelar sem pagar nada
+        var free = call(a.owner(), get(requests), 200);
+        assertTrue(free.path("canCancel").asBoolean());
+        assertEquals(first.toString(), free.path("periodEndExclusive").asText());
+
+        // E-mail com plano, valor e data, uma única vez
+        var port = mock(com.renovar.canteiro.io.notifications.application.NotificationPort.class);
+        courtesyNotices(port).deliverPending();
+        courtesyNotices(port).deliverPending();
+        var sent = org.mockito.ArgumentCaptor.forClass(com.renovar.canteiro.io.notifications.domain.EmailNotification.class);
+        org.mockito.Mockito.verify(port, org.mockito.Mockito.atLeast(0)).send(sent.capture());
+        var mine = sent.getAllValues().stream().filter(mail -> mail.recipient().equals(companyEmail(a.company()))).toList();
+        assertEquals(1, mine.size());
+        assertTrue(mine.getFirst().content().contains("Plano: Cortesia Mensal"));
+        assertTrue(mine.getFirst().content().contains("R$ 150,00 por mes"));
+        assertTrue(mine.getFirst().content().contains(first.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))));
+
+        // Nada antes da antecedência; a primeira fatura vence na data combinada e a seguinte, um mês depois
+        cycleService(cycleGateway(), first.minusDays(11)).generateDueCharges();
+        assertEquals(1, jdbc.queryForObject("select count(*) from platform_charge where company_id=?", Integer.class, a.company()));
+        cycleService(cycleGateway(), first.minusDays(10)).generateDueCharges();
+        cycleService(cycleGateway(), first.minusDays(9)).generateDueCharges();
+        cycleService(cycleGateway(), first.plusMonths(1).minusDays(5)).generateDueCharges();
+        var billed = jdbc.queryForList("select due_date, amount from platform_charge where company_id=? and status<>'CANCELLED' order by due_date", a.company());
+        assertEquals(2, billed.size());
+        assertEquals(first, ((java.sql.Date) billed.get(0).get("due_date")).toLocalDate());
+        assertEquals(first.plusMonths(1), ((java.sql.Date) billed.get(1).get("due_date")).toLocalDate());
+        assertEquals(new BigDecimal("150.00"), billed.get(0).get("amount"));
+        assertEquals(new BigDecimal("150.00"), billed.get(1).get("amount"));
+
+        // Histórico imutável e auditado
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
+                "update subscription_courtesy set monthly_amount = 1 where company_id = ?", a.company()));
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
+                "delete from subscription_courtesy where company_id = ?", a.company()));
+        assertEquals(2, jdbc.queryForObject("select count(*) from audit_event where company_id=? and entity_type='SubscriptionCourtesy' and actor_type='PLATFORM_USER'",
+                Integer.class, a.company()));
+    }
+
+    @Test
+    void courtesyDuringTheTrialConvertsToTheAgreedAnnualAmountAndCanBeGrantedAgain() throws Exception {
+        var plan = servicePlan("Cortesia Anual", "297.00", "2970.00");
+        var b = subscriber(plan, false);
+        UUID owner = platformUser(PlatformUserRole.PLATFORM_OWNER);
+        LocalDate today = LocalDate.now(BRAZIL);
+        String courtesy = "/api/v1/platform/companies/" + b.company() + "/courtesy";
+        when(selfGateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(selfGateway.cancelUnpaidCharge(any(), any())).thenReturn(true);
+        call(owner, postJson(courtesy, "{\"reason\":\"Empresa de teste\"}"), 200);
+        LocalDate first = today.plusDays(5);
+        call(owner, postJson(courtesy + "/conversion", conversion(plan, "ANNUAL", "1800.00", first)), 200);
+        var overview = call(b.owner(), get("/api/v1/company/subscription"), 200);
+        assertEquals("ANNUAL", overview.at("/subscription/billingPeriod").asText());
+        assertEquals("1800.00", overview.at("/subscription/annualAmount").asText());
+        var details = call(owner, get("/api/v1/platform/companies/" + b.company()), 200);
+        assertEquals(2, details.path("subscriptions").size());
+        assertTrue(details.at("/subscriptions/0/fromCourtesy").asBoolean());
+        assertEquals("ANNUAL", details.at("/subscriptions/0/billingPeriod").asText());
+        assertEquals("1800.00", details.at("/subscriptions/0/annualAmount").asText());
+        assertEquals("1800.00", details.at("/subscriptions/1/courtesy/agreedAmount").asText());
+
+        // Mesmo com a menor antecedência a fatura anual vence na data combinada, e nunca pela assinatura antiga
+        cycleService(cycleGateway(), today.plusDays(1)).generateDueCharges();
+        cycleService(cycleGateway(), today.plusDays(20)).generateDueCharges();
+        var billed = jdbc.queryForList("select subscription_id, due_date, amount, idempotency_key from platform_charge where company_id=?", b.company());
+        assertEquals(1, billed.size());
+        assertEquals(first, ((java.sql.Date) billed.getFirst().get("due_date")).toLocalDate());
+        assertEquals(new BigDecimal("1800.00"), billed.getFirst().get("amount"));
+        assertTrue(((String) billed.getFirst().get("idempotency_key")).startsWith("subscription-annual-"));
+        assertFalse(billed.getFirst().get("subscription_id").equals(b.subscription()));
+
+        // Antes de pagar, a empresa pode voltar para a cortesia: a fatura aberta é cancelada
+        call(owner, postJson(courtesy, "{\"reason\":\"Voltou a ser cortesia\"}"), 200);
+        assertEquals("CANCELLED", jdbc.queryForObject("select status from platform_charge where company_id=?", String.class, b.company()));
+        assertTrue(call(b.owner(), get("/api/v1/company/subscription"), 200).at("/subscription/courtesy").asBoolean());
+        cycleService(cycleGateway(), today.plusDays(60)).generateDueCharges();
+        assertEquals(1, jdbc.queryForObject("select count(*) from platform_charge where company_id=?", Integer.class, b.company()));
+    }
+
+    @Test
+    void companyThatLeftTheCourtesyCancelsBeforeTheFirstDueDateWithoutPaying() throws Exception {
+        var plan = servicePlan("Cortesia Cancelada", "297.00");
+        var c = subscriber(plan, false);
+        UUID owner = platformUser(PlatformUserRole.PLATFORM_OWNER);
+        LocalDate today = LocalDate.now(BRAZIL);
+        LocalDate first = today.plusDays(8);
+        String courtesy = "/api/v1/platform/companies/" + c.company() + "/courtesy";
+        String requests = "/api/v1/company/subscription/requests";
+        when(selfGateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(selfGateway.cancelUnpaidCharge(any(), any())).thenReturn(true);
+        when(selfGateway.cancelPendingRenewal(any(), any())).thenReturn(true);
+        call(owner, postJson(courtesy, "{\"reason\":\"Parceiro\"}"), 200);
+        call(owner, postJson(courtesy + "/conversion", conversion(plan, "MONTHLY", "150.00", first)), 200);
+        // A primeira fatura já saiu, mas ainda não venceu
+        cycleService(cycleGateway(), today).generateDueCharges();
+        assertEquals(1, jdbc.queryForObject("select count(*) from platform_charge where company_id=? and status='PENDING'", Integer.class, c.company()));
+        assertTrue(call(c.owner(), get(requests), 200).path("canCancel").asBoolean());
+        var paidSubscription = new Subscriber(c.company(), UUID.fromString(
+                call(c.owner(), get("/api/v1/company/subscription"), 200).at("/subscription/id").asText()), c.owner());
+        call(c.owner(), postJson(requests, cancel(paidSubscription, first.toString())), 200);
+        assertEquals(first.toString(), call(c.owner(), get(requests), 200).path("cancelOn").asText());
+        assertEquals("CANCELLED", jdbc.queryForObject("select status from platform_charge where company_id=?", String.class, c.company()));
+        cycleService(cycleGateway(), first.plusDays(40)).generateDueCharges();
+        assertEquals(1, jdbc.queryForObject("select count(*) from platform_charge where company_id=?", Integer.class, c.company()));
+        assertEquals("COURTESY_CANCELLATION_REQUESTED", call(owner, postJson(courtesy, "{\"reason\":\"Voltou\"}"), 409).path("reason").asText());
+    }
+
+    private static String conversion(UUID plan, String period, String amount, LocalDate first) {
+        return """
+                {"planId":"%s","billingPeriod":"%s","amount":"%s","firstChargeOn":"%s"}
+                """.formatted(plan, period, amount, first);
+    }
+
+    private com.renovar.canteiro.io.platform.subscription.application.SubscriptionCourtesyNoticeService courtesyNotices(
+            com.renovar.canteiro.io.notifications.application.NotificationPort port) {
+        return new com.renovar.canteiro.io.platform.subscription.application.SubscriptionCourtesyNoticeService(namedJdbc, port,
+                transactionManager, clock);
+    }
+
     private JsonNode reviewRow(UUID owner, UUID subscription) throws Exception {
         for (var row : call(owner, get("/api/v1/platform/subscriptions/price-review"), 200))
             if (row.path("subscriptionId").asText().equals(subscription.toString())) return row;
@@ -794,6 +991,21 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder postJson(String url,String body) {
         return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(url).contentType("application/json").content(body);
+    }
+
+    @Test
+    void courtesyOnboardingRequiresOwnerAndStartsWithoutPayment() throws Exception {
+        UUID plan = servicePlan("Convite", "120.00");
+        String path = "/api/v1/platform/companies/courtesy";
+        String body = """
+                {"corporateName":"Teste", "document":"%s","email":"empresa%s@example.org",
+                 "ownerEmail":"dono%s@example.org","planIds":["%s"],"reason":"Piloto"}
+                """.formatted(uniqueDigits(14), uniqueDigits(12), uniqueDigits(12), plan);
+        call(platformUser(PlatformUserRole.PLATFORM_SUPPORT), postJson(path, body), 403);
+        var response = call(platformUser(PlatformUserRole.PLATFORM_OWNER), postJson(path, body), 201);
+        UUID company = UUID.fromString(response.path("companyId").asText());
+        assertEquals(1, jdbc.queryForObject("select count(*) from subscription_courtesy where company_id=? and ended_at is null", Integer.class, company));
+        assertEquals(0, jdbc.queryForObject("select count(*) from platform_charge where company_id=?", Integer.class, company));
     }
 
     private record Subscriber(UUID company,UUID subscription,UUID owner) {}

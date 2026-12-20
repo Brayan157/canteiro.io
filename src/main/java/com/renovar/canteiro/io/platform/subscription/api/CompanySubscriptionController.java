@@ -64,8 +64,21 @@ public class CompanySubscriptionController {
                                SubscriptionBillingRepository.BillingPeriod billingPeriod,
                                @Schema(types = {"string", "null"}, format = "decimal", description = "Valor do ciclo anual em vigor, só no ANNUAL.")
                                String annualAmount,
-                               @Schema(types = {"string", "null"}, format = "date", description = "Último dia em que o preço contratado está garantido: 12 meses a partir da primeira mensalidade. Nulo antes do teste começar.")
-                               LocalDate priceGuaranteedUntil) { }
+                               @Schema(types = {"string", "null"}, format = "date", description = "Último dia em que o preço contratado está garantido: 12 meses a partir da primeira mensalidade. Nulo antes do teste começar e na cortesia.")
+                               LocalDate priceGuaranteedUntil,
+                               @Schema(description = "Está em cortesia: uso completo, sem cobrança e sem prazo. monthlyAmount não é cobrado.")
+                               boolean courtesy,
+                               @Schema(types = {"string", "null"}, format = "date", description = "Primeira cobrança combinada, para quem passou da cortesia para pagante. Substitui as datas de teste.")
+                               LocalDate firstChargeOn) {
+        static PlanResponse from(SubscriptionBillingRepository.SubscriptionOverview value) {
+            // Na cortesia e na assinatura que nasceu dela não existe teste grátis a mostrar.
+            boolean trial = !value.courtesy() && !value.fromCourtesy();
+            return new PlanResponse(value.id(), value.status(), value.plans(), money(value.quotedAmount()),
+                    trial ? value.trialStartedOn() : null, trial ? value.trialEndsOn() : null, value.billingPeriod(),
+                    money(value.annualAmount()), value.courtesy() ? null : value.priceGuaranteedUntil(), value.courtesy(),
+                    value.fromCourtesy() && !value.courtesy() ? value.trialEndsOn() : null);
+        }
+    }
 
     @Schema(name = "CompanySubscriptionChargeResponse")
     public record ChargeResponse(UUID id, LocalDate dueDate, @Schema(type = "string", format = "decimal") String amount,
@@ -87,10 +100,7 @@ public class CompanySubscriptionController {
             @ApiResponse(responseCode = "403", ref = "#/components/responses/ProblemDetail")})
     public ResponseEntity<OverviewResponse> overview() {
         var overview = service.companyOverview();
-        var plan = overview.subscription() == null ? null : new PlanResponse(overview.subscription().id(), overview.subscription().status(),
-                overview.subscription().plans(), money(overview.subscription().quotedAmount()), overview.subscription().trialStartedOn(),
-                overview.subscription().trialEndsOn(), overview.subscription().billingPeriod(),
-                money(overview.subscription().annualAmount()), overview.subscription().priceGuaranteedUntil());
+        var plan = overview.subscription() == null ? null : PlanResponse.from(overview.subscription());
         var body = new OverviewResponse(plan, overview.accessLevel(), overview.charges().stream().map(charge -> new ChargeResponse(charge.id(),
                 charge.dueDate(), money(charge.amount()), charge.status(), charge.billingMethod(), charge.paymentUrl(), charge.paidOn(),
                 charge.paidManually(), charge.receiptAvailable())).toList(),

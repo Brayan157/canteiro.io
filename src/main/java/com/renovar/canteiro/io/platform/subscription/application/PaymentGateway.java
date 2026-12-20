@@ -19,6 +19,11 @@ public interface PaymentGateway {
         return false;
     }
 
+    /** Cancela no gateway uma cobrança ainda não paga, em aberto ou vencida, conferindo a referência esperada. */
+    default boolean cancelUnpaidCharge(String externalChargeId, String expectedReference) {
+        return false;
+    }
+
     PaymentGatewayChargeStatus findChargeStatus(String externalChargeId);
 
     PaymentGatewayWebhook verifyAndParseWebhook(PaymentGatewayWebhookRequest request);

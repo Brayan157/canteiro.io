@@ -75,6 +75,28 @@ class AsaasPaymentGatewayTest {
     }
 
     @Test
+    void cancelsAnUnpaidChargeEvenWhenOverdueButNeverAPaidOrUnrelatedOne() {
+        server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"id":"pay_1","externalReference":"subscription-upgrade-test","status":"OVERDUE","deleted":false}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.DELETE))
+                .andRespond(withSuccess("""
+                        {"id":"pay_1","deleted":true}
+                        """, MediaType.APPLICATION_JSON));
+        for (var status : java.util.List.of("RECEIVED", "PENDING")) {
+            server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.GET))
+                    .andRespond(withSuccess("""
+                            {"id":"pay_1","externalReference":"subscription-upgrade-test","status":"%s","deleted":false}
+                            """.formatted(status), MediaType.APPLICATION_JSON));
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(gateway.cancelUnpaidCharge("pay_1", "subscription-upgrade-test"));
+        org.junit.jupiter.api.Assertions.assertFalse(gateway.cancelUnpaidCharge("pay_1", "subscription-upgrade-test"));
+        org.junit.jupiter.api.Assertions.assertFalse(gateway.cancelUnpaidCharge("pay_1", "subscription-upgrade-other"));
+        server.verify();
+    }
+
+    @Test
     void requiresExplicitConfirmationOfRemoval() {
         server.expect(requestTo(BASE_URL + "/payments/pay_1")).andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""

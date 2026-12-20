@@ -39,6 +39,9 @@ import java.util.Optional;
 @Slf4j
 @Service
 public class SubscriptionBillingCycleService {
+    @org.springframework.beans.factory.annotation.Value("${commercial.signup.enabled:true}")
+    private boolean commercialEnabled = true;
+
     static final int LEAD_DAYS = 10;
     static final int MIN_DAYS_TO_PAY = 3;
 
@@ -72,6 +75,9 @@ public class SubscriptionBillingCycleService {
     }
 
     public RunResult generateDueCharges() {
+        if (!commercialEnabled) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.BUSINESS_RULE_VIOLATION, "Cobrança comercial fechada.");
+        }
         PaymentGateway gateway = gateways.getIfAvailable();
         if (gateway == null) throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
                 "Nenhum gateway de pagamento está configurado.", List.of(), "PAYMENT_GATEWAY_NOT_CONFIGURED");

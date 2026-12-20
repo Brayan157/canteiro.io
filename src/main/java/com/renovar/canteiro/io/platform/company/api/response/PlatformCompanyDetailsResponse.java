@@ -1,6 +1,7 @@
 package com.renovar.canteiro.io.platform.company.api.response;
 
 import com.renovar.canteiro.io.platform.catalog.domain.CatalogPricingSource;
+import com.renovar.canteiro.io.platform.subscription.api.PlatformSubscriptionCourtesyController.CourtesyResponse;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionAccessLevel;
 import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -23,7 +24,9 @@ public record PlatformCompanyDetailsResponse(
             @Schema(description = "Self-service plan changes, billing period changes and cancellations, newest first. effectiveOn of a CANCEL or CHANGE_PERIOD is the first day of the new situation.")
             List<SubscriptionChangeResponse> changes,
             @Schema(allowableValues = {"MONTHLY", "ANNUAL"}, description = "Billing period in force today.") String billingPeriod,
-            @Schema(types = {"string", "null"}, format = "decimal", example = "1990.00", description = "Annual amount in force today, only for ANNUAL.") String annualAmount
+            @Schema(types = {"string", "null"}, format = "decimal", example = "1990.00", description = "Annual amount in force today, only for ANNUAL.") String annualAmount,
+            @Schema(description = "Paid subscription agreed with a company that was on courtesy. trialEndsOn is then the agreed first due date.") boolean fromCourtesy,
+            @Schema(nullable = true, description = "Courtesy granted on this subscription, active while endedAt is null.") CourtesyResponse courtesy
     ) {
     }
 

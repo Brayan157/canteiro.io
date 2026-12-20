@@ -3,3 +3,4 @@
 *.jar binary
 deploy/**/*.sh text eol=lf
 deploy/backup/Dockerfile text eol=lf
+deploy/clamd.conf text eol=lf

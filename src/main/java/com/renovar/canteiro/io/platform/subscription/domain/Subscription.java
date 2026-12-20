@@ -30,6 +30,8 @@ public final class Subscription {
     private LocalDate trialStartedOn;
     private LocalDate trialEndsOn;
     private LocalDate priceGuaranteedUntil;
+    /** Nasceu da passagem de uma cortesia para pagante: o período livre vai até a primeira cobrança combinada. */
+    private final boolean fromCourtesy;
     private final Instant createdAt;
     private final Instant updatedAt;
 
@@ -44,6 +46,7 @@ public final class Subscription {
             LocalDate trialStartedOn,
             LocalDate trialEndsOn,
             LocalDate priceGuaranteedUntil,
+            boolean fromCourtesy,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -56,7 +59,8 @@ public final class Subscription {
         this.pricingEffectiveDate = requirePricingEffectiveDate(pricingEffectiveDate);
         this.trialStartedOn = trialStartedOn;
         this.trialEndsOn = trialEndsOn;
-        requireTrialDates(status, trialStartedOn, trialEndsOn);
+        this.fromCourtesy = fromCourtesy;
+        requireTrialDates(status, trialStartedOn, trialEndsOn, fromCourtesy);
         this.priceGuaranteedUntil = requirePriceGuarantee(status, trialEndsOn, priceGuaranteedUntil);
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -77,9 +81,23 @@ public final class Subscription {
                 null,
                 null,
                 null,
+                false,
                 null,
                 null
         );
+    }
+
+    /**
+     * Assinatura paga combinada com quem estava em cortesia. Fica livre de cobrança até firstChargeOn, que passa a ser
+     * o dia do vencimento e o início da garantia de preço.
+     */
+    public static Subscription createFromCourtesy(UUID companyId, CatalogPriceQuote quote, LocalDate convertedOn,
+                                                  LocalDate firstChargeOn) {
+        if (quote == null || convertedOn == null || firstChargeOn == null) {
+            throw new IllegalArgumentException("Informe a cotação, a data da passagem e a primeira cobrança.");
+        }
+        return new Subscription(null, companyId, SubscriptionStatus.TRIAL, quote.amount(), quote.source(), quote.planBundleId(),
+                quote.effectiveDate(), convertedOn, firstChargeOn, guaranteeEnd(firstChargeOn), true, null, null);
     }
 
     public static Subscription rehydrate(
@@ -113,6 +131,25 @@ public final class Subscription {
             Instant createdAt,
             Instant updatedAt
     ) {
+        return rehydrate(id, companyId, status, quotedAmount, pricingSource, planBundleId, pricingEffectiveDate,
+                trialStartedOn, trialEndsOn, priceGuaranteedUntil, false, createdAt, updatedAt);
+    }
+
+    public static Subscription rehydrate(
+            UUID id,
+            UUID companyId,
+            SubscriptionStatus status,
+            BigDecimal quotedAmount,
+            CatalogPricingSource pricingSource,
+            UUID planBundleId,
+            LocalDate pricingEffectiveDate,
+            LocalDate trialStartedOn,
+            LocalDate trialEndsOn,
+            LocalDate priceGuaranteedUntil,
+            boolean fromCourtesy,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
         return new Subscription(
                 id,
                 companyId,
@@ -124,6 +161,7 @@ public final class Subscription {
                 trialStartedOn,
                 trialEndsOn,
                 priceGuaranteedUntil,
+                fromCourtesy,
                 createdAt,
                 updatedAt
         );
@@ -222,11 +260,18 @@ public final class Subscription {
     private static void requireTrialDates(
             SubscriptionStatus status,
             LocalDate trialStartedOn,
-            LocalDate trialEndsOn
+            LocalDate trialEndsOn,
+            boolean fromCourtesy
     ) {
         if (status == SubscriptionStatus.PENDING_ACTIVATION
-                && (trialStartedOn != null || trialEndsOn != null)) {
+                && (trialStartedOn != null || trialEndsOn != null || fromCourtesy)) {
             throw new IllegalArgumentException("Uma assinatura pendente não pode ter datas de teste.");
+        }
+        if (fromCourtesy) {
+            if (trialStartedOn == null || trialEndsOn == null || !trialEndsOn.isAfter(trialStartedOn)) {
+                throw new IllegalArgumentException("A primeira cobrança precisa ser depois do fim da cortesia.");
+            }
+            return;
         }
         if (status != SubscriptionStatus.PENDING_ACTIVATION
                 && (trialStartedOn == null || trialEndsOn == null || !(trialEndsOn.equals(trialStartedOn.plusDays(TRIAL_DAYS))

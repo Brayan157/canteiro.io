@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Service
@@ -23,7 +24,17 @@ public class SubscriptionSnapshotService {
 
     @Transactional
     public Subscription createInitialSubscription(UUID companyId, CatalogPriceQuote quote) {
-        Subscription subscription = subscriptionRepository.save(Subscription.create(companyId, quote));
+        return saveWithPlans(Subscription.create(companyId, quote), quote);
+    }
+
+    /** Assinatura paga combinada com quem estava em cortesia, com os planos escolhidos pelo dono da plataforma. */
+    @Transactional
+    public Subscription createFromCourtesy(UUID companyId, CatalogPriceQuote quote, LocalDate convertedOn, LocalDate firstChargeOn) {
+        return saveWithPlans(Subscription.createFromCourtesy(companyId, quote, convertedOn, firstChargeOn), quote);
+    }
+
+    private Subscription saveWithPlans(Subscription created, CatalogPriceQuote quote) {
+        Subscription subscription = subscriptionRepository.save(created);
         quote.planIds().stream()
                 .sorted()
                 .map(this::requirePlan)

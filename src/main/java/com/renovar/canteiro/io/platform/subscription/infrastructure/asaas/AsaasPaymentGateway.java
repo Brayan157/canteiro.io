@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 public final class AsaasPaymentGateway implements PaymentGateway {
 
@@ -110,12 +111,22 @@ public final class AsaasPaymentGateway implements PaymentGateway {
         if (externalChargeId == null || externalChargeId.isBlank() || expectedReference == null
                 || !(expectedReference.startsWith("subscription-cycle-")
                     || expectedReference.startsWith("subscription-annual-"))) return false;
+        return deletePayment(externalChargeId, expectedReference, Set.of("PENDING"));
+    }
+
+    @Override
+    public boolean cancelUnpaidCharge(String externalChargeId, String expectedReference) {
+        if (externalChargeId == null || externalChargeId.isBlank() || expectedReference == null || expectedReference.isBlank()) return false;
+        return deletePayment(externalChargeId, expectedReference, Set.of("PENDING", "OVERDUE"));
+    }
+
+    private boolean deletePayment(String externalChargeId, String expectedReference, Set<String> cancellable) {
         var payment = execute(() -> restClient.get().uri("/payments/{id}", externalChargeId)
                 .retrieve().body(RenewalPayment.class));
         if (payment == null || !externalChargeId.equals(payment.id())
                 || !expectedReference.equals(payment.externalReference())) return false;
         if (Boolean.TRUE.equals(payment.deleted())) return true;
-        if (!Boolean.FALSE.equals(payment.deleted()) || !"PENDING".equals(payment.status())) return false;
+        if (!Boolean.FALSE.equals(payment.deleted()) || payment.status() == null || !cancellable.contains(payment.status())) return false;
         var result = execute(() -> restClient.delete().uri("/payments/{id}", externalChargeId)
                 .retrieve().body(RenewalPayment.class));
         return result != null && externalChargeId.equals(result.id()) && Boolean.TRUE.equals(result.deleted());

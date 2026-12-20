@@ -31,6 +31,8 @@
 
 ## Cortesia temporária F11
 
+- Decisão de 19/12/2026 para a cortesia sem prazo: ao conceder, as cobranças em aberto ou vencidas são canceladas no provedor e preservadas no histórico. Se o provedor recusar, a concessão não acontece. As perguntas abaixo continuam valendo apenas para uma futura cortesia com data de término.
+
 - Para cada cobrança em aberto no início da vigência, a Diretoria precisa escolher entre exigir conciliação antes de conceder a cortesia, suspender a exigibilidade durante a vigência e registrar um novo vencimento, ou preservar o vencimento original com retomada condicionada a uma decisão explícita. A escolha precisa cobrir cobranças que já estavam vencidas e pagamentos que cheguem durante a cortesia. Preservar o histórico e os eventos do gateway em todos os casos.
 - Para expiração e revogação antecipada, a Diretoria precisa definir como determinar o primeiro vencimento após o fim do benefício e se há carência para avisos e restrições. A retomada deve registrar o próximo vencimento de forma auditável e idempotente antes de acionar nova cobrança. O dunning volta a avaliar somente as obrigações explicitamente válidas para a retomada.
 - O código atual possui criação pontual pelo gateway e agendamentos para sincronização e inadimplência. A retomada recorrente pertence à F11. [Regras e critérios F11](CODEX-IMPLEMENTATION-BACKLOG.md#fase-11--cortesias-temporárias-de-assinatura)

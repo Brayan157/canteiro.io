@@ -41,13 +41,16 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
      * Condições em vigor em :today. A última troca de plano ou periodicidade já iniciada define a composição;
      * um reajuste agendado pela plataforma substitui o valor a partir da data dele, desde que seja posterior
      * a essa troca e que o assinante não tenha pedido outra troca depois do agendamento (ela já usa o preço de tabela).
+     * Na assinatura que nasceu de uma cortesia, a periodicidade e o valor anual combinados valem até a primeira troca.
      */
     static final String LATEST_CHANGE = """
             left join lateral (
                 select case when adj.id is not null then adj.new_monthly_amount else ch.monthly_amount end monthly_amount,
-                    case when adj.id is not null then adj.new_annual_amount else ch.annual_amount end annual_amount,
-                    ch.billing_period, ch.plan_names
+                    case when adj.id is not null then adj.new_annual_amount
+                        when ch.billing_period is null then agreed.annual_amount else ch.annual_amount end annual_amount,
+                    coalesce(ch.billing_period, agreed.billing_period) billing_period, ch.plan_names
                 from (select 1) one
+                left join subscription_courtesy agreed on agreed.converted_subscription_id=s.id
                 left join lateral (
                     select r.monthly_amount, r.annual_amount, r.billing_period, r.plan_names, r.effective_on from subscription_service_request r
                     where r.company_id=s.company_id and r.subscription_id=s.id
@@ -70,7 +73,8 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
                 s.trial_ends_on, s.pricing_effective_date
             from subscription s join company c on c.id = s.company_id
             """ + LATEST_CHANGE + """
-            where s.status = 'AWAITING_PAYMENT' and c.active
+            where (s.status = 'AWAITING_PAYMENT' or (s.status = 'TRIAL' and s.from_courtesy)) and c.active
+              and not exists (select from subscription_courtesy k where k.subscription_id=s.id)
               and not exists (select from subscription_service_request r
                   where r.company_id=s.company_id and r.subscription_id=s.id and r.request_type='CANCEL')
             """;
@@ -262,7 +266,8 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
                 select s.id, s.company_id, s.status, coalesce(changed.monthly_amount,s.quoted_amount) quoted_amount, s.trial_started_on, s.trial_ends_on, s.price_guaranteed_until,
                     coalesce(changed.billing_period,'MONTHLY') billing_period, changed.annual_amount,
                     coalesce(changed.plan_names,array(select i.plan_name from subscription_item i where i.subscription_id = s.id order by i.plan_name)) plans,
-                    a.access_level
+                    a.access_level, s.from_courtesy,
+                    exists(select from subscription_courtesy k where k.subscription_id=s.id and k.ended_at is null) courtesy
                 from subscription s
                 """ + LATEST_CHANGE + """
                 left join company_subscription_access a on a.company_id = s.company_id
@@ -273,7 +278,8 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
                 rs.getObject("company_id", UUID.class), SubscriptionStatus.valueOf(rs.getString("status")), rs.getBigDecimal("quoted_amount"),
                 date(rs, "trial_started_on"), date(rs, "trial_ends_on"), strings(rs.getArray("plans")),
                 rs.getString("access_level") == null ? SubscriptionAccessLevel.FULL : SubscriptionAccessLevel.valueOf(rs.getString("access_level")),
-                BillingPeriod.valueOf(rs.getString("billing_period")), rs.getBigDecimal("annual_amount"), date(rs, "price_guaranteed_until")))
+                BillingPeriod.valueOf(rs.getString("billing_period")), rs.getBigDecimal("annual_amount"), date(rs, "price_guaranteed_until"),
+                rs.getBoolean("courtesy"), rs.getBoolean("from_courtesy")))
                 .stream().findFirst();
     }
 

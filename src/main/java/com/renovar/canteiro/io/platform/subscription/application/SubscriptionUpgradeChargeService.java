@@ -102,6 +102,29 @@ public class SubscriptionUpgradeChargeService {
                 Map.of("origin", origin, "subscriptionId", subscriptionId.toString()));
     }
 
+    /** Cancela no gateway todas as faturas não pagas da empresa. Elas continuam no histórico como canceladas. */
+    public int cancelOpenCharges(UUID companyId, String origin) {
+        var open = charges.findOutstandingByCompanyIdForDunning(companyId);
+        for (var charge : open) {
+            var gateway = gateway();
+            var before = charge.getStatus();
+            if (!gateway.providerCode().equals(charge.getProvider())
+                    || !charge.applyGatewayStatus(PlatformChargeStatus.CANCELLED, clock.instant())
+                    || !gateway.cancelUnpaidCharge(charge.getExternalChargeId(), charge.getIdempotencyKey())) {
+                throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
+                        "Não foi possível cancelar no provedor a fatura com vencimento em "
+                                + charge.getDueDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                                + ". Confira a situação dela em Cobranças e tente de novo.",
+                        java.util.List.of(), "OPEN_CHARGE_NOT_CANCELLED");
+            }
+            charges.save(charge);
+            audits.recordSystemAction(companyId, AuditModule.PLATFORM, AuditAction.CANCEL, "PlatformCharge", charge.getId(),
+                    Map.of("status", before.name()), Map.of("status", "CANCELLED"),
+                    Map.of("origin", origin, "subscriptionId", charge.getSubscriptionId().toString()));
+        }
+        return open.size();
+    }
+
     private PaymentGateway gateway() {
         var gateway = gateways.getIfAvailable();
         if (gateway == null) throw conflict();

@@ -21,7 +21,7 @@ public class JpaSubscriptionRepository implements SubscriptionRepository {
     public Subscription save(Subscription subscription) {
         if (subscription.getId() == null) {
             return subscriptionPersistenceMapper.toDomain(
-                    subscriptionJpaRepository.save(subscriptionPersistenceMapper.toJpaEntity(subscription))
+                    subscriptionJpaRepository.saveAndFlush(subscriptionPersistenceMapper.toJpaEntity(subscription))
             );
         }
         SubscriptionJpaEntity entity = subscriptionJpaRepository.findById(subscription.getId())
