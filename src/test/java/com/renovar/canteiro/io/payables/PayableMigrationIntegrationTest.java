@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.dao.DataIntegrityViolationException;
+import com.renovar.canteiro.io.PostgresTestDatabase;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @Tag("integration")
 class PayableMigrationIntegrationTest {
     @Test void upgradesExistingTitlesWithoutRewritingAmountsStatusDatesOrOriginsAndPreservesContractCurrency(){
-        try(var postgres=new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"))){
+        try(var postgres=PostgresTestDatabase.create()){
             postgres.start();migrate(postgres,"86");
             var jdbc=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()));
             UUID company=UUID.randomUUID(),customer=UUID.randomUUID(),work=UUID.randomUUID(),contract=UUID.randomUUID(),title=UUID.randomUUID();
@@ -36,7 +36,7 @@ class PayableMigrationIntegrationTest {
         }
     }
     @Test void upgradesV91ThroughV93PreservingV92HistoryAndExistingRows(){
-        try(var postgres=new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"))){
+        try(var postgres=PostgresTestDatabase.create()){
             postgres.start();migrate(postgres,"91");
             var jdbc=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()));
             UUID company=UUID.randomUUID(),other=UUID.randomUUID(),supplier=UUID.randomUUID(),title=UUID.randomUUID(),actor=UUID.randomUUID();
@@ -93,7 +93,7 @@ class PayableMigrationIntegrationTest {
 
     @Test
     void upgradesAppliedV95WithoutRewritingHistoricalSettlements() {
-        try (var postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"))) {
+        try (var postgres = PostgresTestDatabase.create()) {
             postgres.start();
             migrate(postgres, "95");
             var jdbc = new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));

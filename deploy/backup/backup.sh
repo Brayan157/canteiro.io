@@ -26,8 +26,9 @@ rm -f "$temporario"
 sha256sum "$pasta/$nome" | sed "s#  $pasta/#  #" > "$pasta/$nome.sha256"
 
 destino="s3://$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-canteiro}/$(date -u +%Y/%m)"
-aws_s3 cp --only-show-errors "$pasta/$nome" "$destino/$nome"
+# Publique o manifesto primeiro. A busca pelo último dump só enxerga backups completos.
 aws_s3 cp --only-show-errors "$pasta/$nome.sha256" "$destino/$nome.sha256"
+aws_s3 cp --only-show-errors "$pasta/$nome" "$destino/$nome"
 
 # Cópias locais servem só para restaurar rápido; o bucket é a cópia de verdade.
 find "$pasta" -name 'canteiro-*.dump.enc*' -mtime "+${BACKUP_LOCAL_KEEP_DAYS:-3}" -delete

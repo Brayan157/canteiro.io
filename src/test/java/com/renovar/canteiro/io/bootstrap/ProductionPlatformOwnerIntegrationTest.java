@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import com.renovar.canteiro.io.PostgresTestDatabase;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
@@ -49,7 +50,7 @@ class ProductionPlatformOwnerIntegrationTest {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine")
+    static final PostgreSQLContainer postgres = PostgresTestDatabase.create()
             .waitingFor(Wait.forSuccessfulCommand("pg_isready -h 127.0.0.1 -U test -d test"));
 
     @MockitoBean AccountActivationEmailSender mail;

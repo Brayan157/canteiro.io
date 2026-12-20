@@ -61,6 +61,8 @@ As migrations novas rodam na subida. Antes de atualizar, confira se existe um ba
 
 ## Backup do banco
 
+Consulte o [plano de recuperação, verificação de atraso e migração](RECUPERACAO.md) para as etapas de corte, validação dos arquivos e reversão.
+
 O backup automático do provedor protege contra falha do servidor do banco, mas fica na mesma conta. Por isso há também um backup próprio: um `pg_dump` diário, cifrado com AES-256 pela chave `secrets/backup.key` e enviado para o bucket de backups. O arquivo no bucket é ilegível sem essa chave.
 
 1. Preencha as variáveis `BACKUP_S3_*` do `.env.prod`. Se `secrets/` foi criada antes desta versão do kit, gere a chave uma vez:
@@ -91,7 +93,7 @@ A restauração só vai para um banco **novo e vazio**. O script recusa o banco 
      -e RESTORE_DATABASE_USERNAME=... -e RESTORE_DATABASE_PASSWORD=... \
      backup ultimo
    ```
-   O script confere a soma SHA-256, decifra, restaura e mostra a versão do banco e algumas contagens (empresas, usuários, obras, contratos, auditoria). Compare com o sistema em produção.
+   Guarde sempre o par .dump.enc e .dump.enc.sha256. A restauração exige o manifesto original e para se ele faltar ou se a soma divergir. O script confere a soma SHA-256, decifra, restaura e mostra a versão do banco e algumas contagens (empresas, usuários, obras, contratos, auditoria). Compare com o sistema em produção.
 3. Apague o banco de teste depois: ele tem dados reais.
 
 ### Recuperar de verdade

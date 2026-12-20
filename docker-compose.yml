@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:17-alpine
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
     container_name: canteiro-postgres
     restart: unless-stopped
     environment:
@@ -67,5 +67,7 @@ services:
 
 volumes:
   postgres-data:
+    external: ${POSTGRES_VOLUME_EXTERNAL:-false}
+    name: ${POSTGRES_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_postgres-data}
   api-storage:
     name: canteiroio-api-private-storage

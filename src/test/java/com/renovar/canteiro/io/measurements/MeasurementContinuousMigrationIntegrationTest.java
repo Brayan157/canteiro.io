@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import com.renovar.canteiro.io.PostgresTestDatabase;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 import java.util.List;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class MeasurementContinuousMigrationIntegrationTest {
     @Test
     void upgradesActualV78CopiedLineagesWithoutTouchingOriginsOrIntentionalEmptyServices() {
-        try(var postgres=new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"))) {
+        try(var postgres=PostgresTestDatabase.create()) {
             postgres.start();
             migrate(postgres,"77");
             JdbcTemplate jdbc=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()));

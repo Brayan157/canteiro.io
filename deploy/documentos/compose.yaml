@@ -1,0 +1,12 @@
+services:
+  origem: &mock
+    image: adobe/s3mock:5.2.3
+  destino: *mock
+  teste:
+    image: canteiro-backup:ensaio
+    volumes:
+      - .:/doc:ro
+    entrypoint: ["python3", "-B", "/doc/ensaio.py"]
+networks:
+  default:
+    internal: true

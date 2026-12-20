@@ -16,6 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestContextManager;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import com.renovar.canteiro.io.PostgresTestDatabase;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.ObjectMapper;
@@ -88,7 +89,7 @@ class PrivateRecoveryIntegrationTest {
     }
 
     private PostgreSQLContainer database() {
-        return new PostgreSQLContainer("postgres:17-alpine").withDatabaseName("recovery_test")
+        return PostgresTestDatabase.create().withDatabaseName("recovery_test")
                 .withUsername("recovery_test").withPassword(UUID.randomUUID().toString()).withReuse(false)
                 .withTmpFs(java.util.Map.of("/var/lib/postgresql/data", "rw"))
                 .withStartupTimeout(java.time.Duration.ofMinutes(4));

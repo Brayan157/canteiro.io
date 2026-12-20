@@ -31,7 +31,7 @@ case "$origem" in
 		fi
 		echo "Baixando $origem"
 		aws_s3 cp --only-show-errors "s3://$BACKUP_S3_BUCKET/$origem" "$trabalho/backup.enc"
-		aws_s3 cp --only-show-errors "s3://$BACKUP_S3_BUCKET/$origem.sha256" "$trabalho/backup.sha256" 2>/dev/null || true
+		aws_s3 cp --only-show-errors "s3://$BACKUP_S3_BUCKET/$origem.sha256" "$trabalho/backup.sha256" || falhar "não foi possível baixar o manifesto SHA-256 do backup"
 		;;
 esac
 
@@ -41,7 +41,7 @@ if [ -f "$trabalho/backup.sha256" ]; then
 	[ "$esperado" = "$obtido" ] || falhar "a soma SHA-256 não confere; o arquivo está corrompido ou incompleto"
 	echo "Soma SHA-256 conferida."
 else
-	echo "Aviso: sem arquivo .sha256 ao lado do backup; a integridade não foi conferida."
+	falhar "manifesto SHA-256 ausente; recupere o arquivo .sha256 original antes de restaurar"
 fi
 
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$chave" -in "$trabalho/backup.enc" -out "$trabalho/backup.dump" \

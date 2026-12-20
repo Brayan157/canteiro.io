@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.dao.DataIntegrityViolationException;
+import com.renovar.canteiro.io.PostgresTestDatabase;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @Tag("integration")
 class MeasurementCurrencyMigrationIntegrationTest {
     @Test void labelsLegacyRootsAsBrlWithoutChangingHistoricalItemsAndRejectsCurrencyMutationOrMismatch() {
-        try(var postgres=new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"))) {
+        try(var postgres=PostgresTestDatabase.create()) {
             postgres.start();migrate(postgres,"83");
             var jdbc=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()));
             UUID company=UUID.randomUUID(),customer=UUID.randomUUID(),work=UUID.randomUUID(),contract=UUID.randomUUID(),mid=UUID.randomUUID(),vid=UUID.randomUUID(),iid=UUID.randomUUID();

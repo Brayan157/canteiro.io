@@ -35,9 +35,9 @@ function Wait-Contract([string]$api, [string]$aliasName) {
         if ((Invoke-LocalDocker inspect -f '{{.State.Running}}' $api) -ne 'true') {
             throw "$aliasName stopped before readiness"
         }
-        & docker exec $pg wget -q -T 60 -O /tmp/api.json "http://${aliasName}:8080/v3/api-docs" 2>$null
+        & docker exec $probe wget -q -T 60 -O /tmp/api.json "http://${aliasName}:8080/v3/api-docs" 2>$null
         if (!$LASTEXITCODE) {
-            $spec = (Invoke-LocalDocker exec $pg cat /tmp/api.json) -join '' | ConvertFrom-Json -AsHashtable -Depth 100
+            $spec = (Invoke-LocalDocker exec $probe cat /tmp/api.json) -join '' | ConvertFrom-Json -AsHashtable -Depth 100
             if (!$spec.openapi -or !$spec.paths.Count) { throw 'Missing OpenAPI contract' }
             Write-Host "$aliasName OpenAPI $($spec.openapi), $($spec.paths.Count) paths"
             return ($spec.paths.Keys | Sort-Object) -join '|'
@@ -55,13 +55,15 @@ if ($old -eq $new) { throw 'Identical images' }
 Write-Host "$Previous $old -> $Candidate $new"
 $null = Invoke-LocalDocker network create --internal $network
 try {
-    $pg = Start-LabContainer db --tmpfs '/var/lib/postgresql/data:rw,size=512m' -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
-    Invoke-LocalDocker exec $pg sh -ec 'for i in $(seq 1 120); do pg_isready -q -h 127.0.0.1 -U postgres && exit 0; sleep 1; done; exit 1'
+    $pg = Start-LabContainer db --tmpfs '/var/lib/postgresql/data:rw,size=512m' -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+    # A imagem Debian do PostgreSQL não inclui wget.
+    $probe = Start-LabContainer probe alpine:latest tail -f /dev/null
+    Invoke-LocalDocker exec $pg sh -ec 'for i in $(seq 1 360); do pg_isready -q -h 127.0.0.1 -U postgres && exit 0; sleep 1; done; exit 1'
     Invoke-LocalDocker exec $pg createdb -U postgres blue
     $common = @('-e','JAVA_TOOL_OPTIONS=-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2','-e','SPRING_PROFILES_ACTIVE=local','-e','API_DOCS_PUBLIC=true',
         '-e','DATABASE_USERNAME=postgres','-e','DATABASE_PASSWORD=synthetic',
         '-e','MAIL_HOST=offline.invalid','-e','MAIL_FROM=lab@example.invalid')
-    foreach ($key in 'JWT_SECRET','EMPLOYEE_PAYMENT_ENCRYPTION_KEY','PAYABLE_PAYMENT_DATA_ENCRYPTION_KEY') {
+    foreach ($key in 'JWT_SECRET','MFA_ENCRYPTION_KEY','EMPLOYEE_PAYMENT_ENCRYPTION_KEY','PAYABLE_PAYMENT_DATA_ENCRYPTION_KEY') {
         $common += @('-e',"$key=$([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))")
     }
     $blue = Start-LabContainer blue @common -e DATABASE_URL=jdbc:postgresql://db:5432/blue $old
