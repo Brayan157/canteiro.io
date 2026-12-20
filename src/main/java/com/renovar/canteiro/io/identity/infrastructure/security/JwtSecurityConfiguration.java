@@ -8,6 +8,7 @@ import com.renovar.canteiro.io.identity.application.RefreshCookieProperties;
 import com.renovar.canteiro.io.platform.support.infrastructure.PlatformOperatorAuthenticationFilter;
 import com.renovar.canteiro.io.platform.support.infrastructure.SupportTargetContextFilter;
 import com.renovar.canteiro.io.platform.subscription.infrastructure.SubscriptionAccessFilter;
+import com.renovar.canteiro.io.shared.infrastructure.ratelimit.RequestRateLimits;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -62,6 +63,7 @@ public class JwtSecurityConfiguration {
     private final SupportTargetContextFilter supportTargetContextFilter;
     private final PlatformOperatorContextHolder platformOperatorContextHolder;
     private final ApiCorsProperties apiCorsProperties;
+    private final RequestRateLimits requestRateLimits;
     private final ProblemAuthenticationEntryPoint problemAuthenticationEntryPoint;
     private final ProblemAccessDeniedHandler problemAccessDeniedHandler;
 
@@ -70,6 +72,7 @@ public class JwtSecurityConfiguration {
             @org.springframework.beans.factory.annotation.Value("${security.api-docs.public:false}") boolean apiDocsPublic) throws Exception {
         // Documentação da API só é pública quando ligada explicitamente (testes); fora disso exige login.
         String[] apiDocs = {"/swagger/**", "/swagger-ui/**", "/api-docs/**", "/v3/api-docs/**"};
+        requestRateLimits.addTo(httpSecurity, BearerTokenAuthenticationFilter.class);
         return httpSecurity
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
@@ -135,14 +138,10 @@ public class JwtSecurityConfiguration {
         configuration.setAllowedOrigins(apiCorsProperties.allowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Accept", "Authorization", "Content-Type", "X-Correlation-Id"));
-        configuration.setExposedHeaders(List.of("X-Correlation-Id", "Content-Disposition"));
+        configuration.setExposedHeaders(List.of("X-Correlation-Id", "Content-Disposition", "Retry-After"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        CorsConfiguration loginConfiguration = new CorsConfiguration(configuration);
-        loginConfiguration.setExposedHeaders(List.of("X-Correlation-Id", "Content-Disposition", "Retry-After"));
-        source.registerCorsConfiguration("/api/v1/auth/login", loginConfiguration);
-        source.registerCorsConfiguration("/api/v1/auth/mfa/verify", loginConfiguration);
         source.registerCorsConfiguration("/api/**", configuration);
         return source;
     }

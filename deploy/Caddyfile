@@ -4,5 +4,8 @@
 	request_body {
 		max_size 12MB
 	}
+	# O limite de requisições da API conta pelo IP de quem se conecta aqui. Na Cloudflare, deixe o DNS
+	# da API como "Somente DNS" (nuvem cinza). Com o proxy ligado, todos os clientes chegariam com os
+	# IPs da Cloudflare e dividiriam o mesmo limite; seria preciso configurar trusted_proxies antes.
 	reverse_proxy api:8080
 }
