@@ -182,8 +182,8 @@ class DownloadCorsHttpIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals("true", header(response, "Access-Control-Allow-Credentials"));
         var exposed = Arrays.stream(header(response, "Access-Control-Expose-Headers").split(","))
                 .map(String::trim).map(name -> name.toLowerCase(Locale.ROOT)).toList();
-        assertEquals(2, exposed.size());
-        assertTrue(exposed.containsAll(List.of("content-disposition", "x-correlation-id")));
+        assertEquals(3, exposed.size());
+        assertTrue(exposed.containsAll(List.of("content-disposition", "x-correlation-id", "retry-after")));
         assertFalse(exposed.contains("*"));
     }
 
