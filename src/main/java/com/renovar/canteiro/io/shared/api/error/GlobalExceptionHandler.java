@@ -193,6 +193,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception exception, HttpServletRequest request) {
+        Throwable root = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(exception);
+        if (root instanceof java.sql.SQLException sql && "23514".equals(sql.getSQLState())
+                && sql.getMessage().contains("company_user_license_limit")) {
+            return handleApiException(new ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    ErrorCode.BUSINESS_RULE_VIOLATION, "Limite de usuários atingido. Desative um acesso ou altere o plano.",
+                    java.util.List.of(), "USER_LIMIT_REACHED"), request);
+        }
         // Do not place exception details in the response. The log has the full causal chain
         // and the correlation id required to investigate it without disclosing internals.
         LOGGER.error("Unhandled API exception [correlationId={}, method={}, path={}]",

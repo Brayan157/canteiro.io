@@ -1,5 +1,10 @@
 package com.renovar.canteiro.io.platform.company.application;
 
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository.BillingPeriod;
+import com.renovar.canteiro.io.platform.catalog.domain.PlanPriceRepository;
+import com.renovar.canteiro.io.platform.catalog.domain.PlanBundlePriceRepository;
+import java.math.BigDecimal;
+
 import com.renovar.canteiro.io.access.application.InitialCompanyOwnerAccess;
 import com.renovar.canteiro.io.access.application.InitialCompanyOwnerAccessProvisioner;
 import com.renovar.canteiro.io.governance.application.AuditEventRecorder;
@@ -56,6 +61,27 @@ public class CompanyOnboardingService {
     private final SubscriptionSnapshotService subscriptionSnapshotService;
     private final AuditEventRecorder auditEventRecorder;
     private final Clock clock;
+    private final PlanPriceRepository planPrices;
+    private final PlanBundlePriceRepository bundlePrices;
+
+    private BigDecimal annualPrice(CatalogPriceQuote quote) {
+        if (quote.planBundleId() != null) {
+            return bundlePrices.findPriceEffectiveOn(quote.planBundleId(), quote.effectiveDate())
+                    .map(price -> price.getAnnualAmount()).orElseThrow(this::annualUnavailable);
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (var id : quote.planIds()) {
+            var amount = planPrices.requirePriceEffectiveOn(id, quote.effectiveDate()).getAnnualAmount();
+            if (amount == null) throw annualUnavailable();
+            total = total.add(amount);
+        }
+        return total;
+    }
+
+    private ApiException annualUnavailable() {
+        return new ApiException(HttpStatus.CONFLICT, ErrorCode.ONBOARDING_PRICE_CHANGED,
+                "A seleção não possui preço anual vigente. Revise a contratação.");
+    }
 
     @Transactional
     public CompanyOnboardingResult onboard(CompanyOnboardingCommand command) {
@@ -80,7 +106,9 @@ public class CompanyOnboardingService {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, exception.getMessage());
         }
 
-        if (command.expectedAmount() != null && priceQuote.amount().compareTo(command.expectedAmount()) != 0) {
+        boolean annual = command.billingPeriod() == BillingPeriod.ANNUAL;
+        BigDecimal cycleAmount = annual ? annualPrice(priceQuote) : priceQuote.amount();
+        if (command.expectedAmount() != null && cycleAmount.compareTo(command.expectedAmount()) != 0) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.ONBOARDING_PRICE_CHANGED,
                     "O preço mudou. Revise o novo valor antes de confirmar o cadastro.");
         }
@@ -100,20 +128,22 @@ public class CompanyOnboardingService {
         selectedPlanIds.forEach(planId -> selectionRepository.save(
                 CompanyOnboardingPlanSelection.create(company.getId(), planId, selectedAt)
         ));
-        subscriptionSnapshotService.createInitialSubscription(company.getId(), priceQuote);
+        subscriptionSnapshotService.createInitialSubscription(company.getId(), priceQuote, annual ? cycleAmount : null);
         createActivationAndSendEmail(owner);
         auditEventRecorder.recordInitialCompanyOnboarding(company.getId(), owner.getId(), Map.of(
                 "document", company.getDocument(),
                 "ownerEmail", owner.getEmail(),
                 "selectedPlanIds", selectedPlanIds,
-                "quotedAmount", priceQuote.amount(),
+                "quotedAmount", cycleAmount,
+                "billingPeriod", command.billingPeriod().name(),
                 "pricingSource", priceQuote.source().name(),
                 "planBundleId", priceQuote.planBundleId() == null ? "" : priceQuote.planBundleId().toString(),
                 "initialOwnerRoleId", initialOwnerAccess.roleId().toString(),
                 "initialOwnerRoleName", initialOwnerAccess.roleName(),
                 "initialOwnerPermissionCodes", initialOwnerAccess.permissionCodes()
         ));
-        return new CompanyOnboardingResult(company.getId(), owner.getId(), owner.getEmail(), selectedPlanIds, priceQuote);
+        return new CompanyOnboardingResult(company.getId(), owner.getId(), owner.getEmail(), selectedPlanIds, priceQuote,
+                command.billingPeriod(), cycleAmount);
     }
 
     private void createActivationAndSendEmail(User user) {

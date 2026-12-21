@@ -29,6 +29,7 @@ public class AuthenticationService {
     private final RefreshTokenHasher refreshTokenHasher;
     private final AuthenticationProperties authenticationProperties;
     private final Clock clock;
+    private final LoginDevices devices;
     private final TransactionTemplate transactions;
     private final LoginAttemptPolicy loginAttempts;
     private final OwnerMfaService ownerMfa;
@@ -92,7 +93,9 @@ public class AuthenticationService {
         loginAttempts.success(key);
         var challenge = ownerMfa.beginIfOwner(user, command.rememberAccess());
         if (challenge != null) return challenge;
-        return issueTokens(user, command.rememberAccess(), java.util.UUID.randomUUID());
+        UUID session = UUID.randomUUID();
+        devices.register(user, session);
+        return issueTokens(user, command.rememberAccess(), session);
     }
 
     /** Abas concorrentes podem trocar o mesmo token quase ao mesmo tempo; nesse intervalo o reuso só é recusado. */
@@ -102,7 +105,9 @@ public class AuthenticationService {
     @Transactional(noRollbackFor = InvalidAuthenticationException.class)
     public AuthenticationTokens refresh(RefreshSessionCommand command) {
         Instant currentInstant = clock.instant();
-        RefreshToken presented = refreshTokenRepository.findByTokenHash(refreshTokenHasher.hash(command.refreshToken()))
+        String hash = refreshTokenHasher.hash(command.refreshToken());
+        devices.lockRefresh(hash);
+        RefreshToken presented = refreshTokenRepository.findByTokenHash(hash)
                 .orElseThrow(() -> new InvalidAuthenticationException("Sua sessão expirou. Entre novamente."));
         if (!presented.isUsableAt(currentInstant)) {
             if (presented.getReplacedByTokenId() != null && presented.getRevokedAt() != null

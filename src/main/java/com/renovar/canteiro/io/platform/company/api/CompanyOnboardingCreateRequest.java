@@ -1,5 +1,7 @@
 package com.renovar.canteiro.io.platform.company.api;
 
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository.BillingPeriod;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -17,7 +19,8 @@ public record CompanyOnboardingCreateRequest(
         String address,
         @NotBlank @Email String ownerEmail,
         @NotEmpty List<@NotNull UUID> planIds,
-        @io.swagger.v3.oas.annotations.media.Schema(description = "Total revisado no site. Divergência na cotação retorna 409 antes do cadastro.")
-        @jakarta.validation.constraints.PositiveOrZero java.math.BigDecimal expectedAmount
+        @io.swagger.v3.oas.annotations.media.Schema(description = "Total revisado para o período escolhido. Divergência na cotação retorna 409 antes do cadastro.")
+        @jakarta.validation.constraints.PositiveOrZero java.math.BigDecimal expectedAmount,
+        @io.swagger.v3.oas.annotations.media.Schema(defaultValue = "MONTHLY") BillingPeriod billingPeriod
 ) {
 }

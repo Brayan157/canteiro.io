@@ -420,6 +420,56 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
     }
 
     @Test
+    void upgradesAnnualPlanForRemainingDaysOnly() throws Exception {
+        var base = servicePlan("Anual", "100.00", "1000.00");
+        var plus = servicePlan("Maior", "200.00", "2000.00");
+        var a = subscriber(base, true);
+        var year = annualCycle(a, base, PlatformChargeStatus.CONFIRMED);
+        String path = "/api/v1/company/subscription/requests";
+        var upgrade = offer(call(a.owner(), get(path), 200), plus, "CHANGE_PLAN");
+        var days = java.time.temporal.ChronoUnit.DAYS;
+        var expected = BigDecimal.valueOf(1000 * days.between(LocalDate.now(clock), year.end()))
+                .divide(BigDecimal.valueOf(days.between(year.start(), year.end())), 2, java.math.RoundingMode.HALF_UP);
+        assertEquals(expected.toPlainString(), upgrade.path("proratedAmount").asText());
+        when(selfGateway.providerCode()).thenReturn(CYCLE_PROVIDER);
+        when(selfGateway.createCustomer(any())).thenAnswer(call -> new PaymentGatewayCustomerResult("cus_" + UUID.randomUUID()));
+        when(selfGateway.createCharge(any(PaymentGatewayChargeRequest.class))).thenAnswer(call -> new PaymentGatewayChargeResult(
+                "pay_" + UUID.randomUUID(), PaymentGatewayChargeStatus.PENDING, "https://sandbox.asaas.com/i/" + UUID.randomUUID()));
+        var created = call(a.owner(), postJson(path, change(a, upgrade, "CHANGE_PLAN")), 200);
+        assertEquals("ANNUAL", created.path("billingPeriod").asText());
+        var after = call(a.owner(), get(path), 200);
+        assertEquals(year.end().toString(), after.path("periodEndExclusive").asText());
+        assertTrue(offer(after, base, "CHANGE_PLAN") == null);
+    }
+
+    @Test
+    void rejectsAStaleSeatQuoteAndNeverOffersLessCapacityEvenForHigherPrices() throws Exception {
+        String path = "/api/v1/company/subscription/requests";
+        var base = servicePlan("Base", "99.90", "999.00");
+        var higher = servicePlan("Mais", "179.90", "1799.00");
+        var limits = java.util.Arrays.asList(2, 5, 10, 20, null);
+        for (Integer cap : limits) {
+            jdbc.update("update plan set user_limit=? where id=?", cap, base);
+            for (boolean annual : List.of(false, true)) {
+                var a = subscriber(base, annual);
+                if (annual) annualCycle(a, base, PlatformChargeStatus.CONFIRMED);
+                for (Integer next : limits) {
+                    if (java.util.Objects.equals(cap, next)) continue;
+                    jdbc.update("update plan set user_limit=? where id=?", next, higher);
+                    var option = offer(call(a.owner(), get(path), 200), higher, "CHANGE_PLAN");
+                    assertEquals(next == null || (cap != null && next > cap), option != null);
+                }
+            }
+        }
+        jdbc.update("update plan set user_limit=2 where id=?", base);
+        jdbc.update("update plan set user_limit=10 where id=?", higher);
+        var customer = subscriber(base, false);
+        var old = offer(call(customer.owner(), get(path), 200), higher, "CHANGE_PLAN");
+        jdbc.update("update plan set user_limit=5 where id=?", higher);
+        call(customer.owner(), postJson(path, change(customer, old, "CHANGE_PLAN")), 409);
+    }
+
+    @Test
     void annualToMonthlyIsScheduledAfterTheWholeYearAndBillsMonthlyOnlyFromThen() throws Exception {
         var base = servicePlan("Anual", "100.00", "1000.00");
         var plus = servicePlan("Maior", "200.00", "2000.00");
@@ -432,8 +482,7 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
         assertEquals(annual.start().toString(), history.path("periodStart").asText());
         assertEquals(annual.end().toString(), history.path("periodEndExclusive").asText());
         assertTrue(history.path("canManage").asBoolean());
-        assertEquals(1, history.path("offers").size());
-        assertTrue(offer(history, plus, "CHANGE_PLAN") == null);
+        assertEquals("ANNUAL", offer(history, plus, "CHANGE_PLAN").path("billingPeriod").asText());
         var monthly = offer(history, base, "CHANGE_PERIOD");
         assertEquals("MONTHLY", monthly.path("billingPeriod").asText());
         assertEquals("100.00", monthly.path("monthlyAmount").asText());
@@ -994,6 +1043,38 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
     }
 
     @Test
+    void annualOnboardingChargesTheReviewedSnapshotOnlyOncePerYear() throws Exception {
+        UUID plan = servicePlan("Inicial anual", "120.00", "1199.90");
+        String path = "/api/v1/onboarding/companies";
+        String body = """
+                {"corporateName":"Teste", "document":"%s","email":"empresa%s@example.org",
+                 "ownerEmail":"dono%s@example.org","planIds":["%s"],"billingPeriod":"ANNUAL","expectedAmount":%%s}
+                """.formatted(uniqueDigits(14), uniqueDigits(12), uniqueDigits(12), plan);
+        assertEquals(409, mvc.perform(postJson(path, body.formatted("120"))).andReturn().getResponse().getStatus());
+        var response = mvc.perform(postJson(path, body.formatted("1199.90"))).andReturn().getResponse();
+        assertEquals(201, response.getStatus());
+        var payload = json.readTree(response.getContentAsString());
+        assertEquals("ANNUAL", payload.path("billingPeriod").asText());
+        assertEquals(0, new BigDecimal("1199.90").compareTo(payload.path("quotedAmount").decimalValue()));
+        UUID company = UUID.fromString(payload.path("companyId").asText());
+        var subscription = subscriptions.findByCompanyId(company).getFirst();
+        UUID id = subscription.getId();
+        assertEquals(new BigDecimal("120.00"), subscription.getQuotedAmount());
+        assertEquals(new BigDecimal("1199.90"), subscription.getInitialAnnualAmount());
+        assertEquals(0, jdbc.queryForObject("select count(*) from platform_charge where subscription_id=?", Integer.class, id));
+        jdbc.update("update plan_price set annual_amount=1300 where plan_id=?", plan);
+        subscription.startTrial(LocalDate.now(clock).minusDays(Subscription.TRIAL_DAYS));
+        subscriptions.save(subscription);
+        var due = subscription.getTrialEndsOn();
+        var gateway = cycleGateway();
+        cycleService(gateway, due).generateDueCharges();
+        cycleService(gateway, due.plusMonths(1)).generateDueCharges();
+        assertEquals(new BigDecimal("1199.90"), jdbc.queryForObject(
+                "select amount from platform_charge where subscription_id=?", BigDecimal.class, id));
+        assertEquals(java.time.YearMonth.from(due.plusYears(1)), billing.nextCycleAfterBilled(id).orElseThrow());
+    }
+
+    @Test
     void courtesyOnboardingRequiresOwnerAndStartsWithoutPayment() throws Exception {
         UUID plan = servicePlan("Convite", "120.00");
         String path = "/api/v1/platform/companies/courtesy";
@@ -1009,6 +1090,33 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
     }
 
     private record Subscriber(UUID company,UUID subscription,UUID owner) {}
+
+    @Test
+    void licenseSnapshotReservesPendingInvitesAndReleasesInactiveUsers() {
+        UUID plan = servicePlan("Licenças", "99.90");
+        jdbc.update("update plan set user_limit=2 where id=?", plan);
+        Subscriber subscriber = subscriber(plan, false);
+        jdbc.update("update plan set user_limit=null where id=?", plan);
+        UUID first = invitation(subscriber.company());
+        assertEquals(2, jdbc.queryForObject("select used_users from company_licenses where company_id=?",
+                Integer.class, subscriber.company()));
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> invitation(subscriber.company()));
+        jdbc.update("update app_user set status='INACTIVE', password_hash='test-fixture',password_changed_at=now() where id=?", first);
+        invitation(subscriber.company());
+        assertThrows(org.springframework.dao.DataAccessException.class,
+                () -> jdbc.update("update app_user set status='PENDING_ACTIVATION' where id=?", first));
+        Subscriber unlimited = subscriber(plan, false);
+        invitation(unlimited.company());
+        invitation(unlimited.company());
+    }
+
+    private UUID invitation(UUID company) {
+        UUID user = UUID.randomUUID();
+        jdbc.update("insert into app_user(id,email,user_type,status) values (?,?,'COMPANY','PENDING_ACTIVATION')",
+                user, user + "@example.test");
+        jdbc.update("insert into company_user(id,user_id,company_id) values (?,?,?)", UUID.randomUUID(), user, company);
+        return user;
+    }
 
     private Subscriber subscriber(UUID plan, boolean paid) {
         var company = companies.save(Company.create("Assinante Ltda.", "Teste", uniqueDigits(14),

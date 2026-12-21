@@ -24,7 +24,12 @@ public class SubscriptionSnapshotService {
 
     @Transactional
     public Subscription createInitialSubscription(UUID companyId, CatalogPriceQuote quote) {
-        return saveWithPlans(Subscription.create(companyId, quote), quote);
+        return createInitialSubscription(companyId, quote, null);
+    }
+
+    @Transactional
+    public Subscription createInitialSubscription(UUID companyId, CatalogPriceQuote quote, java.math.BigDecimal annualAmount) {
+        return saveWithPlans(Subscription.create(companyId, quote, annualAmount), quote);
     }
 
     /** Assinatura paga combinada com quem estava em cortesia, com os planos escolhidos pelo dono da plataforma. */

@@ -24,6 +24,7 @@ public final class Subscription {
     private final UUID companyId;
     private SubscriptionStatus status;
     private final BigDecimal quotedAmount;
+    private final BigDecimal initialAnnualAmount;
     private final CatalogPricingSource pricingSource;
     private final UUID planBundleId;
     private final LocalDate pricingEffectiveDate;
@@ -47,6 +48,7 @@ public final class Subscription {
             LocalDate trialEndsOn,
             LocalDate priceGuaranteedUntil,
             boolean fromCourtesy,
+            BigDecimal initialAnnualAmount,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -60,6 +62,10 @@ public final class Subscription {
         this.trialStartedOn = trialStartedOn;
         this.trialEndsOn = trialEndsOn;
         this.fromCourtesy = fromCourtesy;
+        if (initialAnnualAmount != null && (fromCourtesy || initialAnnualAmount.signum() <= 0)) {
+            throw new IllegalArgumentException("Anuidade inicial inválida.");
+        }
+        this.initialAnnualAmount = initialAnnualAmount == null ? null : requireQuotedAmount(initialAnnualAmount);
         requireTrialDates(status, trialStartedOn, trialEndsOn, fromCourtesy);
         this.priceGuaranteedUntil = requirePriceGuarantee(status, trialEndsOn, priceGuaranteedUntil);
         this.createdAt = createdAt;
@@ -67,6 +73,10 @@ public final class Subscription {
     }
 
     public static Subscription create(UUID companyId, CatalogPriceQuote quote) {
+        return create(companyId, quote, null);
+    }
+
+    public static Subscription create(UUID companyId, CatalogPriceQuote quote, BigDecimal initialAnnualAmount) {
         if (quote == null) {
             throw new IllegalArgumentException("A assinatura precisa de uma cotação.");
         }
@@ -82,6 +92,7 @@ public final class Subscription {
                 null,
                 null,
                 false,
+                initialAnnualAmount,
                 null,
                 null
         );
@@ -97,7 +108,7 @@ public final class Subscription {
             throw new IllegalArgumentException("Informe a cotação, a data da passagem e a primeira cobrança.");
         }
         return new Subscription(null, companyId, SubscriptionStatus.TRIAL, quote.amount(), quote.source(), quote.planBundleId(),
-                quote.effectiveDate(), convertedOn, firstChargeOn, guaranteeEnd(firstChargeOn), true, null, null);
+                quote.effectiveDate(), convertedOn, firstChargeOn, guaranteeEnd(firstChargeOn), true, null, null, null);
     }
 
     public static Subscription rehydrate(
@@ -132,7 +143,7 @@ public final class Subscription {
             Instant updatedAt
     ) {
         return rehydrate(id, companyId, status, quotedAmount, pricingSource, planBundleId, pricingEffectiveDate,
-                trialStartedOn, trialEndsOn, priceGuaranteedUntil, false, createdAt, updatedAt);
+                trialStartedOn, trialEndsOn, priceGuaranteedUntil, false, null, createdAt, updatedAt);
     }
 
     public static Subscription rehydrate(
@@ -147,6 +158,7 @@ public final class Subscription {
             LocalDate trialEndsOn,
             LocalDate priceGuaranteedUntil,
             boolean fromCourtesy,
+            BigDecimal initialAnnualAmount,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -162,6 +174,7 @@ public final class Subscription {
                 trialEndsOn,
                 priceGuaranteedUntil,
                 fromCourtesy,
+                initialAnnualAmount,
                 createdAt,
                 updatedAt
         );

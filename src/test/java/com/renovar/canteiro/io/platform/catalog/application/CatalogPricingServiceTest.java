@@ -44,6 +44,14 @@ class CatalogPricingServiceTest {
     private PlanBundlePriceRepository planBundlePriceRepository;
 
     @Test
+    void refusesCombiningSeatPlansBeforePricing() {
+        Plan first = plan("INICIAL");
+        Plan second = plan("ILIMITADO");
+        mockActivePlans(first, second);
+        assertThrows(IllegalArgumentException.class,
+                () -> service().quote(List.of(first.getId(), second.getId()), PRICE_DATE));
+    }
+    @Test
     void sumsIndividualPricesWhenSelectionIsASupersetOfAPromotionalBundle() {
         Plan first = plan("FIRST");
         Plan second = plan("SECOND");

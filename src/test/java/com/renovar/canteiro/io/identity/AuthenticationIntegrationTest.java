@@ -30,6 +30,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuthenticationIntegrationTest extends AbstractPostgresIntegrationTest {
 
+    @Autowired private com.renovar.canteiro.io.identity.application.LoginDevices devices;
+
+    @Test
+    void capsCompanySessionsAndOnlyRevokesOwnOtherDevice() {
+        User user = createActiveUser("devices@example.com");
+        LoginCommand command = new LoginCommand("devices@example.com", PASSWORD, true);
+        var first = authenticationService.login(command);
+        var second = authenticationService.login(command);
+        var third = authenticationService.login(command);
+        assertThrows(InvalidAuthenticationException.class,
+                () -> authenticationService.refresh(new RefreshSessionCommand(first.refreshToken())));
+        var current = java.util.UUID.fromString(jwtDecoder.decode(third.accessToken()).getClaimAsString("sid"));
+        var other = java.util.UUID.fromString(jwtDecoder.decode(second.accessToken()).getClaimAsString("sid"));
+        devices.end(createActiveUser("elsewhere@example.com").getId(), current, other);
+        devices.end(user.getId(), current, current);
+        assertEquals(2, devices.list(user.getId(), current).size());
+        devices.end(user.getId(), current, other);
+        assertEquals(1, devices.list(user.getId(), current).size());
+        assertTrue(devices.list(user.getId(), current).getFirst().current());
+        assertThrows(InvalidAuthenticationException.class,
+                () -> authenticationService.refresh(new RefreshSessionCommand(second.refreshToken())));
+    }
     private static final String PASSWORD = "Canteiro#2026Seguro";
 
     @Autowired

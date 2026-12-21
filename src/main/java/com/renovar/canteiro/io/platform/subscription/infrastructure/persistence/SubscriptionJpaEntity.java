@@ -33,6 +33,9 @@ public class SubscriptionJpaEntity extends BaseJpaEntity {
     @Column(name = "quoted_amount", nullable = false, precision = 19, scale = 2, updatable = false)
     private BigDecimal quotedAmount;
 
+    @Column(name = "initial_annual_amount", precision = 19, scale = 2, updatable = false)
+    private BigDecimal initialAnnualAmount;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "pricing_source", nullable = false, length = 30, updatable = false)
     private CatalogPricingSource pricingSource;
@@ -69,7 +72,8 @@ public class SubscriptionJpaEntity extends BaseJpaEntity {
             LocalDate trialStartedOn,
             LocalDate trialEndsOn,
             LocalDate priceGuaranteedUntil,
-            boolean fromCourtesy
+            boolean fromCourtesy,
+            BigDecimal initialAnnualAmount
     ) {
         this.companyId = companyId;
         this.status = status;
@@ -81,6 +85,7 @@ public class SubscriptionJpaEntity extends BaseJpaEntity {
         this.trialEndsOn = trialEndsOn;
         this.priceGuaranteedUntil = priceGuaranteedUntil;
         this.fromCourtesy = fromCourtesy;
+        this.initialAnnualAmount = initialAnnualAmount;
     }
 
     public void updateLifecycle(SubscriptionStatus status, LocalDate trialStartedOn, LocalDate trialEndsOn, LocalDate priceGuaranteedUntil) {

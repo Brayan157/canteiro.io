@@ -96,7 +96,7 @@ class CompanyOnboardingServiceTest {
                 companyRepository, userRepository, companyUserRepository, selectionRepository, catalogPricingService,
                 accountActivationTokenRepository, activationTokenGenerator, activationTokenHasher,
                 accountActivationEmailSender, accountActivationProperties, initialCompanyOwnerAccessProvisioner,
-                subscriptionSnapshotService, auditEventRecorder, clock
+                subscriptionSnapshotService, auditEventRecorder, clock, null, null
         );
     }
 
@@ -139,7 +139,7 @@ class CompanyOnboardingServiceTest {
         assertEquals(NOW, selection.getValue().getSelectedAt());
         verify(companyUserRepository).save(any());
         verify(initialCompanyOwnerAccessProvisioner).provision(companyId, ownerId);
-        verify(subscriptionSnapshotService).createInitialSubscription(companyId, result.priceQuote());
+        verify(subscriptionSnapshotService).createInitialSubscription(companyId, result.priceQuote(), null);
         verify(accountActivationEmailSender).send(eq("owner@example.com"), eq("activation-token"), any());
         verify(auditEventRecorder).recordInitialCompanyOnboarding(eq(companyId), eq(ownerId), any());
     }
@@ -217,13 +217,13 @@ class CompanyOnboardingServiceTest {
         verify(companyRepository, never()).save(any());
         verify(userRepository, never()).save(any());
         verify(selectionRepository, never()).save(any());
-        verify(subscriptionSnapshotService, never()).createInitialSubscription(any(), any());
+        verify(subscriptionSnapshotService, never()).createInitialSubscription(any(), any(), any());
     }
 
     private CompanyOnboardingCommand command(UUID planId) {
         return new CompanyOnboardingCommand(
                 "Construtora", null, "123", "company@example.com", null, null, null,
-                "owner@example.com", List.of(planId), null
+                "owner@example.com", List.of(planId), null, null
         );
     }
 }

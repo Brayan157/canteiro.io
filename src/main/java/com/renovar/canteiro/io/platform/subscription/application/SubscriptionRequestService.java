@@ -61,7 +61,7 @@ public class SubscriptionRequestService {
                                 LocalDate periodEndExclusive, @NotNull @AssertTrue Boolean confirmed) {}
 
     /**
-     * requestType CHANGE_PLAN aplica o upgrade mensal hoje, com proporcional; CHANGE_PERIOD agenda a periodicidade
+     * requestType CHANGE_PLAN aplica o upgrade no ciclo atual hoje, com proporcional; CHANGE_PERIOD agenda a periodicidade
      * para startsOn, o fim exclusivo do período atual, sem proporcional.
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -117,7 +117,7 @@ public class SubscriptionRequestService {
         var period = coverage.resolve(subscription, today);
         boolean cancel = period != null && cancellation == null
                 && access.resolveAccessLevel(tenant.companyId()) == SubscriptionAccessLevel.FULL;
-        var offers = cancel && scheduled == null ? offers(subscription, period, today).stream().map(Offer::view).toList()
+        var offers = cancel && scheduled == null ? offers(subscription, period, today, false).stream().map(Offer::view).toList()
                 : List.<OfferResponse>of();
         return new HistoryResponse(!offers.isEmpty(), cancel, period == null ? null : period.start(),
                 period == null ? null : period.end(), cancellation == null ? null : cancellation.effectiveOn(),
@@ -157,7 +157,7 @@ public class SubscriptionRequestService {
         LocalDate effective;
         Offer target;
         if (!cancel) {
-            target = offers(sub, period, today).stream()
+            target = offers(sub, period, today, true).stream()
                     .filter(o -> o.view().quoteId().equals(body.quoteId()) && o.view().requestType() == body.type())
                     .findFirst().orElseThrow(() -> conflict("A oferta mudou. Consulte os planos novamente."));
             id = body.quoteId();
@@ -216,7 +216,7 @@ public class SubscriptionRequestService {
     private record Terms(List<UUID> plans, List<UUID> features, UUID plan, UUID bundle, String name,
                          List<String> names, BigDecimal monthly) {}
 
-    private List<Offer> offers(SubscriptionOverview sub, Period period, LocalDate today) {
+    private List<Offer> offers(SubscriptionOverview sub, Period period, LocalDate today, boolean confirming) {
         var current = jdbc.query("""
                 select plan_ids,feature_ids,plan_id,bundle_id,offer_name,plan_names,monthly_amount
                 from subscription_service_request where company_id=? and subscription_id=?
@@ -238,6 +238,16 @@ public class SubscriptionRequestService {
                 .computeIfAbsent(rs.getObject(1,UUID.class), k -> new HashSet<>()).add(rs.getObject(2,UUID.class)));
         Set<UUID> required = new HashSet<>(current.features());
         current.plans().forEach(plan -> required.addAll(memberships.getOrDefault(plan,Set.of())));
+        // Compare against contracted seats, including grandfathered limits. NULL means unlimited.
+        var capacity = new java.util.HashMap<UUID, Integer>();
+        jdbc.query("select id, user_limit from plan order by id" + (confirming ? " for share" : ""), (org.springframework.jdbc.core.RowCallbackHandler)
+                rs -> capacity.put(rs.getObject(1, UUID.class), rs.getObject(2, Integer.class)));
+        Integer contracted = jdbc.queryForObject(
+                "select user_limit from company_licenses where company_id=? and subscription_id=?",
+                Integer.class, sub.companyId(), sub.id());
+        java.util.function.Predicate<Candidate> allowed = candidate ->
+                candidate.ids().stream().anyMatch(id -> capacity.get(id) == null
+                        || (contracted != null && capacity.get(id) >= contracted));
         var prices = catalog.currentCatalog();
         List<Candidate> candidates = new ArrayList<>();
         prices.plans().forEach(plan -> candidates.add(new Candidate(plan.id(),null,plan.name(),plan.amount(),
@@ -247,32 +257,44 @@ public class SubscriptionRequestService {
                 bundle.plans().stream().map(p -> p.id()).toList())));
         List<Offer> result = new ArrayList<>();
         if (period.annual() || sub.billingPeriod() == BillingPeriod.ANNUAL) {
-            // No anual só se volta ao mensal da mesma composição, a partir do dia seguinte ao último dia do anual.
+            if (period.annual() && period.acceptsUpgrade() && sub.annualAmount() != null) {
+                for (var target : candidates) {
+                    if (sameComposition(target, current) || !allowed.test(target) || target.annual() == null
+                            || target.price().compareTo(sub.quotedAmount()) <= 0) continue;
+                    var difference = target.annual().subtract(sub.annualAmount());
+                    var targetFeatures = featuresOf(target.ids(), memberships);
+                    if (difference.signum() <= 0 || !targetFeatures.containsAll(required)) continue;
+                    result.add(offer(capacity, sub, period, today, Type.CHANGE_PLAN, BillingPeriod.ANNUAL,
+                            target.plan(), target.bundle(), target.name(), target.plans(), target.price(), target.annual(),
+                            period.proportional(difference, today), today, target.ids(), targetFeatures));
+                }
+            }
             var same = candidates.stream().filter(c -> sameComposition(c, current)).findFirst();
             var monthly = same.map(Candidate::price).orElse(current.monthly());
-            if (monthly == null || monthly.signum() <= 0) return List.of();
+            if (monthly == null || monthly.signum() <= 0) return result;
             var plan = same.map(Candidate::plan).orElse(current.plan());
             var bundle = same.map(Candidate::bundle).orElse(current.bundle());
-            if ((plan == null) == (bundle == null)) return List.of();
+            if ((plan == null) == (bundle == null)) return result;
             var name = same.map(Candidate::name).orElse(current.name());
             var names = same.map(Candidate::plans).orElse(current.names());
             var features = current.features().isEmpty() ? featuresOf(current.plans(), memberships) : current.features();
-            result.add(offer(sub, period, today, Type.CHANGE_PERIOD, BillingPeriod.MONTHLY, plan, bundle, name, names,
+            result.add(offer(capacity, sub, period, today, Type.CHANGE_PERIOD, BillingPeriod.MONTHLY, plan, bundle, name, names,
                     monthly, null, BigDecimal.ZERO.setScale(2), period.end(), current.plans(), features));
             return result;
         }
         for (var target : candidates) {
             boolean same = sameComposition(target, current);
+            if (!same && !allowed.test(target)) continue;
             BigDecimal difference = target.price().subtract(sub.quotedAmount());
             var features = featuresOf(target.ids(), memberships);
             if (!features.containsAll(required)) continue;
             if (!same && difference.signum() > 0 && period.acceptsUpgrade()) {
-                result.add(offer(sub, period, today, Type.CHANGE_PLAN, BillingPeriod.MONTHLY, target.plan(), target.bundle(),
+                result.add(offer(capacity, sub, period, today, Type.CHANGE_PLAN, BillingPeriod.MONTHLY, target.plan(), target.bundle(),
                         target.name(), target.plans(), target.price(), null, period.proportional(difference, today), today,
                         target.ids(), features));
             }
             if (target.annual() != null && (same || difference.signum() > 0)) {
-                result.add(offer(sub, period, today, Type.CHANGE_PERIOD, BillingPeriod.ANNUAL, target.plan(), target.bundle(),
+                result.add(offer(capacity, sub, period, today, Type.CHANGE_PERIOD, BillingPeriod.ANNUAL, target.plan(), target.bundle(),
                         target.name(), target.plans(), target.price(), target.annual(), BigDecimal.ZERO.setScale(2),
                         period.end(), target.ids(), features));
             }
@@ -288,12 +310,12 @@ public class SubscriptionRequestService {
         return plans.stream().flatMap(id -> memberships.getOrDefault(id, Set.of()).stream()).distinct().sorted().toList();
     }
 
-    private Offer offer(SubscriptionOverview sub, Period period, LocalDate today, Type type, BillingPeriod billingPeriod,
+    private Offer offer(Map<UUID, Integer> capacity, SubscriptionOverview sub, Period period, LocalDate today, Type type, BillingPeriod billingPeriod,
                         UUID plan, UUID bundle, String name, List<String> plans, BigDecimal monthly, BigDecimal annual,
                         BigDecimal prorated, LocalDate startsOn, List<UUID> ids, List<UUID> features) {
         var fingerprint = List.of(sub.id(), sub.companyId(), sub.quotedAmount(), sub.billingPeriod(), today, period, type,
                 billingPeriod, String.valueOf(plan), String.valueOf(bundle), monthly, String.valueOf(annual), ids, features,
-                prorated, startsOn);
+                prorated, startsOn, ids.stream().map(capacity::get).toList());
         UUID quote = UUID.nameUUIDFromBytes(fingerprint.toString().getBytes(StandardCharsets.UTF_8));
         return new Offer(new OfferResponse(plan, bundle, name, money(monthly), plans, money(prorated), quote, type,
                 billingPeriod, money(annual), startsOn), ids, features);

@@ -29,7 +29,7 @@ class SubscriptionCoverage {
     record Period(LocalDate start, LocalDate end, boolean trial, boolean prepaid, UUID renewal, boolean annual,
                   String renewalKey) {
         boolean acceptsUpgrade() {
-            return !prepaid && renewal == null && !annual;
+            return !prepaid && renewal == null;
         }
 
         BigDecimal proportional(BigDecimal difference, LocalDate today) {

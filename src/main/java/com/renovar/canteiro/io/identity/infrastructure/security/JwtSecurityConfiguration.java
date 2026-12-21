@@ -86,7 +86,7 @@ public class JwtSecurityConfiguration {
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
                                 "/api/v1/auth/password-reset/**",
-                                "/api/v1/catalog",
+                                "/api/v1/catalog", "/api/v1/catalog/licenses",
                                 "/api/v1/onboarding/**",
                                 "/api/v1/webhooks/payments"
                         ).permitAll()

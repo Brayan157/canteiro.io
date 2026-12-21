@@ -38,12 +38,12 @@ public class CompanyOnboardingController {
         }
         CompanyOnboardingResult result = companyOnboardingService.onboard(new CompanyOnboardingCommand(
                 request.corporateName(), request.tradeName(), request.document(), request.email(), request.phone(),
-                request.address(), null, request.ownerEmail(), request.planIds(), request.expectedAmount()
+                request.address(), null, request.ownerEmail(), request.planIds(), request.expectedAmount(), request.billingPeriod()
         ));
         return new CompanyOnboardingResponse(
                 result.companyId(), result.ownerUserId(), result.ownerEmail(), result.selectedPlanIds(),
-                result.priceQuote().amount(), result.priceQuote().effectiveDate(), result.priceQuote().source(),
-                result.priceQuote().planBundleId()
+                result.cycleAmount(), result.priceQuote().effectiveDate(), result.priceQuote().source(),
+                result.priceQuote().planBundleId(), result.billingPeriod()
         );
     }
 }

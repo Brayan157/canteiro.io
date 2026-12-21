@@ -1,5 +1,7 @@
 package com.renovar.canteiro.io.platform.company.api;
 
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository.BillingPeriod;
+
 import com.renovar.canteiro.io.platform.catalog.domain.CatalogPricingSource;
 
 import java.math.BigDecimal;
@@ -15,6 +17,7 @@ public record CompanyOnboardingResponse(
         BigDecimal quotedAmount,
         LocalDate priceEffectiveDate,
         CatalogPricingSource pricingSource,
-        UUID planBundleId
+        UUID planBundleId,
+        BillingPeriod billingPeriod
 ) {
 }

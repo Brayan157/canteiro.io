@@ -128,6 +128,16 @@ public class SubscriptionCourtesyService {
         Courtesy courtesy = ofSubscription(current.id());
 
         Offer offer = offer(command);
+        var licenseParams = new MapSqlParameterSource("company", companyId).addValue("plans", offer.plans());
+        jdbc.queryForList("select id from company where id=:company for no key update", licenseParams);
+        jdbc.queryForList("select id from plan where id in (:plans) order by id for share", licenseParams);
+        if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select from company_licenses where company_id=:company and used_users >
+                    (select case when count(*)=count(user_limit) then max(user_limit) end
+                     from plan where id in (:plans)))
+                """, licenseParams, Boolean.class))) {
+            throw conflict("USER_LIMIT_REACHED", "O plano escolhido não comporta os usuários e convites existentes.");
+        }
         boolean annual = command.billingPeriod() == BillingPeriod.ANNUAL;
         // No anual, a mensalidade guardada é a de tabela: ela só serve de referência para voltar ao mensal.
         BigDecimal monthly = annual ? offer.monthly() : amount;

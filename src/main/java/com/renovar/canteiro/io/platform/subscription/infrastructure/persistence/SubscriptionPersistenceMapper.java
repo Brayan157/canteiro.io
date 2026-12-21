@@ -17,7 +17,8 @@ public class SubscriptionPersistenceMapper {
                 subscription.getTrialStartedOn(),
                 subscription.getTrialEndsOn(),
                 subscription.getPriceGuaranteedUntil(),
-                subscription.isFromCourtesy()
+                subscription.isFromCourtesy(),
+                subscription.getInitialAnnualAmount()
         );
     }
 
@@ -39,6 +40,7 @@ public class SubscriptionPersistenceMapper {
                 entity.getTrialEndsOn(),
                 entity.getPriceGuaranteedUntil(),
                 entity.isFromCourtesy(),
+                entity.getInitialAnnualAmount(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
         );

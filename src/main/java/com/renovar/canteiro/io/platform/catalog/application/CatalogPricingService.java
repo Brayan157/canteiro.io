@@ -76,12 +76,17 @@ public class CatalogPricingService {
     }
 
     private void requireActivePlans(Set<UUID> planIds) {
+        boolean seatPlan = false;
         for (UUID planId : planIds) {
             Plan plan = planRepository.findById(planId)
                     .orElseThrow(() -> new IllegalArgumentException("O plano pedido não existe."));
+            seatPlan |= Set.of("INICIAL", "ESSENCIAL", "PROFISSIONAL", "EMPRESARIAL", "ILIMITADO").contains(plan.getCode());
             if (!plan.isActive()) {
                 throw new IllegalArgumentException("O plano pedido está inativo.");
             }
+        }
+        if (seatPlan && planIds.size() > 1) {
+            throw new IllegalArgumentException("Escolha apenas um plano de acessos.");
         }
     }
 }

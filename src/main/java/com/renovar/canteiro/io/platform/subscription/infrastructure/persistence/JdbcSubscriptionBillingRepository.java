@@ -47,8 +47,9 @@ public class JdbcSubscriptionBillingRepository implements SubscriptionBillingRep
             left join lateral (
                 select case when adj.id is not null then adj.new_monthly_amount else ch.monthly_amount end monthly_amount,
                     case when adj.id is not null then adj.new_annual_amount
-                        when ch.billing_period is null then agreed.annual_amount else ch.annual_amount end annual_amount,
-                    coalesce(ch.billing_period, agreed.billing_period) billing_period, ch.plan_names
+                        when ch.billing_period is null then coalesce(agreed.annual_amount, s.initial_annual_amount) else ch.annual_amount end annual_amount,
+                    coalesce(ch.billing_period, agreed.billing_period,
+                        case when s.initial_annual_amount is not null then 'ANNUAL' else 'MONTHLY' end) billing_period, ch.plan_names
                 from (select 1) one
                 left join subscription_courtesy agreed on agreed.converted_subscription_id=s.id
                 left join lateral (

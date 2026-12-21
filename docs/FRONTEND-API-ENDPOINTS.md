@@ -1,5 +1,11 @@
 # Catálogo da API para arquitetura do frontend
 
+## Cinco planos por acessos · 21/12/2026
+
+A V139 registra capacidade e reserva vagas no banco. A V142 registra sessões. A V143 permite entrada anual. A V144 autoriza upgrade anual. Aplicar [o catálogo](../deploy/planos-lancamento.sql) explicitamente após as migrações, com ON_ERROR_STOP. Reexecução preserva cadastros anteriores e recusa divergências nos cinco códigos. O perfil local pode manter ofertas de demonstração. Consulte [licenças](LICENCAS-DE-ACESSO.md), [sessões](SESSOES-DISPOSITIVOS.md) e [medição de armazenamento](../deploy/monitoramento/README.md).
+
+Em /api/v1, GET /catalog publica amount e annualAmount. GET /catalog/licenses associa planId e userLimit. POST /onboarding/companies admite billingPeriod MONTHLY (padrão) ou ANNUAL e expectedAmount referente ao ciclo. POST /platform/companies/courtesy exige motivo. GET /company/subscription/licenses devolve usedUsers, userLimit e customized. A gestão de limites exige proprietário da plataforma. CHANGE_PLAN aplica o proporcional do ciclo e CHANGE_PERIOD agenda a periodicidade. A API revalida a capacidade ao confirmar uma cotação. Uma alteração entre prévia e confirmação exige nova consulta.
+
 Documento baseado nos controllers, DTOs, segurança e tratamento de erros do backend. Seções de medições, cadeia financeira e privacidade operacional revisadas em 22/10/2026.
 
 Complemento de 26/10/2026: leitura paginada/detalhe básico de recebíveis F05-25 / FRONT-F08-11 na seção 2.15 e no [guia de integração](FRONTEND-RECEIVABLE-READ.md). O export gerado permite atualizar tipos; a publicação na instância local é uma etapa separada.

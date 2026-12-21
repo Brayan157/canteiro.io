@@ -1,5 +1,7 @@
 package com.renovar.canteiro.io.platform.company.application;
 
+import com.renovar.canteiro.io.platform.subscription.domain.SubscriptionBillingRepository.BillingPeriod;
+
 import com.renovar.canteiro.io.platform.catalog.domain.CatalogPriceQuote;
 
 import java.util.List;
@@ -10,6 +12,8 @@ public record CompanyOnboardingResult(
         UUID ownerUserId,
         String ownerEmail,
         List<UUID> selectedPlanIds,
-        CatalogPriceQuote priceQuote
+        CatalogPriceQuote priceQuote,
+        BillingPeriod billingPeriod,
+        java.math.BigDecimal cycleAmount
 ) {
 }

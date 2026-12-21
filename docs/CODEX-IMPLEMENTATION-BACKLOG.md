@@ -1,5 +1,9 @@
 # Backlog executável para Codex — API de Gestão Financeira de Obras
 
+## Cinco planos por acessos · 21/12/2026
+
+Entregue em piloto privado. [Regras do produto](SDD-MVP-Gestao-Financeira.md) e [contrato da jornada](ASSINATURA-AUTOSSERVICO.md). QA local com navegador, convite, ajuste de cortesia, sessões e gateway simulado. Antes das vendas, renovar homologação externa no Asaas Sandbox e ampliar a cobertura de viradas de mês e ano.
+
 Este backlog deve ser executado em ordem de dependência. As regras de [AGENTS.md](../AGENTS.md) são obrigatórias para cada tarefa.
 
 Cada linha é o limite saudável de uma tarefa Codex: não delegue uma fase inteira a um único agente.

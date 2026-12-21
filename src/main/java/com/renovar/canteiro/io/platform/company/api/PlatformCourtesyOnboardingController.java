@@ -44,7 +44,7 @@ public class PlatformCourtesyOnboardingController {
         courtesy.requirePlatformOwner();
         var result = onboarding.onboard(new CompanyOnboardingCommand(input.corporateName(), input.tradeName(),
                 input.document(), input.email(), input.phone(), input.address(), null, input.ownerEmail(),
-                input.planIds(), null));
+                input.planIds(), null, null));
         // A concessão lê o cadastro recém-criado por JDBC dentro da mesma transação.
         entities.flush();
         courtesy.grant(result.companyId(), input.reason());

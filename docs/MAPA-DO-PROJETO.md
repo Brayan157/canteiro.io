@@ -1,5 +1,9 @@
 # Mapa do backend Canteiro.io
 
+## Cinco planos por acessos · 21/12/2026
+
+Consulte [decisão e preços](SDD-MVP-Gestao-Financeira.md), [fluxo de assinatura](ASSINATURA-AUTOSSERVICO.md) e [sessões](SESSOES-DISPOSITIVOS.md).
+
 Localize o domínio abaixo. Leia os trechos aplicáveis do [SDD](SDD-MVP-Gestao-Financeira.md) e do [AGENTS.md](../AGENTS.md), que definem as regras e invariantes. Use o [backlog](CODEX-IMPLEMENTATION-BACKLOG.md) para acompanhar entregas e pendências.
 
 Para integrar, consulte o [guia de endpoints](FRONTEND-API-ENDPOINTS.md) e o [OpenAPI exportado](../postman/canteiro-io.openapi.json). Confirme a disponibilidade na instância que o frontend usa em `GET /v3/api-docs`. O [`OpenApiContractIntegrationTest`](../src/test/java/com/renovar/canteiro/io/OpenApiContractIntegrationTest.java) valida o contrato executável e pode exportá-lo via `OPENAPI_EXPORT_PATH`.

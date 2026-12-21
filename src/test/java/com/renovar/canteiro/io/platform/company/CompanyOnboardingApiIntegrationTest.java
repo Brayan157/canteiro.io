@@ -98,6 +98,31 @@ class CompanyOnboardingApiIntegrationTest extends AbstractPostgresIntegrationTes
     @Autowired
     private UserRoleRepository userRoleRepository;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "Inicial,99.90,999.00", "Essencial,179.90,1799.00", "Profissional,299.90,2999.00",
+            "Empresarial,449.90,4499.00", "Ilimitado,599.90,5999.00"
+    })
+    void exposesAndAcceptsTheAnnualCatalogPrice(String name, BigDecimal monthly, BigDecimal annual) throws Exception {
+        String code = "YEAR_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        Plan plan = planRepository.save(Plan.create(code, name, null));
+        planPriceRepository.save(PlanPrice.create(plan.getId(), monthly, annual, LocalDate.now().minusDays(1), null));
+        var catalog = mockMvc.perform(get("/api/v1/catalog")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var plans = new tools.jackson.databind.ObjectMapper().readTree(catalog).path("plans");
+        var offer = plans.valueStream().filter(p -> code.equals(p.path("code").asText())).findFirst().orElseThrow();
+        assertEquals(0, annual.compareTo(offer.path("annualAmount").decimalValue()));
+        assertEquals(0, monthly.compareTo(offer.path("amount").decimalValue()));
+        String payload = """
+                {"corporateName":"Anual","document":"%s","email":"company-%s@example.com",
+                 "ownerEmail":"owner-%s@example.com","planIds":["%s"],"billingPeriod":"ANNUAL","expectedAmount":%s}
+                """.formatted(document(), UUID.randomUUID(), UUID.randomUUID(), plan.getId(), annual);
+        mockMvc.perform(post("/api/v1/onboarding/companies").contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.billingPeriod").value("ANNUAL"))
+                .andExpect(jsonPath("$.quotedAmount").value(annual.intValue()));
+    }
+
     @Test
     void requiresNewConfirmationWhenThePriceChangesBeforeOnboarding() throws Exception {
         Plan plan = planRepository.save(Plan.create("REVIEW_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(), "Review", null));
@@ -108,6 +133,10 @@ class CompanyOnboardingApiIntegrationTest extends AbstractPostgresIntegrationTes
                  "ownerEmail":"%s","planIds":["%s"],"expectedAmount":%%s}
                 """.formatted(document(), UUID.randomUUID(), owner, plan.getId());
         mockMvc.perform(post("/api/v1/onboarding/companies").contentType(MediaType.APPLICATION_JSON)
+                        .content(payload.formatted("149.90").replace("\"planIds\"", "\"billingPeriod\":\"ANNUAL\",\"planIds\"")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ONBOARDING_PRICE_CHANGED"));
+        mockMvc.perform(post("/api/v1/onboarding/companies").contentType(MediaType.APPLICATION_JSON)
                         .content(payload.formatted("139.90")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ONBOARDING_PRICE_CHANGED"));
@@ -115,6 +144,7 @@ class CompanyOnboardingApiIntegrationTest extends AbstractPostgresIntegrationTes
         mockMvc.perform(post("/api/v1/onboarding/companies").contentType(MediaType.APPLICATION_JSON)
                         .content(payload.formatted("149.9")))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.billingPeriod").value("MONTHLY"))
                 .andExpect(jsonPath("$.quotedAmount").value(149.90));
     }
 

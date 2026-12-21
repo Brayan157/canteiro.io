@@ -1,5 +1,27 @@
 # SDD — Plataforma SaaS de Gestão Financeira de Obras
 
+## Cinco planos por acessos · 21/12/2026
+
+Para novas contratações, uma empresa escolhe exatamente uma das faixas abaixo. As cinco são mutuamente exclusivas, inclusive em relação a ofertas legadas. Todas oferecem as mesmas funcionalidades atuais, sujeitas às permissões e ao escopo de obra. Sem venda de vagas avulsas ou cotas comerciais de obras, funcionários ou contratos.
+
+| Código | Acessos | Mensal (R$) | Anual antecipado (R$) |
+|---|---:|---:|---:|
+| INICIAL | 2 | 99,90 | 999,00 |
+| ESSENCIAL | 5 | 179,90 | 1.799,00 |
+| PROFISSIONAL | 10 | 299,90 | 2.999,00 |
+| EMPRESARIAL | 20 | 449,90 | 4.499,00 |
+| ILIMITADO | Sem teto | 599,90 | 5.999,00 |
+
+Valores de lançamento. O catálogo vigente define os preços das novas contratações. A assinatura conserva as condições aceitas. Alterar a periodicidade preserva as vagas da mesma composição e só vale na próxima renovação. Um upgrade elegível entra em vigor imediatamente, preserva os recursos e a capacidade e mantém a data de renovação. A API calcula a diferença do ciclo pelos dias restantes, inclusive no anual. Durante o teste gratuito o proporcional é zero. Não há redução por autoatendimento. O cancelamento agendado preserva o período coberto.
+
+O titular da empresa e convites pendentes ocupam vaga. Conta inativa libera a vaga. Cadastro de funcionário sem login e suporte da plataforma não consomem licença. A cortesia não gera cobrança e o proprietário da plataforma pode ajustar ou restaurar a capacidade mediante justificativa. Limite nulo significa ilimitado. A mesma conta de empresa admite duas sessões simultâneas e o terceiro login encerra a mais antiga. Ver [sessões e dispositivos](SESSOES-DISPOSITIVOS.md).
+
+O lançamento privado mantém a contratação pública e as cobranças automáticas desligadas. As regras desta seção prevalecem sobre os registros históricos de composição cumulativa e upgrade apenas mensal.
+
+A V139 registra capacidade e reserva vagas no banco. A V142 registra sessões. A V143 permite entrada anual. A V144 autoriza upgrade anual. Aplicar [o catálogo](../deploy/planos-lancamento.sql) explicitamente após as migrações, com ON_ERROR_STOP. Reexecução preserva cadastros anteriores e recusa divergências nos cinco códigos. O perfil local pode manter ofertas de demonstração. Consulte [licenças](LICENCAS-DE-ACESSO.md), [sessões](SESSOES-DISPOSITIVOS.md) e [medição de armazenamento](../deploy/monitoramento/README.md).
+
+Em /api/v1, GET /catalog publica amount e annualAmount. GET /catalog/licenses associa planId e userLimit. POST /onboarding/companies admite billingPeriod MONTHLY (padrão) ou ANNUAL e expectedAmount referente ao ciclo. POST /platform/companies/courtesy exige motivo. GET /company/subscription/licenses devolve usedUsers, userLimit e customized. A gestão de limites exige proprietário da plataforma. CHANGE_PLAN aplica o proporcional do ciclo e CHANGE_PERIOD agenda a periodicidade. A API revalida a capacidade ao confirmar uma cotação. Uma alteração entre prévia e confirmação exige nova consulta.
+
 **Nome comercial:** a definir  
 **Repositório atual:** Canteiro.io  
 **Versão do documento:** 0.9<br>
@@ -530,7 +552,7 @@ Implementação: F06-20/21; [contrato para o frontend](FRONTEND-SUPPLIER-CONTACT
 
 1. A empresa escolhe pelo menos um plano para criar e utilizar a conta.
 2. O onboarding é público e não exige aceite manual da plataforma: cria o proprietário pendente, o papel administrativo inicial, as seleções de plano e um token de ativação enviado por e-mail. A ativação define a senha do proprietário e libera seu login; não é aprovação da Company.
-3. Planos são cumulativos. A precificação usa pacotes de combinação configurados pelo proprietário, para que combinações como Plano 1 + Plano 2 tenham preço promocional sem alterar preços individuais.
+3. Somente planos legados fora das cinco faixas podem ser cumulativos. A precificação usa pacotes de combinação configurados pelo proprietário, para que combinações como Plano 1 + Plano 2 tenham preço promocional sem alterar preços individuais.
 4. Cada contratação mantém foto do preço, desconto, composição e vigência para preservar histórico.
 5. O período de teste é de 14 dias (30 dias para as assinaturas que entraram em teste antes de 16/12/2026), iniciado quando o proprietário inicial ativa a conta pelo token. Ao fim do trial, a assinatura passa para aguardando pagamento; a cobrança e a liberação por pagamento são tratadas pelo fluxo de gateway posterior.
 6. A integração é encapsulada pela porta `PaymentGateway`, com criação neutra de pagador, solicitação de cobrança contendo chave de idempotência e resultado normalizado. O adapter inicial usa HTTP contra o sandbox do Asaas, isolado na infraestrutura e habilitado somente por configuração; nenhum contrato do domínio depende de DTO ou SDK do provedor. O Asaas suporta cobranças por boleto, Pix e cartão de crédito, além de webhooks de cobrança. O cartão pode ser cobrado automaticamente; Pix e boleto têm geração recorrente de cobrança, mas o pagador realiza o pagamento. Veja a documentação oficial do Asaas: https://docs.asaas.com/docs/faq-assinaturas
