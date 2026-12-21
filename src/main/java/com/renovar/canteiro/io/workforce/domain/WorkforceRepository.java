@@ -10,6 +10,9 @@ import java.util.UUID;
 public interface WorkforceRepository {
     List<EmployeeEmployment> listEmployments(UUID company, UUID employee, int offset, int limit);
 
+    /** Início do vínculo informado no cadastro de quem trabalha hoje e ainda não tem nenhum vínculo registrado. */
+    Optional<LocalDate> findUnrecordedAdmission(UUID company, UUID employee);
+
     List<AssignmentSelection> listAssignments(UUID company, UUID work, LocalDate from, LocalDate through, int offset, int limit);
 
     List<GrantSelection> listGrants(UUID company, UUID work, UUID user, int offset, int limit);

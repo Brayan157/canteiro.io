@@ -42,6 +42,7 @@ public class WorkforceAdministrationService {
     private final Clock clock;
     private final EmploymentContractTermService contractTerms;
     private final EmploymentPeriodRepository periods;
+    private final com.renovar.canteiro.io.access.application.AccessDelegationGuard delegation;
 
     @Transactional(readOnly = true)
     public List<EmployeeEmployment> employments(UUID employee, int offset, int limit) {
@@ -193,6 +194,10 @@ public class WorkforceAdministrationService {
 
     private WorkAssignment recordOpenAssignment(TenantContext tenant, UUID workId, UUID employeeId, LocalDate startedOn) {
         UUID companyId = tenant.companyId();
+        // Quem ainda não tem vínculo nenhum usa a admissão já informada no cadastro, sem pedir a mesma data de novo.
+        workforce.findUnrecordedAdmission(companyId, employeeId)
+                .filter(admission -> !admission.isAfter(startedOn))
+                .ifPresent(admission -> insertEmployment(tenant, UUID.randomUUID(), employeeId, admission, null));
         var position = workforce.findPosition(companyId, workId, employeeId, startedOn)
                 .orElseThrow(() -> assignmentConflict("EMPLOYMENT_REQUIRED", employeeId,
                         "Employee needs a recorded employment covering the assignment start"));
@@ -256,6 +261,7 @@ public class WorkforceAdministrationService {
         if (!workforce.isCompanyUser(tenant.companyId(), userId)) {
             throw notFound();
         }
+        delegation.requireNotOwnAccess(userId);
         if (operation == null || startsAt == null || endsAt != null && !endsAt.isAfter(startsAt)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "Período de liberação inválido.");
         }
@@ -274,6 +280,7 @@ public class WorkforceAdministrationService {
         TenantContext tenant = requireManager(AccessAction.MANAGE_ROLES);
         WorkAccessGrant current = workforce.findGrant(tenant.companyId(), grantId)
                 .orElseThrow(WorkforceAdministrationService::notFound);
+        delegation.requireNotOwnAccess(current.userId());
         lockWork(tenant.companyId(), current.workId());
         if (workforce.revokeGrant(tenant.companyId(), grantId, clock.instant())) {
             audit.recordDirectAction(AuditModule.WORKS, AuditAction.UPDATE, "WorkAccessGrant", grantId,

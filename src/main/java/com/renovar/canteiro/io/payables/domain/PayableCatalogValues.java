@@ -16,6 +16,13 @@ public final class PayableCatalogValues {
         if(result.isEmpty()||result.length()>50)throw new IllegalArgumentException("O documento do fornecedor tem tamanho inválido.");
         return result;
     }
+    /** Problema do documento já normalizado, ou null. Com 11 dígitos é CPF, com 14 posições é CNPJ; o resto é documento estrangeiro. */
+    public static String documentProblem(String document) {
+        if(document==null)return null;
+        if(document.matches("\\d{11}")&&!BrazilianTaxId.isValidCpf(document))return "CPF inválido. Confira os números.";
+        if(document.matches("[A-Z0-9]{12}\\d{2}")&&!BrazilianTaxId.isValidCnpj(document))return "CNPJ inválido. Confira os números.";
+        return null;
+    }
     public static String code(String value) {
         String result=text(value,50,true).toUpperCase(Locale.ROOT);
         if(!result.matches("[A-Z0-9][A-Z0-9_-]{0,49}"))throw new IllegalArgumentException("O código da categoria só aceita letras, números, _ e -.");

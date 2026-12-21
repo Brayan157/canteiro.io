@@ -40,6 +40,17 @@ public class JdbcWorkforceRepository implements WorkforceRepository {
     }
 
     @Override
+    public Optional<LocalDate> findUnrecordedAdmission(UUID company, UUID employee) {
+        return jdbc.sql("""
+                SELECT e.employment_start_date FROM employee e
+                WHERE e.company_id = :company AND e.id = :employee AND e.active AND e.currently_employed
+                  AND e.employment_start_date IS NOT NULL AND e.employment_end_date IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM employee_employment v
+                                  WHERE v.company_id = e.company_id AND v.employee_id = e.id)
+                """).param("company", company).param("employee", employee).query(LocalDate.class).optional();
+    }
+
+    @Override
     public List<AssignmentSelection> listAssignments(UUID company, UUID work, LocalDate from, LocalDate through,
                                                       int offset, int limit) {
         return jdbc.sql("""

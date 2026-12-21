@@ -54,6 +54,7 @@ class EmployeeApiIntegrationTest extends AbstractPostgresIntegrationTest {
     @Autowired private EmployeeRepository employeeRepository;
     @Autowired private EmployeePaymentAccountJpaRepository paymentAccountRepository;
     @Autowired private AuditEventRepository auditEventRepository;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Test
     void listUsesMinimalProjectionAndNewAuditSnapshotsExcludeSensitiveProfileValues() throws Exception {
@@ -201,6 +202,48 @@ class EmployeeApiIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
+    void refusesRepeatedDocumentWithAClearMessageAndUnderageWorkers() throws Exception {
+        Company company = createCompany("repeated-document");
+        User manager = createUser(company, "manager-repeated-document@example.com");
+        grant(manager, company, AccessAction.CREATE_DIRECT, AccessAction.READ);
+        var auth = jwt().jwt(token -> token.subject(manager.getId().toString()));
+        mockMvc.perform(post("/api/v1/company/employees").with(auth).contentType("application/json")
+                .content(employeeRequestJson())).andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/company/employees").with(auth).contentType("application/json")
+                        .content(employeeRequestJson().replace("Ana da Silva", "Outra Pessoa")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.reason").value("EMPLOYEE_ALREADY_EXISTS"))
+                .andExpect(jsonPath("$.violations[0].field").value("documentNumber"))
+                .andExpect(jsonPath("$.detail").value("Já existe um funcionário com este CPF nesta empresa."));
+
+        String other = employeeRequestJson().replaceAll("529\\.?982\\.?247-?25", "111.444.777-35");
+        String age17 = java.time.LocalDate.now().minusYears(17).toString();
+        mockMvc.perform(post("/api/v1/company/employees").with(auth).contentType("application/json")
+                        .content(other.replaceAll("\"birthDate\":\"[^\"]+\"", "\"birthDate\":\"" + age17 + "\"")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("EMPLOYEE_MINIMUM_AGE"))
+                .andExpect(jsonPath("$.violations[0].field").value("birthDate"));
+        mockMvc.perform(post("/api/v1/company/employees").with(auth).contentType("application/json")
+                        .content(other.replaceAll("\"birthDate\":\"[^\"]+\"", "\"birthDate\":\"" + age17 + "\"")
+                                .replace("\"employmentType\":\"EMPLOYEE\"", "\"employmentType\":\"APPRENTICE\"")))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void registersTheAdmissionOnceForWhoCanManageEmployments() throws Exception {
+        Company company = createCompany("single-admission");
+        User manager = createUser(company, "manager-single-admission@example.com");
+        grant(manager, company, AccessAction.CREATE_DIRECT);
+        grant(manager, company, AccessModule.WORKFORCE, AccessAction.MANAGE_USERS);
+        mockMvc.perform(post("/api/v1/company/employees").with(jwt().jwt(token -> token.subject(manager.getId().toString())))
+                .contentType("application/json").content(employeeRequestJson())).andExpect(status().isCreated());
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject("""
+                select count(*) from employee_employment v join employee e on e.id = v.employee_id
+                where e.company_id = ? and v.started_on = e.employment_start_date and v.ended_on is null
+                """, Integer.class, company.getId()));
+    }
+
+    @Test
     void rejectsEmployeeWithoutAnIdentificationDocument() throws Exception {
         Company company = createCompany("document-required");
         User manager = createUser(company, "manager-document-required@example.com");
@@ -312,9 +355,13 @@ class EmployeeApiIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     private void grant(User user, Company company, AccessAction... actions) {
+        grant(user, company, AccessModule.EMPLOYEES, actions);
+    }
+
+    private void grant(User user, Company company, AccessModule module, AccessAction... actions) {
         Role role = roleRepository.save(Role.create(company.getId(), "Employee role " + UUID.randomUUID(), null));
         for (AccessAction action : actions) {
-            Permission permission = permissionRepository.findByModuleAndAction(AccessModule.EMPLOYEES, action).orElseThrow();
+            Permission permission = permissionRepository.findByModuleAndAction(module, action).orElseThrow();
             rolePermissionRepository.save(RolePermission.create(role.getId(), permission.getId()));
         }
         userRoleRepository.save(UserRole.create(user.getId(), role.getId(), company.getId()));

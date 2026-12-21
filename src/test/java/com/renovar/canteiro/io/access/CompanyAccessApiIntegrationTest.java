@@ -122,10 +122,8 @@ class CompanyAccessApiIntegrationTest extends AbstractPostgresIntegrationTest {
         Company company = createCompany("Access API");
         User administrator = createCompanyUser(company, "administrator@example.com");
         grantAccessManagementPermissions(administrator, company);
-        Permission billingApproval = permissionRepository.findByModuleAndAction(
-                AccessModule.BILLING,
-                AccessAction.APPROVE
-        ).orElseThrow();
+        Permission billingApproval = requirePermission(AccessModule.BILLING, AccessAction.APPROVE);
+        grantPermission(administrator, company, billingApproval);
 
         mockMvc.perform(post("/api/v1/company/access/roles")
                         .with(jwt().jwt(token -> token.subject(administrator.getId().toString())))
@@ -181,6 +179,62 @@ class CompanyAccessApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalItems").value(
                         Math.toIntExact(permissionRepository.findAll(org.springframework.data.domain.Pageable.unpaged()).getTotalElements())));
+    }
+
+    @Test
+    void administratorWhoIsNotTheOwnerCannotChangeOwnAccessNorGoBeyondIt() throws Exception {
+        Company company = createCompany("Self escalation");
+        User administrator = createCompanyUser(company, "self-escalation@example.com");
+        User colleague = createCompanyUser(company, "self-escalation-colleague@example.com");
+        User owner = createInitialCompanyOwner(company, "self-escalation-owner@example.com");
+        grantAccessManagementPermissions(administrator, company);
+        grantAccessManagementPermissions(owner, company);
+        Role ownRole = roleRepository.findByIdAndCompanyId(userRoleRepository.findByUserIdAndCompanyId(administrator.getId(),
+                company.getId()).getFirst().getRoleId(), company.getId()).orElseThrow();
+        Permission billingApproval = requirePermission(AccessModule.BILLING, AccessAction.APPROVE);
+        Permission usersRead = requirePermission(AccessModule.USERS, AccessAction.READ);
+        Role financial = roleRepository.save(Role.create(company.getId(), "Financeiro", null));
+        rolePermissionRepository.save(RolePermission.create(financial.getId(), billingApproval.getId()));
+        Role viewer = roleRepository.save(Role.create(company.getId(), "Consulta", null));
+
+        // O próprio acesso: nem mais, nem menos.
+        String roles = "/api/v1/company/access/users/{userId}/roles";
+        String permissions = "/api/v1/company/access/roles/{roleId}/permissions";
+        denied(putAs(administrator, roles, administrator.getId(), "roleIds", financial.getId()), "OWN_ACCESS_CHANGE");
+        denied(putAs(administrator, roles, administrator.getId(), "roleIds"), "OWN_ACCESS_CHANGE");
+        denied(putAs(administrator, permissions, ownRole.getId(), "permissionIds", billingApproval.getId()), "OWN_ACCESS_CHANGE");
+        denied(patch("/api/v1/company/access/roles/{roleId}/deactivate", ownRole.getId()).with(as(administrator)), "OWN_ACCESS_CHANGE");
+        denied(patch("/api/v1/company/access/users/{userId}/deactivate", administrator.getId()).with(as(administrator)), "OWN_ACCESS_CHANGE");
+        // Colega: só o que o administrador também tem.
+        denied(putAs(administrator, roles, colleague.getId(), "roleIds", financial.getId()), "ACCESS_ABOVE_OWN");
+        denied(putAs(administrator, permissions, viewer.getId(), "permissionIds", billingApproval.getId()), "ACCESS_ABOVE_OWN");
+        denied(putAs(administrator, permissions, financial.getId(), "permissionIds"), "ACCESS_ABOVE_OWN");
+        mockMvc.perform(putAs(administrator, permissions, viewer.getId(), "permissionIds", usersRead.getId())).andExpect(status().isOk());
+        mockMvc.perform(putAs(administrator, roles, colleague.getId(), "roleIds", viewer.getId())).andExpect(status().isOk());
+        // O dono não tem esses limites, e quem tem mais acesso não pode ser derrubado por quem tem menos.
+        mockMvc.perform(putAs(owner, roles, colleague.getId(), "roleIds", financial.getId())).andExpect(status().isOk());
+        denied(putAs(administrator, roles, colleague.getId(), "roleIds"), "ACCESS_ABOVE_OWN");
+        denied(patch("/api/v1/company/access/users/{userId}/deactivate", colleague.getId()).with(as(administrator)), "ACCESS_ABOVE_OWN");
+    }
+
+    private void denied(org.springframework.test.web.servlet.RequestBuilder request, String reason) throws Exception {
+        mockMvc.perform(request).andExpect(status().isForbidden()).andExpect(jsonPath("$.reason").value(reason));
+    }
+
+    private org.springframework.test.web.servlet.RequestBuilder putAs(User actor, String path, UUID target, String field, UUID... ids) {
+        String values = java.util.Arrays.stream(ids).map(id -> "\"" + id + "\"").collect(java.util.stream.Collectors.joining(","));
+        return put(path, target).with(as(actor)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"" + field + "\":[" + values + "]}");
+    }
+
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor as(User user) {
+        return jwt().jwt(token -> token.subject(user.getId().toString()));
+    }
+
+    private void grantPermission(User user, Company company, Permission permission) {
+        Role role = roleRepository.save(Role.create(company.getId(), "Extra " + UUID.randomUUID(), null));
+        rolePermissionRepository.save(RolePermission.create(role.getId(), permission.getId()));
+        userRoleRepository.save(UserRole.create(user.getId(), role.getId(), company.getId()));
     }
 
     @Test

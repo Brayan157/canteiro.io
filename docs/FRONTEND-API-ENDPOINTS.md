@@ -1337,3 +1337,19 @@ Anexação e tributos continuam operações separadas. [Detalhes da evidência e
 
 ## Lançamento privado
 Com COMMERCIAL_SIGNUP_ENABLED=false, o cadastro comercial e a conversão de cortesia para pagante respondem 403. O catálogo continua público. O dono da plataforma pode usar POST /api/v1/platform/companies/courtesy com os campos do cadastro comercial, sem expectedAmount, adicionando reason obrigatório de até 250 caracteres. O retorno 201 inclui companyId, ownerUserId e ownerEmail. A transação registra a cortesia com auditoria antes de enviar o convite de ativação após commit. O cadastro exige ao menos um plano com preço vigente. A entrega do convite requer SMTP configurado.
+
+## Regras de cadastro e de acesso — 21/12/2026
+
+Sem rota, campo ou migration nova. O texto de `detail` destes motivos já é para o usuário final:
+
+| `reason` | HTTP | Quando |
+|---|---|---|
+| `EMPLOYEE_ALREADY_EXISTS` | 409 | CPF/documento, PIS ou matrícula já usados na empresa; `violations` aponta o campo |
+| `EMPLOYEE_MINIMUM_AGE` | 400 | Menor de 18 anos, ou de 14 para `APPRENTICE` (CLT, arts. 403 e 428), na maior data entre hoje e o início do vínculo |
+| `SUPPLIER_DOCUMENT_INVALID` | 400 | Documento novo com 11 dígitos que não é CPF, ou 14 posições que não é CNPJ |
+| `SUPPLIER_DOCUMENT_ALREADY_EXISTS` | 409 | Documento novo já usado por outro fornecedor ativo |
+| `OWN_ACCESS_CHANGE` | 403 | Quem não é dono tentou mudar o próprio acesso ou um papel que usa |
+| `ACCESS_ABOVE_OWN` | 403 | Quem não é dono tentou dar ou tirar permissão que não tem |
+
+- Cadastros antigos continuam editáveis: idade e documento do fornecedor só são conferidos quando mudam.
+- Quem tem `WORKFORCE.MANAGE_USERS` já registra a admissão ao cadastrar o funcionário. Nos demais casos, a lotação em obra registra a admissão pela data do cadastro, se ela não for posterior ao início da lotação.

@@ -82,6 +82,20 @@ public class AccessAuthorizationService {
         return activeActions(new TenantContext(userId, current.companyId()), module).contains(requestActionFor(operation));
     }
 
+    /** Permissões que os papéis comuns do usuário atual concedem; o papel de dono fica fora, porque o dono não tem limite. */
+    @Transactional(readOnly = true)
+    public Set<java.util.UUID> currentPermissionIds() {
+        TenantContext tenant = tenantContextHolder.requireCurrentTenant();
+        return userRoleRepository.findByUserIdAndCompanyId(tenant.userId(), tenant.companyId()).stream()
+                .filter(UserRole::isActive)
+                .map(userRole -> roleRepository.findByIdAndCompanyId(userRole.getRoleId(), tenant.companyId()))
+                .flatMap(java.util.Optional::stream)
+                .filter(role -> role.isActive() && !role.isSystemProtected())
+                .flatMap(role -> storedPermissions(role.getId()))
+                .map(Permission::getId)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     private Set<AccessAction> activeActions(TenantContext tenant, AccessModule module) {
         return userRoleRepository.findByUserIdAndCompanyId(tenant.userId(), tenant.companyId()).stream()
                 .filter(UserRole::isActive)

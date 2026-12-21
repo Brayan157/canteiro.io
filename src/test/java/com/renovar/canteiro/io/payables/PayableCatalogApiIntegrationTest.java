@@ -80,6 +80,23 @@ class PayableCatalogApiIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals("Fornecedor aço",presentation);
     }
 
+    @Test void refusesInvalidOrRepeatedBrazilianDocumentsOnlyWhenTheDocumentChanges()throws Exception{
+        var f=owner();
+        for(String invalid:List.of("111.111.111-11","529.982.247-26","11.222.333/0001-82")){
+            var error=call(f,post(SUPPLIERS),Map.of("name","Inválido","document",invalid),400);
+            assertEquals("SUPPLIER_DOCUMENT_INVALID",error.path("reason").asText());assertEquals("document",error.at("/violations/0/field").asText());
+        }
+        call(f,post(SUPPLIERS),Map.of("name","Com letras","document","12.ABC.345/01DE-35"),201);
+        call(f,post(SUPPLIERS),Map.of("name","Empresa","document","11.222.333/0001-81"),201);
+        String id=call(f,post(SUPPLIERS),Map.of("name","Pessoa","document","529.982.247-25"),201).at("/supplier/id").asText();
+        assertEquals("SUPPLIER_DOCUMENT_ALREADY_EXISTS",call(f,post(SUPPLIERS),Map.of("name","Repetido","document","52998224725"),409).path("reason").asText());
+        call(f,put(SUPPLIERS+"/"+id),Map.of("expectedVersion",0,"name","Pessoa","document","11222333000181"),409);
+        call(owner(),post(SUPPLIERS),Map.of("name","Outra empresa","document","52998224725"),201);
+        jdbc.update("update supplier set document='11111111111' where id=?",UUID.fromString(id));
+        call(f,put(SUPPLIERS+"/"+id),Map.of("expectedVersion",0,"name","Cadastro antigo","document","11111111111"),200);
+        call(f,delete(SUPPLIERS+"/"+id).param("expectedVersion","1"),null,204);
+    }
+
     @Test void categoryCrudKeepsCodeAndClassificationImmutableAndNeverCreatesPayables()throws Exception{
         var f=owner();long before=jdbc.queryForObject("select count(*) from payable where company_id=?",Long.class,f.company());
         var c=category(f,"epi","Proteção","WORK_COST",201).path("category");String id=c.path("id").asText();assertEquals("EPI",c.path("code").asText());
@@ -111,7 +128,7 @@ class PayableCatalogApiIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test void validatesLiteralFiltersPagingSortsAndInputWithoutLeakingDocumentsInErrors()throws Exception{
-        var f=owner();for(String name:List.of("A%_","Beta","Gama"))call(f,post(SUPPLIERS),Map.of("name",name,"document",name.equals("Beta")?"11.222/33":"ABC"),201);
+        var f=owner();for(String name:List.of("A%_","Beta","Gama"))call(f,post(SUPPLIERS),Map.of("name",name,"document",name.equals("Beta")?"11.222/33":"ABC"+name.length()),201);
         assertEquals(1,call(f,get(SUPPLIERS).param("name","%_"),null,200).path("totalItems").asInt());
         assertEquals(1,call(f,get(SUPPLIERS).param("document","11-222/33"),null,200).path("totalItems").asInt());
         var page=call(f,get(SUPPLIERS).param("page","1").param("size","1").param("sort","name,desc"),null,200);assertEquals("Beta",page.at("/items/0/name").asText());

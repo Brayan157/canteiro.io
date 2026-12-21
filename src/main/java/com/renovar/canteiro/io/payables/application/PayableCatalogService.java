@@ -21,15 +21,20 @@ import com.renovar.canteiro.io.payables.domain.FinancialCategory;
 import com.renovar.canteiro.io.payables.domain.FinancialCategoryRepository;
 import com.renovar.canteiro.io.payables.domain.FinancialCategoryType;
 import com.renovar.canteiro.io.payables.domain.PayableCatalogValues;
+import com.renovar.canteiro.io.shared.api.error.ApiException;
+import com.renovar.canteiro.io.shared.api.error.ErrorCode;
+import com.renovar.canteiro.io.shared.api.error.FieldViolation;
 import com.renovar.canteiro.io.tenancy.application.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -68,6 +73,7 @@ public class PayableCatalogService {
         Supplier proposed=operation==ChangeOperation.CREATE?Supplier.create(company,name,document):
                 operation==ChangeOperation.CANCEL?current.deactivate():current.update(name,document);
         if(operation!=ChangeOperation.CANCEL)proposed=proposed.withContact(contactName,contactPhone,contactEmail);
+        requireUsableDocument(current,proposed);
         var data=supplierProposal(proposed);
         if(mode==ChangeAuthorizationMode.REQUEST_APPROVAL)return pending(AuditModule.PAYABLES,"Supplier",id,expectedVersion,operation,current==null?null:supplierAudit(current),data,justification);
         return saveSupplier(current,proposed,"direct",null);
@@ -93,6 +99,7 @@ public class PayableCatalogService {
             Supplier proposed=current==null?Supplier.create(company,(String)p.get("name"),(String)p.get("document")):
                     request.getOperation()==ChangeRequestOperation.CANCEL?current.deactivate():current.update((String)p.get("name"),(String)p.get("document"));
             if(request.getOperation()!=ChangeRequestOperation.CANCEL)proposed=proposed.withContact((String)p.get("contactName"),(String)p.get("contactPhone"),(String)p.get("contactEmail"));
+            requireUsableDocument(current,proposed);
             return saveSupplier(current,proposed,"approval",request.getId());
         }
         FinancialCategory current=request.getOperation()==ChangeRequestOperation.CREATE?null:requireCategory(company,request.getEntityId());
@@ -106,6 +113,18 @@ public class PayableCatalogService {
         var request=changes.create(new CreateChangeRequestCommand(module,ChangeRequestOperation.valueOf(op.name()),entity,id,version,
                 new ChangeRequestSnapshot(before==null?null:new AuditPayload(before),new AuditPayload(proposed)),justification));
         return new Result(null,null,request,ChangeAuthorizationMode.REQUEST_APPROVAL);
+    }
+    /** Só confere quando o documento entra ou muda, para um cadastro antigo continuar editável e poder ser desativado. */
+    private void requireUsableDocument(Supplier current,Supplier proposed){
+        String document=proposed.document();
+        if(document==null||current!=null&&document.equals(current.document()))return;
+        String problem=PayableCatalogValues.documentProblem(document);
+        if(problem!=null)throw documentError(HttpStatus.BAD_REQUEST,ErrorCode.VALIDATION_FAILED,problem,"SUPPLIER_DOCUMENT_INVALID");
+        if(suppliers.activeDocumentExists(proposed.companyId(),document,proposed.id()))
+            throw documentError(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,"Já existe um fornecedor ativo com este documento nesta empresa.","SUPPLIER_DOCUMENT_ALREADY_EXISTS");
+    }
+    private static ApiException documentError(HttpStatus status,ErrorCode code,String message,String reason){
+        return new ApiException(status,code,message,List.of(new FieldViolation("document",message)),reason);
     }
     private Result saveSupplier(Supplier before,Supplier proposed,String origin,UUID request){
         Supplier saved=suppliers.save(proposed);

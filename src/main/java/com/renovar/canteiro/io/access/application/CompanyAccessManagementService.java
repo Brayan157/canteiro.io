@@ -66,6 +66,7 @@ public class CompanyAccessManagementService {
     private final CompanyInvitationContext invitationContext;
     private final EmployeeRepository employeeRepository;
     private final com.renovar.canteiro.io.identity.domain.RefreshTokenRepository refreshTokenRepository;
+    private final AccessDelegationGuard delegation;
 
     @Transactional
     public CompanyEmployee createEmployee(CreateCompanyEmployeeCommand command) {
@@ -144,6 +145,7 @@ public class CompanyAccessManagementService {
         requireUsersManagement();
         CompanyUser companyUser = findCompanyUserMembership(userId);
         requireMutableCompanyOwner(companyUser);
+        delegation.requireCanManageUser(userId);
         User employee = findUser(companyUser);
         Map<String, Object> beforeData = employeeAuditData(employee);
         employee.deactivate();
@@ -163,6 +165,7 @@ public class CompanyAccessManagementService {
     public void reactivateEmployee(UUID userId) {
         requireUsersManagement();
         CompanyUser companyUser = findCompanyUserMembership(userId);
+        delegation.requireCanManageUser(userId);
         User employee = findUser(companyUser);
         if (employee.getStatus() != com.renovar.canteiro.io.identity.domain.UserStatus.INACTIVE) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
@@ -236,6 +239,8 @@ public class CompanyAccessManagementService {
         requireRolesManagement();
         Role role = findCurrentCompanyRole(roleId);
         requireMutableSystemRole(role);
+        delegation.requireRoleNotHeld(role);
+        delegation.requireCanDelegateRoles(Set.of(role.getId()));
         Map<String, Object> beforeData = roleAuditData(role);
         role.deactivate();
         Role deactivatedRole = roleRepository.save(role);
@@ -258,6 +263,8 @@ public class CompanyAccessManagementService {
         Set<UUID> permissionIds = new HashSet<>(command.permissionIds());
         Set<UUID> previousPermissionIds = activePermissionIds(role.getId());
         permissionIds.forEach(this::requireActivePermission);
+        delegation.requireRoleNotHeld(role);
+        delegation.requireCanDelegate(changed(previousPermissionIds, permissionIds));
         Map<UUID, RolePermission> existingByPermissionId = new HashMap<>();
         rolePermissionRepository.findByRoleId(role.getId())
                 .forEach(rolePermission -> existingByPermissionId.put(rolePermission.getPermissionId(), rolePermission));
@@ -299,6 +306,8 @@ public class CompanyAccessManagementService {
         Set<UUID> roleIds = new HashSet<>(command.roleIds());
         Set<UUID> previousRoleIds = activeRoleIds(employee.getId(), companyId);
         roleIds.forEach(this::requireActiveCurrentCompanyRole);
+        delegation.requireNotOwnAccess(userId);
+        delegation.requireCanDelegateRoles(changed(previousRoleIds, roleIds));
         Map<UUID, UserRole> existingByRoleId = new HashMap<>();
         userRoleRepository.findByUserIdAndCompanyId(employee.getId(), companyId)
                 .forEach(userRole -> existingByRoleId.put(userRole.getRoleId(), userRole));
@@ -414,6 +423,14 @@ public class CompanyAccessManagementService {
                 .filter(UserRole::isActive)
                 .map(UserRole::getRoleId)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    /** O que entra ou sai entre os dois conjuntos. */
+    private static Set<UUID> changed(Set<UUID> before, Set<UUID> after) {
+        Set<UUID> result = new HashSet<>(before);
+        result.addAll(after);
+        result.removeIf(id -> before.contains(id) && after.contains(id));
+        return result;
     }
 
     private UUID currentCompanyId() {
