@@ -57,7 +57,7 @@ public class SubscriptionBillingCycleService {
     public SubscriptionBillingCycleService(ObjectProvider<PaymentGateway> gateways, SubscriptionBillingRepository billing,
                                            PlatformChargeRepository charges, TransactionTemplate transactions,
                                            AuditEventRecorder audits, Clock clock, SubscriptionTrialService trials,
-                                           @Value("${platform.billing.default-method:BANK_SLIP}") PaymentGatewayBillingMethod defaultMethod) {
+                                           @Value("${platform.billing.default-method:CUSTOMER_CHOICE}") PaymentGatewayBillingMethod defaultMethod) {
         this.gateways = gateways;
         this.billing = billing;
         this.charges = charges;

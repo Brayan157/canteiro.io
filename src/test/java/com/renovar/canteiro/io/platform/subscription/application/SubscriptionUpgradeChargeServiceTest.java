@@ -62,7 +62,7 @@ class SubscriptionUpgradeChargeServiceTest {
 
     private PlatformCharge saved(String key, PlatformChargeStatus status) {
         return PlatformCharge.rehydrate(id, company, subscription, provider, key, "customer", "payment",
-                PaymentGatewayBillingMethod.BANK_SLIP, amount, key.equals(renewal) ? end : today.plusDays(3),
+                PaymentGatewayBillingMethod.CUSTOMER_CHOICE, amount, key.equals(renewal) ? end : today.plusDays(3),
                 status, clock.instant(), clock.instant(), null);
     }
 
@@ -71,7 +71,7 @@ class SubscriptionUpgradeChargeServiceTest {
         var posted = saved(upgrade, PlatformChargeStatus.PENDING);
         when(billing.gatewayCustomer(company, provider.value())).thenReturn(Optional.of("customer"));
         var command = new PaymentGatewayChargeRequest(subscription, "customer", amount, today.plusDays(3),
-                PaymentGatewayBillingMethod.BANK_SLIP, upgrade);
+                PaymentGatewayBillingMethod.CUSTOMER_CHOICE, upgrade);
         when(gateway.createCharge(command)).thenReturn(new PaymentGatewayChargeResult("payment",
                 PaymentGatewayChargeStatus.PENDING, "https://example.test/payment"));
         when(charges.save(any())).thenReturn(posted);

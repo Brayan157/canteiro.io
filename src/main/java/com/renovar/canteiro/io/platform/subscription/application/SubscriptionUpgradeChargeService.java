@@ -37,8 +37,8 @@ public class SubscriptionUpgradeChargeService {
     private final AuditEventRecorder audits;
     private final Clock clock;
 
-    @Value("${platform.billing.default-method:BANK_SLIP}")
-    private PaymentGatewayBillingMethod method = PaymentGatewayBillingMethod.BANK_SLIP;
+    @Value("${platform.billing.default-method:CUSTOMER_CHOICE}")
+    private PaymentGatewayBillingMethod method = PaymentGatewayBillingMethod.CUSTOMER_CHOICE;
 
     public UUID charge(UUID companyId, UUID subscriptionId, UUID requestId, BigDecimal amount, LocalDate today) {
         if (amount == null || amount.signum() <= 0 || requestId == null) throw conflict();

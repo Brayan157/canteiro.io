@@ -156,7 +156,7 @@ class SubscriptionBillingApiIntegrationTest extends AbstractPostgresIntegrationT
                 "cus_old", "pay_" + UUID.randomUUID(), PaymentGatewayBillingMethod.PIX, new BigDecimal("99.90"), today.minusDays(40), PlatformChargeStatus.PENDING));
         dunning.evaluateCompany(company.getId());
         mvc.perform(get("/api/v1/company/bank-accounts").with(jwt().jwt(t -> t.subject(companyUser.toString()))))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("blocked")));
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("bloqueado por fatura vencida")));
         var blocked = call(companyUser, get("/api/v1/company/subscription"), 200);
         assertEquals("BLOCKED", blocked.path("accessLevel").asText());
         assertEquals("OVERDUE", blocked.at("/charges/1/status").asText());

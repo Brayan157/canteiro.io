@@ -977,7 +977,7 @@ A listagem permite ordenar por `corporateName`, `tradeName`, `createdAt` e `upda
 
 | Método | Caminho | Entrada | Resposta | Status |
 |---|---|---|---|---|
-| POST | `/api/v1/webhooks/payments` | JSON bruto + header `asaas-access-token` | vazio | `200` |
+| POST | `/api/v1/webhooks/payments` | JSON bruto + header `asaas-access-token` | vazio | `200`, inclusive para avisos autênticos sem efeito na cobrança (ignorados) |
 
 Endpoint condicional: só existe quando `integrations.asaas.enabled=true`. Não deve ser chamado pelo frontend.
 

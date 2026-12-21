@@ -1,6 +1,8 @@
 package com.renovar.canteiro.io.platform.subscription.infrastructure.asaas;
 
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayBillingMethod;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayEventIgnoredException;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayException;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayChargeRequest;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayCustomerRequest;
@@ -24,6 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -164,10 +167,10 @@ class AsaasPaymentGatewayTest {
                           "billingType":"PIX",
                           "value":149.90,
                           "dueDate":"2026-09-11",
-                          "description":"Canteiro.io subscription %s",
+                          "description":"Assinatura do Canteiro.io",
                           "externalReference":"charge-idempotency-key"
                         }
-                        """.formatted(subscriptionId)))
+                        """))
                 .andRespond(withSuccess(
                         "{\"id\":\"pay_sandbox_123\",\"status\":\"PENDING\"}",
                         MediaType.APPLICATION_JSON
@@ -243,6 +246,36 @@ class AsaasPaymentGatewayTest {
                         Instant.now()
                 )
         ));
+    }
+
+    @Test
+    void ignoresAuthenticEventsWithoutEffectOnTheCharge() {
+        for (var event : java.util.List.of("PAYMENT_PARTIALLY_REFUNDED", "PAYMENT_UPDATED", "SUBSCRIPTION_CREATED", "x\\ny")) {
+            var failure = assertThrows(PaymentGatewayEventIgnoredException.class, () -> gateway.verifyAndParseWebhook(
+                    webhook("{\"id\":\"evt_1\",\"event\":\"" + event + "\"}", WEBHOOK_TOKEN)));
+            assertFalse(failure.getMessage().contains("\n"));
+        }
+        assertThrows(PaymentGatewayWebhookAuthenticationException.class, () -> gateway.verifyAndParseWebhook(
+                webhook("{\"id\":\"evt_1\",\"event\":\"PAYMENT_UPDATED\"}", "invalid-token")));
+        var malformed = assertThrows(PaymentGatewayException.class, () -> gateway.verifyAndParseWebhook(
+                webhook("{\"id\":\"evt_1\",\"event\":\"PAYMENT_RECEIVED\"}", WEBHOOK_TOKEN)));
+        assertFalse(malformed instanceof PaymentGatewayEventIgnoredException);
+    }
+
+    @Test
+    void letsThePayerChooseTheMethodOnTheGatewayPage() {
+        server.expect(once(), requestTo(BASE_URL + "/payments")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("{\"billingType\":\"UNDEFINED\",\"externalReference\":\"choice-key\"}"))
+                .andRespond(withSuccess("{\"id\":\"pay_choice\",\"status\":\"PENDING\"}", MediaType.APPLICATION_JSON));
+        assertEquals("pay_choice", gateway.createCharge(new PaymentGatewayChargeRequest(UUID.randomUUID(), "cus_1",
+                new BigDecimal("99.90"), LocalDate.of(2026, 12, 24), PaymentGatewayBillingMethod.CUSTOMER_CHOICE,
+                "choice-key")).externalChargeId());
+        server.verify();
+    }
+
+    private static PaymentGatewayWebhookRequest webhook(String payload, String token) {
+        return new PaymentGatewayWebhookRequest(payload.getBytes(StandardCharsets.UTF_8),
+                Map.of("asaas-access-token", token), Instant.parse("2026-12-21T12:00:00Z"));
     }
 
     private AsaasProperties properties() {

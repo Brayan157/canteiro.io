@@ -61,7 +61,8 @@ public class SubscriptionBillingService {
     private static final ZoneId BILLING_ZONE = ZoneId.of("America/Sao_Paulo");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Set<String> MANUAL_METHODS = Set.of("PIX", "BANK_TRANSFER", "BANK_SLIP", "CASH", "CHECK", "OTHER");
-    private static final Map<String, String> METHOD_LABELS = Map.of("PIX", "Pix", "BANK_TRANSFER", "Transferência bancária",
+    private static final Map<String, String> METHOD_LABELS = Map.of("PIX", "Pix", "CUSTOMER_CHOICE", "Pagamento online",
+            "BANK_TRANSFER", "Transferência bancária",
             "BANK_SLIP", "Boleto", "CASH", "Dinheiro", "CHECK", "Cheque", "OTHER", "Outro", "CREDIT_CARD", "Cartão de crédito");
     private static final Map<String, String> PROOF_TYPES = Map.of("pdf", "application/pdf", "jpg", "image/jpeg", "jpeg", "image/jpeg", "png", "image/png");
 

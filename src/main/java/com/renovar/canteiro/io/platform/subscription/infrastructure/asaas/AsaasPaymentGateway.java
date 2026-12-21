@@ -7,6 +7,7 @@ import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayC
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayChargeStatus;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayCustomerRequest;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayCustomerResult;
+import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayEventIgnoredException;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayException;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayWebhook;
 import com.renovar.canteiro.io.platform.subscription.application.PaymentGatewayWebhookAuthenticationException;
@@ -80,7 +81,7 @@ public final class AsaasPaymentGateway implements PaymentGateway {
                         toAsaasBillingType(request.billingMethod()),
                         request.amount(),
                         request.dueDate(),
-                        "Canteiro.io subscription " + request.subscriptionId(),
+                        "Assinatura do Canteiro.io",
                         request.idempotencyKey()
                 ))
                 .retrieve()
@@ -154,6 +155,7 @@ public final class AsaasPaymentGateway implements PaymentGateway {
         authenticateWebhook(request.headers().get("asaas-access-token"));
         try {
             AsaasWebhookPayload payload = objectMapper.readValue(request.rawPayload(), AsaasWebhookPayload.class);
+            var eventType = toGatewayWebhookEventType(payload.event());
             if (payload.payment() == null || payload.payment().id() == null) {
                 throw new PaymentGatewayException("O webhook do Asaas não identifica o pagamento.");
             }
@@ -164,7 +166,7 @@ public final class AsaasPaymentGateway implements PaymentGateway {
             return new PaymentGatewayWebhook(
                     payload.id(),
                     payload.payment().id(),
-                    toGatewayWebhookEventType(payload.event()),
+                    eventType,
                     LocalDateTime.parse(payload.dateCreated(), ASAAS_DATE_TIME)
                             .atZone(properties.webhookZone())
                             .toInstant(),
@@ -195,7 +197,8 @@ public final class AsaasPaymentGateway implements PaymentGateway {
             case "PAYMENT_CONFIRMED", "PAYMENT_RECEIVED" -> PaymentGatewayWebhookEventType.CHARGE_CONFIRMED;
             case "PAYMENT_OVERDUE" -> PaymentGatewayWebhookEventType.CHARGE_OVERDUE;
             case "PAYMENT_DELETED", "PAYMENT_REFUNDED" -> PaymentGatewayWebhookEventType.CHARGE_CANCELLED;
-            default -> throw new PaymentGatewayException("Evento de webhook do Asaas não suportado: " + event);
+            default -> throw new PaymentGatewayEventIgnoredException(
+                    event.matches("[A-Z_]{1,80}") ? event : "tipo não reconhecido");
         };
     }
 
@@ -216,6 +219,7 @@ public final class AsaasPaymentGateway implements PaymentGateway {
             case CREDIT_CARD -> "CREDIT_CARD";
             case PIX -> "PIX";
             case BANK_SLIP -> "BOLETO";
+            case CUSTOMER_CHOICE -> "UNDEFINED";
         };
     }
 

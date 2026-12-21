@@ -61,13 +61,13 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
             return;
         }
         if (accessLevel == SubscriptionAccessLevel.BLOCKED) {
-            writeAccessDenied(response, request, "Company access is blocked by the subscription policy.");
+            writeAccessDenied(response, request, "O acesso da empresa está bloqueado por fatura vencida. Pague a fatura em Assinatura para liberar.");
             return;
         }
         if (isReadOnly(accessLevel) && !READ_ONLY_METHODS.contains(request.getMethod())) {
             writeAccessDenied(response, request, accessLevel == SubscriptionAccessLevel.ENDED_READ_ONLY
                     ? "A assinatura foi encerrada: a empresa pode apenas consultar e exportar seus dados até o fim do prazo de retenção."
-                    : "Company access is limited to read-only operations because of overdue subscription charges.");
+                    : "Há uma fatura da assinatura vencida: por enquanto, a empresa só pode consultar. Pague a fatura em Assinatura para liberar.");
             return;
         }
         filterChain.doFilter(request, response);
