@@ -38,4 +38,4 @@ Desenho aprovado pelo usuário em 22/12/2026 ("Pode seguir"). Motivo: se alguém
 - Autorizada pelo usuário. Backup em `tmp/backups/canteiro-antes-v146-20261222.dump`, restaurado e conferido em banco descartável, com ensaio da V146.
 - API em 8081 na V146, com as mesmas contagens de antes. Imagem anterior: `canteiroio-api:antes-desfazer-145`.
 - Suíte do servidor: 1.042 testes, sem falhas, 2 pulados. Suíte do frontend: 2.263 testes, sem falhas.
-- Conferido na tela local com uma empresa de teste ("Teste Desfazer Auditoria Ltda"): edição do nome do cliente, Desfazer, retorno do nome e histórico. Servidor de produção não atualizado.
+- Conferido na tela local com uma empresa de teste ("Teste Desfazer Auditoria Ltda"): edição do nome do cliente, Desfazer, retorno do nome e histórico. Publicado em produção em 22/12/2026 (release `desfazer-2026-12-22`), com backup antes; falta conferir lá com usuário na Empresa Teste.
