@@ -30,6 +30,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.io.InputStream;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +71,8 @@ public class DiaryPhotoService {
         }
         var content = DiaryPhotoContent.read(command.stream());
         var photo = new DiaryPhoto(UUID.randomUUID(), day.revision(), command.operationId(), content.contentType(),
-                content.bytes().length, content.sha256(), tenant.userId(), clock.instant(), null, null, null, target);
+                content.bytes().length, content.sha256(), tenant.userId(), clock.instant(), null, null, null, target,
+                WorkDiaryService.deviceTime(command.deviceCapturedAt(), clock.instant()));
         String key = storageKey(company, day.id(), photo.id());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -197,7 +199,8 @@ public class DiaryPhotoService {
         return new TenantResourceNotFoundException("Diary photo or work reference");
     }
 
-    public record UploadCommand(UUID operationId, long expectedRevision, InputStream stream, DiaryPhoto.Target target) {
+    public record UploadCommand(UUID operationId, long expectedRevision, InputStream stream, DiaryPhoto.Target target,
+                                OffsetDateTime deviceCapturedAt) {
     }
 
     public record UploadResult(DiaryPhoto photo, boolean replay) {

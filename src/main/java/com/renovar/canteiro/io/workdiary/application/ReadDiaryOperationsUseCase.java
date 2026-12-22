@@ -57,7 +57,9 @@ public class ReadDiaryOperationsUseCase {
                         || read(AccessModule.BILLING) && read(AccessModule.INVOICES)));
             }
         }
-        return new OperationsResponse(now, operations, true, true, true, true);
+        return new OperationsResponse(now, operations, true, true, true, true, true,
+                granted.contains(WorkOperation.READ) && read(AccessModule.WORK_DIARY)
+                        && authorization.hasPermission(AccessModule.WORK_DIARY, AccessAction.EXPORT));
     }
 
     private boolean read(AccessModule module) {
@@ -72,7 +74,8 @@ public class ReadDiaryOperationsUseCase {
 
     public record OperationsResponse(Instant calculatedAt, List<OperationResponse> operations,
                                      boolean fieldObservationsSupported, boolean photoEvidenceSupported,
-                                     boolean occurrenceTimingSupported, boolean itemPhotoEvidenceSupported) { }
+                                     boolean occurrenceTimingSupported, boolean itemPhotoEvidenceSupported,
+                                     boolean occurrenceClassificationSupported, boolean reportExportAllowed) { }
 
     public record OperationResponse(WorkOperation operation, ChangeAuthorizationMode mode) { }
 }

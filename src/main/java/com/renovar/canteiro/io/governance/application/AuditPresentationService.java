@@ -49,6 +49,9 @@ public class AuditPresentationService {
                     : actor + " autorizou " + name + " a receber NF do contrato.";
             return new AuditPresentation(actor, name + " (recebe NF do contrato)", null, safe(text, HISTORICAL), origin, null, correlationId(metadata));
         }
+        if (action == AuditAction.ACCESS_DENIED) {
+            return denied(actor, metadata, origin);
+        }
         if ("Receivable".equals(entityType) && metadata != null && metadata.get("payerName") instanceof String payerName) {
             String payer = safe(payerName, "cliente");
             String text = "receivable-payer-from-invoice".equals(metadata.get("operation"))
@@ -71,6 +74,10 @@ public class AuditPresentationService {
         }
         String actor = resolveActorDisplayName(event.getCompanyId(), event.getActorUserId(), event.getActorType(),
                 stored.actorDisplayName());
+        if (event.getAction() == AuditAction.ACCESS_DENIED) {
+            // Registros antigos guardaram o endereço técnico: a frase é refeita na leitura e o registro não muda.
+            return denied(actor, event.getMetadata().values(), stored.origin());
+        }
         String name = stored.entityDisplayName();
         if (name == null || HISTORICAL.equals(name)) {
             name = recoverEntityName(event, name);
@@ -88,6 +95,13 @@ public class AuditPresentationService {
         return new AuditPresentation(actor, name, stored.entityDisplayReference(),
                 summary(actor, event.getAction(), name == null ? HISTORICAL : name), stored.origin(),
                 stored.supportContext(), stored.correlationId());
+    }
+
+    private AuditPresentation denied(String actor, Map<String, Object> metadata, String origin) {
+        DeniedActionDescription denied = DeniedActionDescription.of(String.valueOf(metadata.get("method")), String.valueOf(metadata.get("path")));
+        return new AuditPresentation(actor, denied.area(), null,
+                safe(actor + " tentou " + denied.action() + ", mas não tem permissão.", HISTORICAL), origin,
+                "support".equals(origin) ? "Atuação de suporte autorizada" : null, correlationId(metadata));
     }
 
     private String recoverEntityName(AuditEvent event, String fallback) {
@@ -158,11 +172,6 @@ public class AuditPresentationService {
     }
     private EntityLabel entity(UUID companyId, String type, UUID id, Map<String, Object> metadata) {
         if ("UserSession".equals(type)) {
-            Object method = metadata == null ? null : metadata.get("method");
-            Object path = metadata == null ? null : metadata.get("path");
-            if (method instanceof String m && path instanceof String p) {
-                return new EntityLabel(safe(m + " " + p, "Acesso ao sistema"), null);
-            }
             Object reason = metadata == null ? null : metadata.get("reason");
             if ("RATE_LIMITED".equals(reason)) return new EntityLabel("bloqueio por excesso de tentativas", null);
             if ("INVALID_CREDENTIALS".equals(reason)) return new EntityLabel("senha incorreta", null);
@@ -275,7 +284,6 @@ public class AuditPresentationService {
             case LOGOUT: return safe(actor + " saiu do sistema.", HISTORICAL);
             case LOGIN_FAILED: return safe("Tentativa de entrada recusada na conta de " + actor + " (" + entity + ").", HISTORICAL);
             case ACTIVATE: return safe(actor + " ativou a própria conta.", HISTORICAL);
-            case ACCESS_DENIED: return safe(actor + " tentou uma ação sem permissão (" + entity + ").", HISTORICAL);
             case REACTIVATE: return safe(actor + " reativou " + entity + ".", HISTORICAL);
             default: break;
         }
