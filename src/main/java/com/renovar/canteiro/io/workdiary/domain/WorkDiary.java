@@ -3,6 +3,7 @@ package com.renovar.canteiro.io.workdiary.domain;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.renovar.canteiro.io.workforce.domain.WorkforcePosition;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -11,7 +12,8 @@ import java.util.UUID;
 
 public record WorkDiary(UUID id, UUID workId, WorkDay day, long revision, boolean closed, String noExecutionReason,
                         String reason, UUID actorId, Instant recordedAt, List<Activity> activities,
-                        List<Occurrence> occurrences, List<WeatherCondition> weatherConditions) {
+                        List<Occurrence> occurrences, List<WeatherCondition> weatherConditions,
+                        Instant deviceRecordedAt) {
 
     public WorkDiary {
         activities = List.copyOf(activities);
@@ -50,7 +52,22 @@ public record WorkDiary(UUID id, UUID workId, WorkDay day, long revision, boolea
     }
 
     public record Occurrence(UUID id, UUID activityId, String description, String delayReason, Stoppage stoppage,
-                             OccurrenceTiming timing) {
+                             OccurrenceTiming timing, Classification classification) {
+    }
+
+    /** Informado por quem preenche. O impacto não é atraso oficial do cronograma. */
+    public record Classification(Cause cause, Responsibility responsibility, BigDecimal impactDays) {
+        public boolean isEmpty() {
+            return cause == null && responsibility == null && impactDays == null;
+        }
+    }
+
+    public enum Cause {
+        RAIN, CLIENT_RELEASE, MATERIAL_SHORTAGE, DESIGN, CREW_SHORTAGE, EQUIPMENT, OTHER
+    }
+
+    public enum Responsibility {
+        CLIENT, COMPANY, THIRD_PARTY, NONE, UNDETERMINED
     }
 
     public record OccurrenceTiming(Instant startsAt, Instant endsAt) {

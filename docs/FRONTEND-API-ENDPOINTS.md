@@ -330,6 +330,26 @@ As consultas administrativas usam `offset` padrão 0 e `limit` padrão 20, de 1 
 
 O apontamento manual e a consulta de horas usam a mesma fonte efetiva, `work_time_effective`, que seleciona apenas a revisão atual. As revisões anteriores preservam histórico. `totalMinutes` fica nulo sem apontamentos ou declaração explícita de dia sem execução. A integração de planejamento comparativo e a apuração de custos seguem F13-03 a F13-05. [Contrato funcional](SDD-MVP-Gestao-Financeira.md#contrato-funcional-f13-01).
 
+#### PDF verificável do período e classificação da ocorrência
+
+`GET /diary/operations` anuncia `occurrenceClassificationSupported` e `reportExportAllowed`. Os campos abaixo são opcionais.
+
+| Campo | Regra |
+| --- | --- |
+| `occurrences[].cause` | `RAIN`, `CLIENT_RELEASE`, `MATERIAL_SHORTAGE`, `DESIGN`, `CREW_SHORTAGE`, `EQUIPMENT` ou `OTHER`. |
+| `occurrences[].responsibility` | `CLIENT`, `COMPANY`, `THIRD_PARTY`, `NONE` ou `UNDETERMINED`. |
+| `occurrences[].impactDays` | De 0 a 999, de meio em meio dia. Informado por quem preenche, não é atraso oficial. |
+| `deviceRecordedAt` no Diário e `deviceCapturedAt` no envio da foto | Horário do aparelho, apenas informativo. As datas oficiais continuam as do servidor. |
+
+| Operação | Contrato |
+| --- | --- |
+| `POST /api/v1/company/works/{workId}/diary/reports/pdf` | `{from,through,responsibilities?}`. Até 93 dias e 150 fotos. Emite, guarda o arquivo e retorna `201` com `id`, `code`, período, `filtered`, `sizeBytes` e `issuedAt`. |
+| `GET /api/v1/company/works/{workId}/diary/reports` | PDFs emitidos, do mais novo ao mais antigo. `offset` padrão 0 e `limit` padrão 20, até 100. |
+| `GET /api/v1/company/works/{workId}/diary/reports/{reportId}/pdf` | O mesmo arquivo emitido, com integridade conferida antes do envio. |
+| `GET /api/v1/public/diary-reports/{code}` | Pública. Retorna empresa, obra, período, `filtered`, `issuedAt` e `sha256`. Código inexistente retorna `404`. |
+
+As três rotas da empresa exigem `WORK_DIARY.READ`, `WORK_DIARY.EXPORT` e concessão `READ` vigente na obra.
+
 #### 2.5.2 Comparação do Diário com o plano (F13-03)
 
 Na base `/api/v1/company/works/{workId}/diary/{date}`, `PUT /plan` registra a versão diária. Exige concessão `PLAN` na obra e alçada de atualização em `WORK_DIARY`. Envie `operationId`, `expectedVersion` (0 para o primeiro plano), `reason` e `schedules`. Cada linha tem um `serviceId` válido na obra ou representa o trabalho geral. A linha pode informar minutos-pessoa planejados em inteiro e uma janela com início/fim no fuso da obra. Horários que atravessam a virada do dia pertencem às respectivas datas.

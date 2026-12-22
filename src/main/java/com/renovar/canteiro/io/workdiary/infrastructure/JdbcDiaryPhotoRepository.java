@@ -89,12 +89,13 @@ public class JdbcDiaryPhotoRepository implements DiaryPhotoRepository {
     public void insert(UUID company, UUID work, UUID diary, DiaryPhoto photo) {
         scoped("""
                 INSERT INTO work_diary_photo (id, company_id, work_id, diary_id, revision, operation_id, content_type,
-                    size_bytes, sha256, uploaded_by, uploaded_at, activity_id, occurrence_id)
-                VALUES (:id, :company, :work, :diary, :revision, :operation, :type, :size, :sha256, :actor, :at, :activity, :occurrence)
+                    size_bytes, sha256, uploaded_by, uploaded_at, activity_id, occurrence_id, device_captured_at)
+                VALUES (:id, :company, :work, :diary, :revision, :operation, :type, :size, :sha256, :actor, :at, :activity, :occurrence, :device)
                 """, company, work, diary).param("id", photo.id()).param("revision", photo.revision())
                 .param("operation", photo.operationId()).param("type", photo.contentType()).param("size", photo.sizeBytes())
                 .param("sha256", photo.sha256()).param("actor", photo.uploadedBy())
                 .param("activity", photo.target().activityId()).param("occurrence", photo.target().occurrenceId())
+                .param("device", photo.deviceCapturedAt() == null ? null : photo.deviceCapturedAt().atOffset(ZoneOffset.UTC))
                 .param("at", photo.uploadedAt().atOffset(ZoneOffset.UTC)).update();
     }
 
@@ -116,7 +117,8 @@ public class JdbcDiaryPhotoRepository implements DiaryPhotoRepository {
         return new DiaryPhoto(uuid(row, "id"), row.getLong("revision"), uuid(row, "operation_id"),
                 row.getString("content_type"), row.getInt("size_bytes"), row.getString("sha256"), uuid(row, "uploaded_by"),
                 instant(row, "uploaded_at"), uuid(row, "withdrawn_by"), instant(row, "withdrawn_at"),
-                row.getString("withdrawal_reason"), new DiaryPhoto.Target(uuid(row, "activity_id"), uuid(row, "occurrence_id")));
+                row.getString("withdrawal_reason"), new DiaryPhoto.Target(uuid(row, "activity_id"), uuid(row, "occurrence_id")),
+                instant(row, "device_captured_at"));
     }
 
     private static UUID uuid(ResultSet row, String name) throws SQLException {

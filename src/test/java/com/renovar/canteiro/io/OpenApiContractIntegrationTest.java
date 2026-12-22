@@ -185,6 +185,12 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
                 schemas.at("/ResultDetailResponse/properties/children/items/$ref").asText());
         org.junit.jupiter.api.Assertions.assertTrue(schemas.path("LaborResponse").path("properties").has("directEstimatedCost"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path(diary + "/operations").has("get"));
+        assertOperation(root, diary + "/reports/pdf", "post", "201", "400", "403", "404");
+        assertOperation(root, diary + "/reports/{reportId}/pdf", "get", "200", "404");
+        String verification = "/api/v1/public/diary-reports/{code}";
+        assertOperation(root, verification, "get", "200", "404");
+        assertEquals("[]", paths.path(verification).at("/get/security").toString());
+        assertTrue(schemas.at("/DiaryOccurrenceClassificationResponse/properties").has("impactDays"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path("/api/v1/company/workforce/employments").has("get"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path("/api/v1/company/workforce/assignments").has("get"));
         org.junit.jupiter.api.Assertions.assertTrue(paths.path("/api/v1/company/workforce/grants").has("get"));
