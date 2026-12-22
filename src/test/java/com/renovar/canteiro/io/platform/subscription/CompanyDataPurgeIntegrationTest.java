@@ -174,6 +174,49 @@ class CompanyDataPurgeIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals("João Souza", jdbc.queryForObject("select entity_display_name from audit_event where id = ?", String.class, otherEvent));
     }
 
+    @Test
+    void loginAddressesOfAnErasedCompanyStayForSixMonthsAndThenLeave() {
+        LocalDate today = LocalDate.now(clock);
+        Tenant ended = transactions.execute(status -> tenant());
+        Tenant active = transactions.execute(status -> tenant());
+        terminate(ended, today.minusDays(90));
+        Instant now = clock.instant();
+        Instant sixMonthsAgo = now.atZone(java.time.ZoneOffset.UTC).minusMonths(6).toInstant();
+        UUID recentLogin = access(ended, "LOGIN", sixMonthsAgo.plusSeconds(3600));
+        UUID oldLogin = access(ended, "LOGIN", sixMonthsAgo.minusSeconds(3600));
+        UUID recentFailure = access(ended, "LOGIN_FAILED", now.minusSeconds(60));
+        UUID otherCompanyOldLogin = access(active, "LOGIN", sixMonthsAgo.minusSeconds(3600));
+
+        assertEquals(0, purge.processDue().failed());
+
+        assertEquals("203.0.113.7", address(recentLogin));
+        assertEquals(null, jdbc.queryForObject("select actor_display_name from audit_event where id = ?", String.class, recentLogin));
+        assertEquals(null, address(oldLogin));
+        assertEquals(null, address(recentFailure));
+        assertEquals("203.0.113.7", address(otherCompanyOldLogin), "Empresa ativa não muda");
+
+        // Entrada que venceu o prazo depois da exclusão sai no ciclo seguinte.
+        UUID expiredLater = access(ended, "LOGIN", sixMonthsAgo.minusSeconds(60));
+        assertEquals(0, purge.processDue().failed());
+        assertEquals(null, address(expiredLater));
+        assertEquals("203.0.113.7", address(recentLogin));
+        assertEquals("203.0.113.7", address(otherCompanyOldLogin));
+    }
+
+    private String address(UUID event) {
+        return jdbc.queryForObject("select metadata ->> 'ip' from audit_event where id = ?", String.class, event);
+    }
+
+    private UUID access(Tenant tenant, String action, Instant occurredAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into audit_event(id, company_id, actor_user_id, actor_type, module, action, entity_type, entity_id,
+                    metadata, occurred_at, actor_display_name)
+                values (?, ?, ?, 'COMPANY_USER', 'SECURITY', ?, 'UserSession', ?, '{"ip": "203.0.113.7"}'::jsonb, ?, 'Ana Gestora')
+                """, id, tenant.company(), tenant.user(), action, tenant.user(), java.sql.Timestamp.from(occurredAt));
+        return id;
+    }
+
     private UUID audit(Tenant tenant, String module, String entityType, String afterData, String displayName) {
         UUID id = UUID.randomUUID();
         jdbc.update("""

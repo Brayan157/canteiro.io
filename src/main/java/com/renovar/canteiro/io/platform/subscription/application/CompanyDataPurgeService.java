@@ -87,6 +87,12 @@ public class CompanyDataPurgeService {
                 log.warn("Falha ao apagar os dados da empresa {}. Nova tentativa no próximo ciclo.", due.companyId(), failure);
             }
         }
+        try {
+            transactions.executeWithoutResult(status -> eraseExpiredAccessRecords());
+        } catch (RuntimeException failure) {
+            failed++;
+            log.warn("Falha ao apagar o IP dos acessos vencidos de empresas excluídas. Nova tentativa no próximo ciclo.", failure);
+        }
         int cleaned = 0;
         for (UUID companyId : pendingFiles()) {
             try {
@@ -156,6 +162,23 @@ public class CompanyDataPurgeService {
     /** Módulos da auditoria que registram a relação comercial com o Canteiro: o conteúdo fica como prova. */
     public static final Set<String> RETAINED_AUDIT_MODULES = Set.of("PLATFORM", "COMPANY");
 
+    /** Guarda mínima do IP, data e hora de cada entrada no sistema (Marco Civil da Internet, art. 15). */
+    static final int ACCESS_RECORD_MONTHS = 6;
+
+    private static final String ACCESS_RECORD = "module = 'SECURITY' and action = 'LOGIN'";
+
+    private java.sql.Timestamp accessRecordCutoff() {
+        return java.sql.Timestamp.from(clock.instant().atZone(java.time.ZoneOffset.UTC).minusMonths(ACCESS_RECORD_MONTHS).toInstant());
+    }
+
+    /** Empresas já excluídas: o IP das entradas sai quando completa o prazo legal. */
+    private void eraseExpiredAccessRecords() {
+        jdbc.queryForObject("select set_config('canteiro.tenant_purge', 'on', true)", Map.of(), String.class);
+        jdbc.update("update audit_event set metadata = '{}'::jsonb where " + ACCESS_RECORD
+                + " and metadata <> '{}'::jsonb and occurred_at < :cutoff"
+                + " and company_id in (select company_id from company_data_purge)", Map.of("cutoff", accessRecordCutoff()));
+    }
+
     /** Usuários que pertencem só a esta empresa (não são da plataforma nem de outra empresa). */
     private static final String EXCLUSIVE_USERS = """
             select cu.user_id from company_user cu join app_user u on u.id = cu.user_id
@@ -167,16 +190,19 @@ public class CompanyDataPurgeService {
     /**
      * A auditoria fica (quem, o quê, módulo e quando), sem o conteúdo: dados antes e depois, nomes, referências e
      * resumos saem. Nos módulos da relação comercial só sai o nome dos usuários anonimizados. A V131 só permite
-     * esvaziar esses campos, nunca apagar o registro ou trocar autor, ação ou data.
+     * esvaziar esses campos, nunca apagar o registro ou trocar autor, ação ou data. O IP das entradas dos últimos
+     * seis meses fica até completar o prazo legal (ver {@link #eraseExpiredAccessRecords()}).
      */
     private int anonymizeAudit(UUID companyId) {
-        Map<String, Object> params = Map.of("company", companyId, "retained", RETAINED_AUDIT_MODULES);
+        Map<String, Object> params = Map.of("company", companyId, "retained", RETAINED_AUDIT_MODULES,
+                "cutoff", accessRecordCutoff());
         int events = jdbc.update("""
-                update audit_event set before_data = null, after_data = null, metadata = '{}'::jsonb,
+                update audit_event set before_data = null, after_data = null,
+                    metadata = case when %s and occurred_at >= :cutoff then metadata else '{}'::jsonb end,
                     entity_display_name = null, entity_display_reference = null, event_summary = null,
                     actor_display_name = case when actor_type = 'COMPANY_USER' then null else actor_display_name end
                 where company_id = :company and module not in (:retained)
-                """, params);
+                """.formatted(ACCESS_RECORD), params);
         jdbc.update("update audit_event set actor_display_name = null where actor_display_name is not null"
                 + " and actor_user_id in (" + EXCLUSIVE_USERS + ")", params);
         return events;

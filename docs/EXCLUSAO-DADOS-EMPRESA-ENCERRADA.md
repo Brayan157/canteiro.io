@@ -43,6 +43,7 @@ O prazo vem de `PLATFORM_SUBSCRIPTION_DATA_RETENTION_DAYS`: o padrão é 90 e o 
 Os registros de auditoria ficam, mas sem conteúdo pessoal:
 
 - **Módulos operacionais** (todos, exceto `PLATFORM` e `COMPANY`): ficam autor (ID técnico), tipo de autor, ação, módulo, entidade (tipo e ID), data, origem e correlação. Saem dados antes e depois, metadados, nome e referência da entidade, resumo e nome do autor usuário da empresa.
+- **Entradas no sistema** (`SECURITY`/`LOGIN`): o IP fica nos metadados até a entrada completar 6 meses, prazo do art. 15 do Marco Civil da Internet. O nome do autor sai na exclusão. Depois do prazo, o ciclo seguinte da rotina apaga o IP. Empresas ativas não são alteradas.
 - **`PLATFORM` e `COMPANY`** (assinatura, mensalidades): o conteúdo fica como prova da relação comercial. Sai só o nome dos usuários anonimizados.
 
 A V131 troca a função `prevent_audit_event_mutation`. Na transação de exclusão, ela aceita apenas esvaziar esses campos. Apagar um registro ou alterar autor, ação, data, módulo, entidade ou origem continua proibido, inclusive dentro da exclusão (coberto pelo teste).
