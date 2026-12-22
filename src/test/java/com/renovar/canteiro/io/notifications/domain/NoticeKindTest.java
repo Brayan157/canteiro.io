@@ -36,6 +36,18 @@ class NoticeKindTest {
             "RECEIVABLE_OVERDUE,2026-12-22,2026-12-22,-",
             "RECEIVABLE_OVERDUE,2026-12-22,2026-12-21,-1",
             "RECEIVABLE_OVERDUE,2026-12-25,2026-12-26,-",
+            "APPROVAL_PENDING,2026-12-22,2026-12-22,-",
+            "APPROVAL_PENDING,2026-12-22,2026-12-21,-1",
+            "APPROVAL_PENDING,2026-12-28,2026-12-25,-1",
+            "WORK_COMPLETION,2026-12-22,2027-01-07,-",
+            "WORK_COMPLETION,2026-12-22,2027-01-06,15",
+            "WORK_COMPLETION,2026-12-22,2026-12-22,7",
+            "WORK_COMPLETION,2026-12-25,2026-12-26,7",
+            "WORK_COMPLETION,2026-12-22,2026-12-21,-1",
+            "MEASUREMENT_UNBILLED,2026-12-22,2026-12-20,-",
+            "MEASUREMENT_UNBILLED,2026-12-22,2026-12-19,-3",
+            "INVOICE_MISSING,2026-12-25,2026-12-23,-",
+            "INVOICE_MISSING,2026-12-22,2026-12-19,-3",
     })
     void choosesTheClosestMilestoneAndAnticipatesTheWeekendOnFriday(NoticeKind kind, LocalDate today, LocalDate dueOn, Integer expected) {
         assertThat(kind.milestoneReached(dueOn, today))

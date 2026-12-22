@@ -92,14 +92,17 @@ public class UserNoticeController {
             List<UserNoticeResponse> items) { }
 
     public record UserNoticeResponse(UUID id, NoticeKind kind, NoticeTopic topic, LocalDate dueOn,
-            @Schema(description = "Employee for team notices, or the payable/receivable title") UUID targetId,
-            @Schema(description = "Employee, supplier or paying customer name") String subject,
-            @Schema(types = {"string", "null"}, description = "Course or exam name, or the title reference") String detail,
+            @Schema(description = "Record behind the notice: employee, payable, receivable, change request, work, "
+                    + "measurement or billing installment") UUID targetId,
+            @Schema(types = {"string", "null"}, format = "uuid", description = "Contract of the billing installment. INVOICE_MISSING only")
+            UUID contractId,
+            @Schema(description = "Employee, supplier, customer, work, measurement or requester name") String subject,
+            @Schema(types = {"string", "null"}, description = "Course or exam name, record reference, or the area of the change request") String detail,
             Instant createdAt, boolean read) {
         private static UserNoticeResponse from(VisibleNotice item) {
             var deadline = item.deadline();
             return new UserNoticeResponse(item.notice().id(), deadline.kind(), deadline.kind().topic(), deadline.dueOn(),
-                    deadline.targetId(), deadline.subject(), deadline.detail(), item.notice().createdAt(),
+                    deadline.targetId(), deadline.contractId(), deadline.subject(), deadline.detail(), item.notice().createdAt(),
                     item.notice().readAt() != null);
         }
     }

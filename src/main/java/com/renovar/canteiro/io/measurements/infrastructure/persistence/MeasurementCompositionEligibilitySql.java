@@ -19,6 +19,30 @@ public final class MeasurementCompositionEligibilitySql {
             )
             """;
 
+    /** Origens aceitas da empresa (:company) que ainda têm valor a cobrar. Aliases c, m, v, g, s e allocated. */
+    public static final String BILLABLE_ORIGINS = """
+            from measurement_contract_composition c
+            join measurement m on m.id = c.measurement_id and m.company_id = c.company_id
+            join measurement_version v on v.id = c.measurement_version_id
+                and v.measurement_id = m.id and v.company_id = c.company_id
+            join measurement_service g on g.id = c.measurement_service_id
+                and g.measurement_version_id = v.id and g.company_id = c.company_id
+            join contract_service s on s.id = c.contract_service_id
+                and s.contract_id = c.contract_id and s.company_id = c.company_id
+            join lateral (
+                select coalesce(sum(b.allocated_amount), 0) as amount,
+                    coalesce(sum(coalesce(b.net_billing_gross_amount,b.allocated_amount)),0) as capacity from billing_allocation b
+                where b.company_id = c.company_id and b.contract_id = c.contract_id
+                and b.contract_service_id = c.contract_service_id
+                and b.measurement_contract_composition_id = c.id and b.status = 'ACTIVE'
+            ) allocated on true
+            where c.company_id = :company
+            and v.status = 'ACCEPTED' and m.status <> 'CANCELLED' and s.status <> 'CANCELLED'
+            and not exists (select 1 from measurement_composition_adjustment a
+                where a.company_id = c.company_id and a.composition_id = c.id)
+            and c.net_amount > allocated.capacity and not (
+            """ + UNRECONCILED_REDUCTION + ")";
+
     private MeasurementCompositionEligibilitySql() {
     }
 }

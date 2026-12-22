@@ -13,6 +13,8 @@ import java.util.List;
 /** Texto do resumo. Sem valores; documento de saúde sai sem nome e sem tipo, porque o e-mail pode ser lido por outros. */
 final class NoticeDigestText {
     static final int MAX_LINES_PER_TOPIC = 10;
+    /** O envio recusa acima de 10.000 caracteres. */
+    private static final int MAX_LENGTH = 9_500;
     private static final int MAX_NAME = 80;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -20,6 +22,16 @@ final class NoticeDigestText {
 
     static EmailNotification email(String recipient, List<Deadline> deadlines, LocalDate today, String appUrl) {
         int total = deadlines.size();
+        int lines = MAX_LINES_PER_TOPIC;
+        String content = content(deadlines, today, appUrl, lines);
+        while (content.length() > MAX_LENGTH && lines > 1) {
+            content = content(deadlines, today, appUrl, --lines);
+        }
+        return new EmailNotification(recipient,
+                "Canteiro.io - " + total + (total == 1 ? " aviso para hoje" : " avisos para hoje"), content);
+    }
+
+    private static String content(List<Deadline> deadlines, LocalDate today, String appUrl, int maxLines) {
         var text = new StringBuilder("Bom dia! Estes são os seus avisos de ").append(today.format(DATE)).append(".\n");
         for (NoticeTopic topic : NoticeTopic.values()) {
             var items = deadlines.stream().filter(item -> item.kind().topic() == topic)
@@ -28,10 +40,10 @@ final class NoticeDigestText {
                 continue;
             }
             text.append('\n').append(title(topic)).append('\n');
-            items.stream().limit(MAX_LINES_PER_TOPIC)
+            items.stream().limit(maxLines)
                     .forEach(item -> text.append("- ").append(line(item, today)).append('\n'));
-            if (items.size() > MAX_LINES_PER_TOPIC) {
-                text.append("- e mais ").append(items.size() - MAX_LINES_PER_TOPIC).append(" no sistema\n");
+            if (items.size() > maxLines) {
+                text.append("- e mais ").append(items.size() - maxLines).append(" no sistema\n");
             }
         }
         text.append("\nVeja os detalhes no sistema");
@@ -39,8 +51,7 @@ final class NoticeDigestText {
             text.append(": ").append(appUrl.trim());
         }
         text.append("\nPara escolher o que recebe por e-mail, abra o sininho e toque em \"E-mails\".");
-        return new EmailNotification(recipient,
-                "Canteiro.io - " + total + (total == 1 ? " aviso para hoje" : " avisos para hoje"), text.toString());
+        return text.toString();
     }
 
     private static String title(NoticeTopic topic) {
@@ -51,12 +62,17 @@ final class NoticeDigestText {
             case TRAINING -> "Cursos e NRs";
             case PAYABLE -> "Contas a pagar";
             case RECEIVABLE -> "Contas a receber";
+            case APPROVAL -> "Pedidos esperando aprovação";
+            case WORK -> "Prazos de obras";
+            case MEASUREMENT_BILLING -> "Medições a cobrar";
+            case INVOICE -> "Cobranças sem nota";
         };
     }
 
     private static String line(Deadline item, LocalDate today) {
         String name = clean(item.subject());
         String detail = clean(item.detail());
+        String identified = name + (detail.isEmpty() ? "" : " (" + detail + ")");
         boolean past = item.dueOn().isBefore(today);
         String when = item.dueOn().format(DATE) + " (" + relative(ChronoUnit.DAYS.between(today, item.dueOn())) + ")";
         String expires = (past ? "venceu em " : "vence em ") + when;
@@ -68,7 +84,11 @@ final class NoticeDigestText {
             case VACATION_RETURN -> name + ": volta das férias em " + when;
             case ASO_EXPIRY, EXAM_EXPIRY -> "Documento de funcionário " + expires;
             case TRAINING_EXPIRY -> name + ": " + detail + " " + expires;
-            case PAYABLE_DUE, RECEIVABLE_OVERDUE -> name + (detail.isEmpty() ? "" : " (" + detail + ")") + ": " + expires;
+            case PAYABLE_DUE, RECEIVABLE_OVERDUE -> identified + ": " + expires;
+            case APPROVAL_PENDING -> name + ": pedido em " + detail + " espera aprovação desde " + when;
+            case WORK_COMPLETION -> identified + (past ? ": a conclusão estava prevista para " : ": conclusão prevista para ") + when;
+            case MEASUREMENT_UNBILLED -> identified + ": aceita em " + when + ", ainda tem valor a cobrar";
+            case INVOICE_MISSING -> identified + ": cobrança de " + when + " ainda sem nota";
         };
     }
 

@@ -102,16 +102,16 @@ public class NoticeDigestService {
         if (!notices.startRun(company, today, clock.instant())) {
             return;
         }
-        Map<UUID, Set<NoticeTopic>> allowed = new HashMap<>();
+        Map<UUID, UserNoticeService.Audience> audiences = new HashMap<>();
         Set<NoticeTopic> needed = EnumSet.noneOf(NoticeTopic.class);
         for (Recipient recipient : notices.activeUsers(company)) {
-            var topics = visibility.allowedTopics(company, recipient.userId());
-            allowed.put(recipient.userId(), topics);
-            needed.addAll(topics);
+            var audience = visibility.audience(company, recipient.userId());
+            audiences.put(recipient.userId(), audience);
+            needed.addAll(audience.topics());
         }
         for (var deadline : deadlines.open(company, needed, today)) {
-            deadline.kind().milestoneReached(deadline.dueOn(), today).ifPresent(milestone -> allowed.forEach((user, topics) -> {
-                if (UserNoticeService.canReceive(user, topics, deadline)) {
+            deadline.kind().milestoneReached(deadline.dueOn(), today).ifPresent(milestone -> audiences.forEach((user, audience) -> {
+                if (audience.canReceive(deadline)) {
                     notices.add(company, user, deadline, milestone, clock.instant());
                 }
             }));

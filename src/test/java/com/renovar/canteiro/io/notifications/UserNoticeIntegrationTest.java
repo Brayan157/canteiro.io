@@ -82,7 +82,7 @@ class UserNoticeIntegrationTest extends AbstractPostgresIntegrationTest {
         UUID person = user();
         grant(person, module, action);
         UUID outsider = user();
-        grant(outsider, "WORKS", "READ");
+        grant(outsider, "CUSTOMERS", "READ");
 
         digest.run();
 
@@ -297,6 +297,127 @@ class UserNoticeIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(emails(outsider)).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "WORKS,,WORK_COMPLETION",
+            "MEASUREMENTS,BILLING,MEASUREMENT_UNBILLED",
+            "BILLING,INVOICES,INVOICE_MISSING",
+    })
+    void secondStageTopicsRequireEveryPermission(String first, String second, String kind) throws Exception {
+        everySecondStageDeadline();
+        UUID person = user();
+        grant(person, first, "READ");
+        List<UUID> partial = new ArrayList<>();
+        if (second != null) {
+            grant(person, second, "READ");
+            for (String module : List.of(first, second)) {
+                UUID one = user();
+                grant(one, module, "READ");
+                partial.add(one);
+            }
+        }
+
+        digest.run();
+
+        assertThat(kinds(person)).containsExactly(kind);
+        assertThat(emails(person)).hasSize(1);
+        assertThat(emails(person).getFirst().content()).doesNotContain("1000", "1.000");
+        for (UUID one : partial) {
+            assertThat(kinds(one)).isEmpty();
+            assertThat(emails(one)).isEmpty();
+        }
+    }
+
+    @Test
+    void onlyWhoCanApproveTheAreaHearsAboutTheRequestAndNeverTheRequester() throws Exception {
+        UUID requester = user();
+        UUID approver = user();
+        UUID otherArea = user();
+        UUID withoutList = user();
+        UUID reader = user();
+        for (UUID person : List.of(requester, approver, otherArea, reader)) {
+            grant(person, "AUDIT", "READ");
+        }
+        for (UUID person : List.of(requester, approver, withoutList)) {
+            grant(person, "PAYABLES", "APPROVE");
+        }
+        grant(otherArea, "CUSTOMERS", "APPROVE");
+        UUID request = request(requester, "PAYABLES", "{}", "2026-12-21T12:00:00Z");
+        request(requester, "PAYABLES", "{}", "2026-12-22T12:00:00Z");
+
+        digest.run();
+
+        assertThat(kinds(approver)).containsExactly("APPROVAL_PENDING");
+        assertThat(inbox(approver).at("/items/0/targetId").asText()).isEqualTo(request.toString());
+        assertThat(inbox(approver).at("/items/0/detail").asText()).isEqualTo("Contas a pagar");
+        assertThat(emails(approver).getFirst().content()).contains("Usuário da empresa: pedido em Contas a pagar");
+        for (UUID person : List.of(requester, otherArea, withoutList, reader)) {
+            assertThat(kinds(person)).isEmpty();
+            assertThat(emails(person)).isEmpty();
+        }
+
+        jdbc.update("UPDATE change_request SET status = 'CANCELLED' WHERE id = ?", request);
+        assertThat(kinds(approver)).isEmpty();
+    }
+
+    @Test
+    void diaryRequestsReachOnlyApproversOfThatWork() throws Exception {
+        UUID work = contract().work();
+        UUID requester = user();
+        UUID approver = user();
+        UUID otherWork = user();
+        for (UUID person : List.of(approver, otherWork)) {
+            grant(person, "AUDIT", "READ");
+            grant(person, "WORK_DIARY", "READ", "APPROVE");
+        }
+        for (String operation : List.of("READ", "APPROVE")) {
+            jdbc.update("""
+                    INSERT INTO work_access_grant (id, company_id, work_id, user_id, operation, starts_at, granted_by_user_id, granted_at)
+                    VALUES (?, ?, ?, ?, ?, '2020-01-01T00:00:00Z', ?, '2020-01-01T00:00:00Z')
+                    """, UUID.randomUUID(), company, work, approver, operation, requester);
+        }
+        request(requester, "WORK_DIARY", "{\"workId\":\"" + work + "\"}", "2026-12-21T12:00:00Z");
+
+        digest.run();
+
+        assertThat(kinds(approver)).containsExactly("APPROVAL_PENDING");
+        assertThat(kinds(otherWork)).isEmpty();
+    }
+
+    @Test
+    void secondStageNoticesLeaveTheBellWhenResolved() throws Exception {
+        var origin = everySecondStageDeadline();
+        UUID owner = owner();
+        digest.run();
+        assertThat(kinds(owner)).containsExactlyInAnyOrder("WORK_COMPLETION", "MEASUREMENT_UNBILLED", "INVOICE_MISSING");
+        for (var item : inbox(owner).get("items")) {
+            boolean invoice = "INVOICE_MISSING".equals(item.get("kind").asText());
+            assertThat(item.get("contractId").isNull()).isEqualTo(!invoice);
+        }
+
+        UUID invoice = invoice(origin);
+        assertThat(kinds(owner)).doesNotContain("INVOICE_MISSING");
+        jdbc.update("UPDATE invoice SET status = 'CANCELLED' WHERE id = ?", invoice);
+        assertThat(kinds(owner)).contains("INVOICE_MISSING");
+        jdbc.update("UPDATE billing_installment SET status = 'CANCELLED' WHERE company_id = ?", company);
+        jdbc.update("UPDATE obra SET status = 'SUSPENDED' WHERE company_id = ?", company);
+        jdbc.update("UPDATE measurement SET status = 'CANCELLED' WHERE company_id = ?", company);
+        assertThat(kinds(owner)).isEmpty();
+    }
+
+    @Test
+    void fullyBilledMeasurementAndRecentRecordsStaySilent() throws Exception {
+        var contract = contract();
+        UUID composition = measurement(contract, TUESDAY.minusDays(10));
+        charge(contract, composition, "2026-12-20T03:00:00Z");
+        measurement(contract, TUESDAY.minusDays(2));
+        UUID owner = owner();
+
+        digest.run();
+
+        assertThat(kinds(owner)).isEmpty();
+    }
+
     private void today(LocalDate date) {
         doReturn(date).when(calendar).today(any());
     }
@@ -311,6 +432,97 @@ class UserNoticeIntegrationTest extends AbstractPostgresIntegrationTest {
         document(employee, "TRAINING", "NR 35", TUESDAY.minusYears(1), TUESDAY);
         payable(TUESDAY.plusDays(3));
         receivable(TUESDAY.minusDays(1));
+    }
+
+    private record Origin(UUID work, UUID contract, UUID service, UUID allocation) { }
+
+    /** Obra atrasada, medição aceita sem cobrança e cobrança sem nota, todas no prazo de aviso na terça. */
+    private Origin everySecondStageDeadline() {
+        var contract = contract();
+        jdbc.update("UPDATE obra SET expected_completion_on = ? WHERE id = ?", TUESDAY.minusDays(1), contract.work());
+        measurement(contract, TUESDAY.minusDays(3));
+        // 01h UTC do dia 20 ainda é dia 19 em São Paulo.
+        return new Origin(contract.work(), contract.contract(), contract.service(),
+                charge(contract, null, "2026-12-20T01:00:00Z"));
+    }
+
+    private Origin contract() {
+        UUID customer = UUID.randomUUID();
+        UUID work = UUID.randomUUID();
+        UUID contract = UUID.randomUUID();
+        UUID service = UUID.randomUUID();
+        jdbc.update("INSERT INTO final_customer (id, company_id, customer_type, name, document) VALUES (?, ?, 'LEGAL', 'Cliente', '12345678000190')",
+                customer, company);
+        jdbc.update("""
+                INSERT INTO obra (id, company_id, final_customer_id, name, execution_location_type, status)
+                VALUES (?, ?, ?, 'Obra', 'FINAL_CUSTOMER_LOCATION', 'ACTIVE')
+                """, work, company, customer);
+        jdbc.update("INSERT INTO contract (id, company_id, work_id, name, status) VALUES (?, ?, ?, 'Contrato', 'ACTIVE')",
+                contract, company, work);
+        jdbc.update("""
+                INSERT INTO contract_service (id, company_id, contract_id, name, status, unit_price, gross_amount, net_amount)
+                VALUES (?, ?, ?, 'Montagem', 'ACTIVE', 1000, 1000, 1000)
+                """, service, company, contract);
+        return new Origin(work, contract, service, null);
+    }
+
+    private UUID measurement(Origin contract, LocalDate acceptedOn) {
+        UUID measurement = UUID.randomUUID();
+        UUID version = UUID.randomUUID();
+        UUID group = UUID.randomUUID();
+        UUID composition = UUID.randomUUID();
+        jdbc.update("INSERT INTO measurement (id, company_id, work_id, contract_id, title, status) VALUES (?, ?, ?, ?, 'Medição', 'ACCEPTED')",
+                measurement, company, contract.work(), contract.contract());
+        jdbc.update("""
+                INSERT INTO measurement_version (id, company_id, measurement_id, version_number, status, external_acceptance_on)
+                VALUES (?, ?, ?, 1, 'ACCEPTED', ?)
+                """, version, company, measurement, acceptedOn);
+        jdbc.update("""
+                INSERT INTO measurement_service (id, company_id, measurement_version_id, service_title, sort_order)
+                VALUES (?, ?, ?, 'Montagem', 1)
+                """, group, company, version);
+        jdbc.update("""
+                INSERT INTO measurement_contract_composition (id, company_id, measurement_id, measurement_version_id,
+                    measurement_service_id, contract_id, contract_service_id, origin_type, gross_amount, net_amount, item_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'MEASUREMENT_PRICING', 1000, 1000, 1)
+                """, composition, company, measurement, version, group, contract.contract(), contract.service());
+        return composition;
+    }
+
+    private UUID charge(Origin contract, UUID composition, String createdAt) {
+        UUID installment = UUID.randomUUID();
+        UUID allocation = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO billing_installment (id, company_id, contract_id, reference, due_on, status, created_at)
+                VALUES (?, ?, ?, 'P-1', '2027-01-20', 'OPEN', ?::timestamptz)
+                """, installment, company, contract.contract(), createdAt);
+        jdbc.update("""
+                INSERT INTO billing_allocation (id, company_id, billing_installment_id, contract_id, contract_service_id,
+                    allocated_amount, status, allocation_type, measurement_contract_composition_id)
+                VALUES (?, ?, ?, ?, ?, 1000, 'ACTIVE', 'SERVICE', ?)
+                """, allocation, company, installment, contract.contract(), contract.service(), composition);
+        return allocation;
+    }
+
+    private UUID invoice(Origin origin) {
+        UUID invoice = UUID.randomUUID();
+        jdbc.update("INSERT INTO invoice (id, company_id, contract_id, number, issued_on, total_amount, status) VALUES (?, ?, ?, '1', ?, 1000, 'REGISTERED')",
+                invoice, company, origin.contract(), TUESDAY);
+        jdbc.update("""
+                INSERT INTO invoice_item (id, company_id, invoice_id, contract_id, billing_allocation_id, contract_service_id, allocated_amount)
+                VALUES (?, ?, ?, ?, ?, ?, 1000)
+                """, UUID.randomUUID(), company, invoice, origin.contract(), origin.allocation(), origin.service());
+        return invoice;
+    }
+
+    private UUID request(UUID requester, String module, String proposed, String createdAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO change_request (id, company_id, requester_user_id, module, operation, entity_type, entity_version,
+                    status, proposed_data, created_at)
+                VALUES (?, ?, ?, ?, 'CREATE', 'Fixture', 0, 'PENDING', ?::jsonb, ?::timestamptz)
+                """, id, company, requester, module, proposed, createdAt);
+        return id;
     }
 
     private UUID user() {
