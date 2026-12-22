@@ -120,6 +120,7 @@ public class ChangeRequestDecisionService {
             case INVOICES -> AccessModule.INVOICES;
             case RECEIVABLES -> AccessModule.RECEIVABLES;
             case PAYABLES -> AccessModule.PAYABLES;
+            case PPE -> AccessModule.PPE;
             case COSTS_EXPENSES -> AccessModule.COSTS_EXPENSES;
             case REPORTING -> AccessModule.REPORTING;
             case AUDIT -> AccessModule.AUDIT;

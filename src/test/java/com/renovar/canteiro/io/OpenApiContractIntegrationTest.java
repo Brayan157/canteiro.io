@@ -157,12 +157,34 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
         assertOperation(reportRoot, periodPdf + "/download", "get", "200", "401", "403", "404", "503");
         assertOperation(reportRoot, employment + "/periods/{kind}/{periodId}", "put", "200", "202", "400", "403", "404", "409");
 
+        assertPpeContract(openApi);
+
         String exportPath = System.getenv("OPENAPI_EXPORT_PATH");
         if (exportPath != null && !exportPath.isBlank()) {
             Path target = Path.of(exportPath).toAbsolutePath().normalize();
             Files.createDirectories(target.getParent());
             Files.writeString(target, openApi);
         }
+    }
+
+    private void assertPpeContract(String openApi) throws Exception {
+        var root = new ObjectMapper().readTree(openApi);
+        String ppe = "/api/v1/company/ppe";
+        for (String path : List.of("/warehouses", "/items", "/stock", "/stock/below-minimum", "/stock/movements", "/purchases", "/purchases/{purchaseId}",
+                "/works", "/suppliers")) {
+            assertOperation(root, ppe + path, "get", "200", "400", "401", "403", "404");
+        }
+        assertOperation(root, ppe + "/purchases", "post", "200", "201", "400", "401", "403", "404", "409");
+        assertOperation(root, ppe + "/purchases/{purchaseId}/payment", "post", "200", "403", "404", "409");
+        assertOperation(root, ppe + "/purchases/{purchaseId}/cancel", "post", "200", "403", "404", "409");
+        assertOperation(root, ppe + "/warehouses/{warehouseId}/initial-counts", "post", "204", "409");
+        assertOperation(root, ppe + "/warehouses/{warehouseId}/counts", "post", "204", "409");
+        var schemas = root.at("/components/schemas");
+        assertCanonicalDecimalProperties(schemas.at("/PpePurchaseCreateRequest/properties"), "freightAmount", "discountAmount");
+        assertCanonicalDecimalProperties(schemas.at("/PpePurchaseLineRequest/properties"), "amount");
+        assertCanonicalDecimalProperties(schemas.at("/PpePurchaseInstallmentRequest/properties"), "amount");
+        assertDecimalStringType(schemas.at("/PpeStockResponse/properties/amount"), "PpeStockResponse.amount");
+        assertDecimalStringType(schemas.at("/PpePurchaseResponse/properties/totalAmount"), "PpePurchaseResponse.totalAmount");
     }
 
     private void assertWorkDiaryContract(String openApi) throws Exception {

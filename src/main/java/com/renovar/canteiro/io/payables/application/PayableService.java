@@ -128,6 +128,28 @@ public class PayableService {
         return titles.stream().map(title -> PayablePosition.calculate(title, totals.getOrDefault(title.getId(), BigDecimal.ZERO), today)).toList();
     }
 
+    /** Cancela os títulos de um grupo criado por outro módulo, sem apagar histórico. Exige alçada direta e nenhum pagamento vigente. */
+    @Transactional
+    public void cancelUnpaidGroup(UUID groupId, String reason) {
+        if (authorization.requireChangeAuthorization(AccessModule.PAYABLES, ChangeOperation.CANCEL) != ChangeAuthorizationMode.DIRECT) {
+            throw new IllegalStateException("O cancelamento desta conta precisa de alguém que cancele contas a pagar sem aprovação.");
+        }
+        UUID companyId = company();
+        for (UUID id : payables.findByGroup(companyId, groupId).stream().map(Payable::getId).toList()) {
+            Payable title = payables.findByIdAndCompanyIdWithLock(id, companyId).orElseThrow(() -> new TenantResourceNotFoundException("Payable"));
+            if (title.getStatus() == com.renovar.canteiro.io.payables.domain.PayableStatus.CANCELLED) continue;
+            if (title.getTaxObligationId() != null || !title.acceptsSettlements()) {
+                throw new IllegalStateException("Esta conta a pagar não pode ser cancelada por aqui.");
+            }
+            if (settlements.netPaid(companyId, List.of(id)).getOrDefault(id, BigDecimal.ZERO).signum() != 0) {
+                throw new IllegalStateException("Estorne o pagamento desta conta antes de cancelar.");
+            }
+            Payable cancelled = payables.updateStatus(title.cancel());
+            audit.recordDirectAction(AuditModule.PAYABLES, AuditAction.CANCEL, "Payable", id, Map.of("status", title.getStatus().name()),
+                    Map.of("status", cancelled.getStatus().name()), Map.of("financialGroupId", groupId.toString(), "reason", reason));
+        }
+    }
+
     private CurrencyCode validate(UUID company,PayableCreateCommand c){
         Payable.validateScope(c.financialScope(),c.workId(),c.contractId());
         if(c.workId()!=null)works.findByIdAndCompanyId(c.workId(),company).orElseThrow(()->new TenantResourceNotFoundException("Work"));

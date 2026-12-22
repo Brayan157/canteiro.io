@@ -19,6 +19,7 @@ public enum AccessModule {
     INVOICES,
     RECEIVABLES,
     PAYABLES,
+    PPE,
     COSTS_EXPENSES,
     REPORTING,
     AUDIT
