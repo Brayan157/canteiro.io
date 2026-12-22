@@ -36,6 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -332,7 +333,8 @@ public class WorkDiaryService {
                     : new WorkDiary.OccurrenceTiming(observedStart(day, occurrence.timing().start()),
                             observedEnd(day, occurrence.timing().start(), occurrence.timing().end()));
             occurrences.add(new WorkDiary.Occurrence(occurrence.id(), occurrence.activityId(), occurrence.description(),
-                    present(occurrence.delayReason()), stoppage, timing));
+                    present(occurrence.delayReason()), stoppage, timing,
+                    classification(occurrence.classification(), prior)));
         }
         var weather = change.weatherConditions() == null ? before == null ? List.<WorkDiary.WeatherCondition>of()
                 : before.weatherConditions() : change.weatherConditions();
@@ -340,7 +342,24 @@ public class WorkDiaryService {
             throw invalid("As condições do tempo não podem se repetir");
         }
         return new WorkDiary(diaryId, command.workId(), day, revision, false, activities.isEmpty() ? noExecution : null, reason,
-                actorId, clock.instant(), activities, occurrences, weather);
+                actorId, clock.instant(), activities, occurrences, weather, deviceTime(change.deviceRecordedAt(), clock.instant()));
+    }
+
+    private static WorkDiary.Classification classification(DiaryChange.Classification requested, WorkDiary.Occurrence prior) {
+        if (requested == null) {
+            return prior == null ? null : prior.classification();
+        }
+        var days = requested.impactDays();
+        if (days != null && days.multiply(BigDecimal.TWO).stripTrailingZeros().scale() > 0) {
+            throw invalid("Informe os dias de impacto de meio em meio dia");
+        }
+        var next = new WorkDiary.Classification(requested.cause(), requested.responsibility(), days);
+        return next.isEmpty() ? null : next;
+    }
+
+    /** Relógio adiantado do aparelho não impede o envio: o horário informado é só descartado. */
+    static Instant deviceTime(OffsetDateTime informed, Instant now) {
+        return informed == null || informed.toInstant().isAfter(now) ? null : informed.toInstant();
     }
 
     private WorkDiary.Stoppage occurrenceStoppage(WorkDay day, DiaryChange.Occurrence requested, WorkDiary.Occurrence prior) {
@@ -465,7 +484,7 @@ public class WorkDiaryService {
         }
         String requestedNoExecution = present(command.change().noExecutionReason());
         if (command.change().activities() != null || command.change().occurrences() != null
-                || command.change().weatherConditions() != null
+                || command.change().weatherConditions() != null || command.change().deviceRecordedAt() != null
                 || requestedNoExecution != null && (!close || !before.activities().isEmpty())) {
             throw invalid("A mudança de situação não pode alterar o conteúdo do diário");
         }
@@ -478,7 +497,7 @@ public class WorkDiaryService {
             throw conflict("O diário tem alterações de conteúdo pendentes");
         }
         return new WorkDiary(before.id(), before.workId(), before.day(), revision, close, noExecution, reason,
-                actorId, clock.instant(), before.activities(), before.occurrences(), before.weatherConditions());
+                actorId, clock.instant(), before.activities(), before.occurrences(), before.weatherConditions(), null);
     }
 
     private void apply(UUID companyId, WorkDiary proposed, WorkDiary before) {

@@ -35,6 +35,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -65,7 +66,7 @@ public class DiaryPhotoController {
         try (var stream = request.file().getInputStream()) {
             var result = photos.upload(workId, date,
                     new DiaryPhotoService.UploadCommand(request.operationId(), request.expectedRevision(), stream,
-                            new DiaryPhoto.Target(request.activityId(), request.occurrenceId())));
+                            new DiaryPhoto.Target(request.activityId(), request.occurrenceId()), request.deviceCapturedAt()));
             return ResponseEntity.status(result.replay() ? 200 : 201).cacheControl(CacheControl.noStore())
                     .body(DiaryPhotoResponse.from(result.photo()));
         }
@@ -120,7 +121,9 @@ public class DiaryPhotoController {
     @Schema(description = "Multipart file upload to one exact item. Supply either activityId or occurrenceId.")
     public record DiaryPhotoUploadRequest(@NotNull UUID operationId, @NotNull @PositiveOrZero Long expectedRevision,
                                           @NotNull @Schema(type = "string", format = "binary") MultipartFile file,
-                                          UUID activityId, UUID occurrenceId) {
+                                          UUID activityId, UUID occurrenceId,
+                                          @Schema(description = "Device clock when the photo was taken offline. Informative only.")
+                                          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime deviceCapturedAt) {
     }
 
     public record DiaryPhotoWithdrawRequest(@NotNull @PositiveOrZero Long expectedRevision,
@@ -129,11 +132,11 @@ public class DiaryPhotoController {
 
     public record DiaryPhotoResponse(UUID id, long revision, String contentType, int sizeBytes, UUID uploadedBy,
                                      Instant uploadedAt, UUID withdrawnBy, Instant withdrawnAt, String withdrawalReason,
-                                     UUID activityId, UUID occurrenceId) {
+                                     UUID activityId, UUID occurrenceId, Instant deviceCapturedAt) {
         static DiaryPhotoResponse from(DiaryPhoto photo) {
             return new DiaryPhotoResponse(photo.id(), photo.revision(), photo.contentType(), photo.sizeBytes(), photo.uploadedBy(),
                     photo.uploadedAt(), photo.withdrawnBy(), photo.withdrawnAt(), photo.withdrawalReason(),
-                    photo.target().activityId(), photo.target().occurrenceId());
+                    photo.target().activityId(), photo.target().occurrenceId(), photo.deviceCapturedAt());
         }
     }
 }

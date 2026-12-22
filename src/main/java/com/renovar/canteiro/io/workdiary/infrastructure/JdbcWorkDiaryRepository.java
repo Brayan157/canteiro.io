@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Repository
@@ -29,7 +30,7 @@ public class JdbcWorkDiaryRepository implements WorkDiaryRepository {
     private static final String REVISION_QUERY = """
             SELECT d.id, d.work_id, d.performed_on, d.zone_id, d.day_starts_at, d.day_ends_at, r.revision,
                    r.closed, r.no_execution_reason, r.reason, r.actor_user_id, r.recorded_at,
-                   array_to_string(r.weather_conditions, ',') AS weather
+                   array_to_string(r.weather_conditions, ',') AS weather, r.device_recorded_at
             FROM work_diary d JOIN work_diary_revision r ON r.diary_id = d.id
             WHERE d.company_id = :company AND d.work_id = :work
             """;
@@ -242,11 +243,12 @@ public class JdbcWorkDiaryRepository implements WorkDiaryRepository {
     private void insertRevision(UUID company, WorkDiary diary) {
         revision("""
                 INSERT INTO work_diary_revision (diary_id, revision, company_id, work_id, closed, no_execution_reason,
-                    reason, actor_user_id, recorded_at, weather_conditions)
+                    reason, actor_user_id, recorded_at, weather_conditions, device_recorded_at)
                 VALUES (:id, :revision, :company, :work, :closed, :noExecution, :reason, :actor, :recorded,
-                    string_to_array(:weather, ','))
+                    string_to_array(:weather, ','), :device)
                 """, company, diary).param("closed", diary.closed()).param("noExecution", diary.noExecutionReason())
                 .param("reason", diary.reason()).param("actor", diary.actorId()).param("recorded", utc(diary.recordedAt()))
+                .param("device", utc(diary.deviceRecordedAt()))
                 .param("weather", diary.weatherConditions().stream().map(Enum::name).collect(Collectors.joining(","))).update();
         for (var activity : diary.activities()) {
             revision("""
@@ -269,11 +271,14 @@ public class JdbcWorkDiaryRepository implements WorkDiaryRepository {
             revision("""
                     INSERT INTO work_diary_occurrence (diary_id, revision, occurrence_id, activity_id,
                         company_id, work_id, description, delay_reason, stoppage_starts_at, resumed_at, crew_departed_at,
-                        starts_at, ends_at)
+                        starts_at, ends_at, cause, responsibility, impact_days)
                     VALUES (:id, :revision, :occurrence, :activity, :company, :work, :description, :delay, :start, :resumed, :departed,
-                        :observedStart, :observedEnd)
+                        :observedStart, :observedEnd, :cause, :responsibility, :impact)
                     """, company, diary).param("occurrence", occurrence.id()).param("activity", occurrence.activityId())
                     .param("description", occurrence.description()).param("delay", occurrence.delayReason())
+                    .param("cause", classified(occurrence, value -> name(value.cause())))
+                    .param("responsibility", classified(occurrence, value -> name(value.responsibility())))
+                    .param("impact", classified(occurrence, WorkDiary.Classification::impactDays))
                     .param("start", occurrence.stoppage() == null ? null : utc(occurrence.stoppage().startsAt()))
                     .param("resumed", occurrence.stoppage() == null ? null : utc(occurrence.stoppage().resumedAt()))
                     .param("departed", occurrence.stoppage() == null ? null : utc(occurrence.stoppage().crewDepartedAt()))
@@ -333,10 +338,10 @@ public class JdbcWorkDiaryRepository implements WorkDiaryRepository {
                 AND diary_id = :id AND revision = :revision ORDER BY occurrence_id
                 """, company, diary).query((row, index) -> new WorkDiary.Occurrence(uuid(row, "occurrence_id"),
                         uuid(row, "activity_id"), row.getString("description"), row.getString("delay_reason"), stoppage(row),
-                        occurrenceTiming(row))).list();
+                        occurrenceTiming(row), classification(row))).list();
         return new WorkDiary(diary.id(), diary.workId(), diary.day(), diary.revision(), diary.closed(),
                 diary.noExecutionReason(), diary.reason(), diary.actorId(), diary.recordedAt(), activities, occurrences,
-                diary.weatherConditions());
+                diary.weatherConditions(), diary.deviceRecordedAt());
     }
 
     private static WorkDiary.ActivityTiming activityTiming(ResultSet row) throws SQLException {
@@ -352,6 +357,22 @@ public class JdbcWorkDiaryRepository implements WorkDiaryRepository {
     private static WorkDiary.OccurrenceTiming occurrenceTiming(ResultSet row) throws SQLException {
         Instant start = instant(row, "starts_at");
         return start == null ? null : new WorkDiary.OccurrenceTiming(start, instant(row, "ends_at"));
+    }
+
+    static WorkDiary.Classification classification(ResultSet row) throws SQLException {
+        String cause = row.getString("cause");
+        String responsibility = row.getString("responsibility");
+        var value = new WorkDiary.Classification(cause == null ? null : WorkDiary.Cause.valueOf(cause),
+                responsibility == null ? null : WorkDiary.Responsibility.valueOf(responsibility), row.getBigDecimal("impact_days"));
+        return value.isEmpty() ? null : value;
+    }
+
+    private static <T> T classified(WorkDiary.Occurrence occurrence, Function<WorkDiary.Classification, T> field) {
+        return occurrence.classification() == null ? null : field.apply(occurrence.classification());
+    }
+
+    private static String name(Enum<?> value) {
+        return value == null ? null : value.name();
     }
 
     private JdbcClient.StatementSpec scoped(String sql, UUID company, UUID work) {
@@ -370,7 +391,8 @@ public class JdbcWorkDiaryRepository implements WorkDiaryRepository {
                 : Arrays.stream(weather.split(",")).map(WorkDiary.WeatherCondition::valueOf).toList();
         return new WorkDiary(uuid(row, "id"), uuid(row, "work_id"), day, row.getLong("revision"),
                 row.getBoolean("closed"), row.getString("no_execution_reason"), row.getString("reason"),
-                uuid(row, "actor_user_id"), instant(row, "recorded_at"), List.of(), List.of(), conditions);
+                uuid(row, "actor_user_id"), instant(row, "recorded_at"), List.of(), List.of(), conditions,
+                instant(row, "device_recorded_at"));
     }
 
     private WorkDiary.Entry time(ResultSet row) throws SQLException {

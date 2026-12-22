@@ -2,6 +2,9 @@ package com.renovar.canteiro.io.workdiary.api;
 
 import com.renovar.canteiro.io.workdiary.domain.WorkDiary;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -11,7 +14,7 @@ public record WorkDiaryResponse(UUID id, UUID workId, LocalDate date, String tim
                                 Instant dayEndsAt, long revision, boolean closed, String noExecutionReason,
                                 String reason, UUID actorId, Instant recordedAt, Long totalMinutes,
                                 List<ActivityResponse> activities, List<OccurrenceResponse> occurrences,
-                                List<WorkDiary.WeatherCondition> weatherConditions) {
+                                List<WorkDiary.WeatherCondition> weatherConditions, Instant deviceRecordedAt) {
     public static WorkDiaryResponse from(WorkDiary diary) {
         long recordedMinutes = diary.totalMinutes();
         Long total = recordedMinutes == 0 && diary.noExecutionReason() == null ? null : recordedMinutes;
@@ -19,7 +22,8 @@ public record WorkDiaryResponse(UUID id, UUID workId, LocalDate date, String tim
                 diary.day().startsAt(), diary.day().endsAt(), diary.revision(), diary.closed(), diary.noExecutionReason(),
                 diary.reason(), diary.actorId(), diary.recordedAt(), total,
                 diary.activities().stream().map(ActivityResponse::from).toList(),
-                diary.occurrences().stream().map(OccurrenceResponse::from).toList(), diary.weatherConditions());
+                diary.occurrences().stream().map(OccurrenceResponse::from).toList(), diary.weatherConditions(),
+                diary.deviceRecordedAt());
     }
 
     public record ActivityResponse(UUID id, UUID contractId, UUID serviceId, String description, String shift, String front,
@@ -55,13 +59,22 @@ public record WorkDiaryResponse(UUID id, UUID workId, LocalDate date, String tim
     }
 
     public record OccurrenceResponse(UUID id, UUID activityId, String description, String delayReason,
-                                     StoppageResponse stoppage, WorkDiary.OccurrenceTiming timing) {
+                                     StoppageResponse stoppage, WorkDiary.OccurrenceTiming timing,
+                                     ClassificationResponse classification) {
         static OccurrenceResponse from(WorkDiary.Occurrence occurrence) {
             var stoppage = occurrence.stoppage();
             return new OccurrenceResponse(occurrence.id(), occurrence.activityId(), occurrence.description(),
                     occurrence.delayReason(), stoppage == null ? null : new StoppageResponse(stoppage.startsAt(),
                             stoppage.resumedAt(), stoppage.crewDepartedAt(), stoppage.status(), stoppage.durationMinutes()),
-                    occurrence.timing());
+                    occurrence.timing(), ClassificationResponse.from(occurrence.classification()));
+        }
+    }
+
+    @Schema(name = "DiaryOccurrenceClassificationResponse",
+            description = "Informed by who filled the diary. impactDays is not an official schedule delay.")
+    public record ClassificationResponse(WorkDiary.Cause cause, WorkDiary.Responsibility responsibility, BigDecimal impactDays) {
+        static ClassificationResponse from(WorkDiary.Classification value) {
+            return value == null ? null : new ClassificationResponse(value.cause(), value.responsibility(), value.impactDays());
         }
     }
 
