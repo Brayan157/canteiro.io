@@ -37,6 +37,12 @@ public class JpaFinalCustomerAddressRepository implements FinalCustomerAddressRe
     }
 
     @Override
+    public Optional<FinalCustomerAddress> findByIdAndCompanyId(UUID id, UUID companyId) {
+        return finalCustomerAddressJpaRepository.findByIdAndCompanyId(id, companyId)
+                .map(finalCustomerAddressPersistenceMapper::toDomain);
+    }
+
+    @Override
     public Optional<FinalCustomerAddress> findByIdAndFinalCustomerIdAndCompanyId(UUID id, UUID finalCustomerId, UUID companyId) {
         return finalCustomerAddressJpaRepository.findByIdAndFinalCustomerIdAndCompanyId(id, finalCustomerId, companyId)
                 .map(finalCustomerAddressPersistenceMapper::toDomain);

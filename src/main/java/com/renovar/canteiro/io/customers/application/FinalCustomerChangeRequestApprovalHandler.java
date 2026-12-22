@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class FinalCustomerChangeRequestApprovalHandler implements ChangeRequestApprovalHandler {
     private final FinalCustomerManagementService finalCustomerManagementService;
+    private final FinalCustomerRecordRestoration restoration;
     public boolean supports(ChangeRequest request) {
         return request.getModule() == AuditModule.CUSTOMERS
                 && switch (request.getEntityType()) {
@@ -23,6 +24,10 @@ class FinalCustomerChangeRequestApprovalHandler implements ChangeRequestApproval
     }
 
     public void apply(ChangeRequest request) {
+        if (FinalCustomerRecordRestoration.isRestoration(request)) {
+            restoration.applyApproved(request);
+            return;
+        }
         switch (request.getEntityType()) {
             case "FinalCustomer" -> {
                 if (request.getOperation() == ChangeRequestOperation.CANCEL) {

@@ -10,5 +10,7 @@ public interface FinalCustomerContactRepository {
 
     List<FinalCustomerContact> findByFinalCustomerIdAndCompanyId(UUID finalCustomerId, UUID companyId);
 
+    Optional<FinalCustomerContact> findByIdAndCompanyId(UUID id, UUID companyId);
+
     Optional<FinalCustomerContact> findByIdAndFinalCustomerIdAndCompanyId(UUID id, UUID finalCustomerId, UUID companyId);
 }

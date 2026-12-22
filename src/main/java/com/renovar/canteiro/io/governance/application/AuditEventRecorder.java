@@ -1,5 +1,6 @@
 package com.renovar.canteiro.io.governance.application;
 
+import com.renovar.canteiro.io.governance.application.undo.AuditUndoCapture;
 import com.renovar.canteiro.io.governance.domain.AuditAction;
 import com.renovar.canteiro.io.governance.domain.AuditActorType;
 import com.renovar.canteiro.io.governance.domain.AuditEvent;
@@ -31,6 +32,7 @@ public class AuditEventRecorder {
     private final SupportTargetContextHolder supportTargetContextHolder;
     private final Clock clock;
     private final AuditPresentationService auditPresentationService;
+    private final AuditUndoCapture undoCapture;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public AuditEvent recordDirectAction(
@@ -56,6 +58,28 @@ public class AuditEventRecorder {
                 toPayload(afterData),
                 safeMetadata, clock.instant(), auditPresentationService.capture(actor.companyId(), actor.userId(), actor.actorType(), action, entityType, entityId, safeMetadata.values())
         ));
+    }
+
+    /**
+     * Registra uma alteração que pode ser desfeita pela auditoria. Os estados completos ficam só na cópia
+     * cifrada e temporária; beforeData e afterData continuam sem dados sensíveis.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AuditEvent recordUndoableAction(
+            AuditModule module,
+            AuditAction action,
+            String entityType,
+            UUID entityId,
+            Map<String, Object> beforeData,
+            Map<String, Object> afterData,
+            Map<String, Object> metadata,
+            Map<String, Object> undoBefore,
+            Map<String, Object> undoAfter
+    ) {
+        AuditEvent event = recordDirectAction(module, action, entityType, entityId, beforeData, afterData,
+                undoCapture.linkedMetadata(resolveActor().companyId(), metadata));
+        undoCapture.capture(event, undoBefore, undoAfter);
+        return event;
     }
 
     /**

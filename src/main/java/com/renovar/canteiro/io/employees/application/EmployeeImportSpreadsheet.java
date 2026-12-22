@@ -72,22 +72,22 @@ public class EmployeeImportSpreadsheet {
     private static final List<String> TEXT_COLUMNS = List.of(PHONE, REGISTRATION, DOCUMENT_NUMBER, PIS);
     private static final List<String> DATE_COLUMNS = List.of(BIRTH_DATE, START_DATE, END_DATE);
 
-    private static final Map<EmployeeDocumentType, String> DOCUMENT_LABELS = labels(EmployeeDocumentType.class, Map.of(
+    static final Map<EmployeeDocumentType, String> DOCUMENT_LABELS = labels(EmployeeDocumentType.class, Map.of(
             EmployeeDocumentType.CPF, "CPF", EmployeeDocumentType.PASSPORT, "Passaporte",
             EmployeeDocumentType.FOREIGN_TAX_ID, "Documento fiscal estrangeiro",
             EmployeeDocumentType.NATIONAL_ID, "Documento nacional", EmployeeDocumentType.OTHER, "Outro documento"));
-    private static final Map<EmployeeEmploymentType, String> EMPLOYMENT_LABELS = labels(EmployeeEmploymentType.class, Map.of(
+    static final Map<EmployeeEmploymentType, String> EMPLOYMENT_LABELS = labels(EmployeeEmploymentType.class, Map.of(
             EmployeeEmploymentType.EMPLOYEE, "Empregado(a)", EmployeeEmploymentType.CONTRACTOR, "Prestador(a)",
             EmployeeEmploymentType.TEMPORARY, "Temporário(a)", EmployeeEmploymentType.INTERN, "Estagiário(a)",
             EmployeeEmploymentType.APPRENTICE, "Aprendiz"));
-    private static final Map<EmployeeGender, String> GENDER_LABELS = labels(EmployeeGender.class, Map.of(
+    static final Map<EmployeeGender, String> GENDER_LABELS = labels(EmployeeGender.class, Map.of(
             EmployeeGender.MALE, "Masculino", EmployeeGender.FEMALE, "Feminino", EmployeeGender.NON_BINARY, "Não binário",
             EmployeeGender.OTHER, "Outro", EmployeeGender.PREFER_NOT_TO_INFORM, "Prefiro não informar"));
-    private static final Map<EmployeeEthnicity, String> ETHNICITY_LABELS = labels(EmployeeEthnicity.class, Map.of(
+    static final Map<EmployeeEthnicity, String> ETHNICITY_LABELS = labels(EmployeeEthnicity.class, Map.of(
             EmployeeEthnicity.WHITE, "Branco", EmployeeEthnicity.BLACK, "Preto", EmployeeEthnicity.BROWN, "Pardo",
             EmployeeEthnicity.ASIAN, "Amarelo", EmployeeEthnicity.INDIGENOUS, "Indígena",
             EmployeeEthnicity.NOT_DECLARED, "Não declarado"));
-    private static final Map<EmployeeCompensationFrequency, String> FREQUENCY_LABELS = labels(EmployeeCompensationFrequency.class, Map.of(
+    static final Map<EmployeeCompensationFrequency, String> FREQUENCY_LABELS = labels(EmployeeCompensationFrequency.class, Map.of(
             EmployeeCompensationFrequency.MONTHLY, "Mensal", EmployeeCompensationFrequency.DAILY, "Diária",
             EmployeeCompensationFrequency.HOURLY, "Por hora"));
     /** Outros jeitos comuns de escrever o mesmo valor. */

@@ -87,23 +87,33 @@ public class WorkManagementService {
 
     @Transactional
     public WorkChangeResult update(UUID workId, UpdateWorkCommand command) {
+        return change(workId, command, false);
+    }
+
+    /** Desfazer da auditoria: única exceção à ordem das situações, para reverter um cancelamento ou encerramento errado. */
+    @Transactional
+    public WorkChangeResult restore(UUID workId, UpdateWorkCommand command) {
+        return change(workId, command, true);
+    }
+
+    private WorkChangeResult change(UUID workId, UpdateWorkCommand command, boolean restoring) {
         UUID companyId = tenantContextHolder.requireCurrentTenant().companyId();
         Work current = workRepository.findByIdAndCompanyId(workId, companyId)
                 .orElseThrow(() -> new TenantResourceNotFoundException("Work"));
         ChangeAuthorizationMode mode = accessAuthorizationService.requireChangeAuthorization(AccessModule.WORKS, ChangeOperation.UPDATE);
         Work proposed = current.updateProfile(command.name(), command.reference(), command.executionLocationType(),
                 command.executionAddress(), command.status(), command.startedOn(), command.expectedCompletionOn(), command.completedOn());
-        validateUpdate(current, proposed);
+        validateUpdate(current, proposed, restoring);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
             ChangeRequest request = changeRequestService.create(new CreateChangeRequestCommand(AuditModule.WORKS,
                     ChangeRequestOperation.UPDATE, "Work", current.getId(), 0,
-                    new ChangeRequestSnapshot(new AuditPayload(auditData(current)), new AuditPayload(proposal(command))),
+                    new ChangeRequestSnapshot(new AuditPayload(auditData(current)), new AuditPayload(proposal(command, restoring))),
                     command.justification()));
             return new WorkChangeResult(null, request, mode);
         }
         Work saved = workRepository.save(proposed);
-        auditEventRecorder.recordDirectAction(AuditModule.WORKS, AuditAction.UPDATE, "Work", saved.getId(),
-                auditData(current), auditData(saved), Map.of("origin", "direct"));
+        auditEventRecorder.recordUndoableAction(AuditModule.WORKS, AuditAction.UPDATE, "Work", saved.getId(),
+                auditData(current), auditData(saved), Map.of("origin", "direct"), WorkUndoHandler.state(current), WorkUndoHandler.state(saved));
         return new WorkChangeResult(saved, null, mode);
     }
 
@@ -126,10 +136,11 @@ public class WorkManagementService {
         UpdateWorkCommand command = updateFromProposal(changeRequest.getSnapshot().proposedData().values());
         Work proposed = current.updateProfile(command.name(), command.reference(), command.executionLocationType(),
                 command.executionAddress(), command.status(), command.startedOn(), command.expectedCompletionOn(), command.completedOn());
-        validateUpdate(current, proposed);
+        validateUpdate(current, proposed, Boolean.TRUE.equals(changeRequest.getSnapshot().proposedData().values().get("restore")));
         Work saved = workRepository.save(proposed);
-        auditEventRecorder.recordDirectAction(AuditModule.WORKS, AuditAction.UPDATE, "Work", saved.getId(),
-                auditData(current), auditData(saved), Map.of("origin", "approved-change-request", "changeRequestId", changeRequest.getId().toString()));
+        auditEventRecorder.recordUndoableAction(AuditModule.WORKS, AuditAction.UPDATE, "Work", saved.getId(),
+                auditData(current), auditData(saved), Map.of("origin", "approved-change-request", "changeRequestId", changeRequest.getId().toString()),
+                WorkUndoHandler.state(current), WorkUndoHandler.state(saved));
     }
 
     private void validateCreation(UUID companyId, CreateWorkCommand command) {
@@ -142,8 +153,8 @@ public class WorkManagementService {
         requireAvailableReference(companyId, null, null, command.reference());
     }
 
-    private void validateUpdate(Work current, Work proposed) {
-        WorkLifecycleRules.requireTransition(current.getStatus(), proposed.getStatus());
+    private void validateUpdate(Work current, Work proposed, boolean restoring) {
+        if (!restoring) WorkLifecycleRules.requireTransition(current.getStatus(), proposed.getStatus());
         WorkLifecycleRules.requireCoherent(proposed.getStatus(), proposed.getCompletedOn(), today());
         requireAvailableReference(current.getCompanyId(), current.getId(), current.getReference(), proposed.getReference());
     }
@@ -197,8 +208,9 @@ public class WorkManagementService {
         return proposal;
     }
 
-    private Map<String, Object> proposal(UpdateWorkCommand command) {
+    private Map<String, Object> proposal(UpdateWorkCommand command, boolean restoring) {
         Map<String, Object> proposal = new HashMap<>();
+        if (restoring) proposal.put("restore", true);
         proposal.put("name", command.name()); proposal.put("reference", command.reference());
         proposal.put("executionLocationType", command.executionLocationType().name());
         proposal.put("executionAddress", command.executionAddress()); proposal.put("status", command.status().name());

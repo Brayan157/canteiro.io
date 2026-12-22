@@ -3,6 +3,7 @@ package com.renovar.canteiro.io.governance.application;
 import com.renovar.canteiro.io.access.domain.RoleRepository;
 import com.renovar.canteiro.io.customers.domain.FinalCustomerRepository;
 import com.renovar.canteiro.io.employees.domain.EmployeeRepository;
+import com.renovar.canteiro.io.governance.application.undo.AuditUndoCapture;
 import com.renovar.canteiro.io.governance.domain.AuditAction;
 import com.renovar.canteiro.io.governance.domain.AuditActorType;
 import com.renovar.canteiro.io.governance.domain.AuditEvent;
@@ -55,7 +56,10 @@ public class AuditPresentationService {
                     : actor + " mudou quem paga " + entity.name() + " para " + payer + ".";
             return new AuditPresentation(actor, entity.name(), entity.reference(), safe(text, HISTORICAL), origin, null, correlationId(metadata));
         }
-        return new AuditPresentation(actor, entity.name(), entity.reference(), summary(actor, action, entity.name()), origin,
+        String text = metadata != null && metadata.get(AuditUndoCapture.UNDO_OF) != null
+                ? safe(actor + " desfez uma alteração em " + entity.name() + ".", HISTORICAL)
+                : summary(actor, action, entity.name());
+        return new AuditPresentation(actor, entity.name(), entity.reference(), text, origin,
                 "support".equals(origin) ? "Atuação de suporte autorizada" : null, correlationId(metadata));
     }
 
@@ -178,6 +182,13 @@ public class AuditPresentationService {
             return finalCustomerRepository.findByIdAndCompanyId(id, companyId)
                     .map(customer -> new EntityLabel(safeDisplayName(customer.getName(), HISTORICAL), null))
                     .orElse(new EntityLabel(HISTORICAL, null));
+        }
+        if (("FinalCustomerContact".equals(type) || "FinalCustomerAddress".equals(type)) && companyId != null
+                && metadata != null && uuid(metadata.get("customerId")) != null) {
+            String label = "FinalCustomerContact".equals(type) ? "Contato do cliente" : "Endereço do cliente";
+            return finalCustomerRepository.findByIdAndCompanyId(uuid(metadata.get("customerId")), companyId)
+                    .map(customer -> new EntityLabel(label + " " + safeDisplayName(customer.getName(), ""), null))
+                    .orElse(new EntityLabel(label, null));
         }
         // The tenant id scopes every lookup, so an event can only reveal names from its own company.
         if ("Company".equals(type) && companyId != null && companyId.equals(id)) {

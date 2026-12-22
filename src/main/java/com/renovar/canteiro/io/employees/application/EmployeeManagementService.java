@@ -208,8 +208,9 @@ public class EmployeeManagementService {
         }
         requireUniqueIdentifiers(current.getCompanyId(), updated, current);
         Employee saved = saveUnique(updated);
-        auditEventRecorder.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.UPDATE, "Employee", saved.getId(),
-                auditData(current), auditData(saved), Map.of("origin", "direct"));
+        auditEventRecorder.recordUndoableAction(AuditModule.EMPLOYEES, AuditAction.UPDATE, "Employee", saved.getId(),
+                auditData(current), auditData(saved), Map.of("origin", "direct"),
+                EmployeeUndoHandler.state(current), EmployeeUndoHandler.state(saved));
         return saved;
     }
 

@@ -3,6 +3,7 @@ package com.renovar.canteiro.io.governance.application;
 import com.renovar.canteiro.io.access.application.AccessAuthorizationService;
 import com.renovar.canteiro.io.access.domain.AccessAction;
 import com.renovar.canteiro.io.access.domain.AccessModule;
+import com.renovar.canteiro.io.governance.application.undo.AuditUndoService;
 import com.renovar.canteiro.io.governance.domain.AuditAction;
 import com.renovar.canteiro.io.governance.domain.AuditModule;
 import com.renovar.canteiro.io.governance.domain.ChangeRequest;
@@ -36,6 +37,7 @@ public class ChangeRequestDecisionService {
     private final Clock clock;
     private final List<ChangeRequestApprovalHandler> changeRequestApprovalHandlers;
     private final WorkforceRepository workforce;
+    private final AuditUndoService undo;
 
     @Transactional
     public ChangeRequest approve(ApproveChangeRequestCommand command) {
@@ -49,6 +51,7 @@ public class ChangeRequestDecisionService {
         var tenant = tenantContextHolder.requireCurrentTenant();
         preventSelfApproval(changeRequest, tenant.userId());
         Map<String, Object> beforeData = decisionAuditData(changeRequest);
+        undo.requireUnchangedSinceRequest(changeRequest);
         changeRequest.approve(tenant.userId(), clock.instant(), command.decisionReason());
         AppliedChangeRequestEntity appliedEntity = applyApprovedChange(changeRequest);
         ChangeRequest decidedChangeRequest = changeRequestRepository.save(changeRequest);

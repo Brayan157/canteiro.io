@@ -45,6 +45,7 @@ public class FinalCustomerManagementService {
     private final FinalCustomerAddressRepository addressRepository;
     private final ChangeRequestService changeRequestService;
     private final AuditEventRecorder auditEventRecorder;
+    private final FinalCustomerRecordRestoration restoration;
 
     @Transactional
     public FinalCustomerChangeResult create(CreateFinalCustomerCommand command) {
@@ -92,8 +93,9 @@ public class FinalCustomerManagementService {
             return new FinalCustomerChangeResult(null, request, mode);
         }
         FinalCustomer saved = customerRepository.save(proposed);
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomer", saved.getId(),
-                auditData(current), auditData(saved), Map.of("origin", "direct"));
+        auditEventRecorder.recordUndoableAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomer", saved.getId(),
+                auditData(current), auditData(saved), Map.of("origin", "direct"),
+                FinalCustomerRecordRestoration.state(current), FinalCustomerRecordRestoration.state(saved));
         return new FinalCustomerChangeResult(saved, null, mode);
     }
 
@@ -122,7 +124,7 @@ public class FinalCustomerManagementService {
         }
         FinalCustomerContact contact = persistContact(companyId, customerId, command);
         auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.CREATE, "FinalCustomerContact", contact.getId(),
-                null, contactAuditData(contact), metadata(customerId, "direct"));
+                null, FinalCustomerRecordRestoration.contactAuditData(contact), metadata(customerId, "direct"));
         return new FinalCustomerContactChangeResult(contact, null, mode);
     }
 
@@ -134,13 +136,13 @@ public class FinalCustomerManagementService {
         validateContact(command, companyId, customerId);
         ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(AccessModule.CUSTOMERS, ChangeOperation.UPDATE);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
-            ChangeRequest request = createContactChangeRequest(ChangeRequestOperation.UPDATE, contactId, contactAuditData(current),
+            ChangeRequest request = createContactChangeRequest(ChangeRequestOperation.UPDATE, contactId, FinalCustomerRecordRestoration.contactAuditData(current),
                     customerId, contactProposal(command), command.justification());
             return new FinalCustomerContactChangeResult(null, request, mode);
         }
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerContact saved = updateContact(companyId, customerId, current, command);
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomerContact", saved.getId(),
-                contactAuditData(current), contactAuditData(saved), metadata(customerId, "direct"));
+        restoration.recordContact(AuditAction.UPDATE, current, saved, before, metadata(customerId, "direct"));
         return new FinalCustomerContactChangeResult(saved, null, mode);
     }
 
@@ -151,13 +153,13 @@ public class FinalCustomerManagementService {
         FinalCustomerContact current = requireActiveContact(customerId, contactId, companyId);
         ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(AccessModule.CUSTOMERS, ChangeOperation.UPDATE);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
-            ChangeRequest request = createContactChangeRequest(ChangeRequestOperation.UPDATE, contactId, contactAuditData(current),
+            ChangeRequest request = createContactChangeRequest(ChangeRequestOperation.UPDATE, contactId, FinalCustomerRecordRestoration.contactAuditData(current),
                     customerId, Map.of("setPrimary", true), null);
             return new FinalCustomerContactChangeResult(null, request, mode);
         }
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerContact saved = makePrimaryContact(companyId, customerId, current);
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomerContact", saved.getId(),
-                contactAuditData(current), contactAuditData(saved), metadata(customerId, "direct"));
+        restoration.recordContact(AuditAction.UPDATE, current, saved, before, metadata(customerId, "direct"));
         return new FinalCustomerContactChangeResult(saved, null, mode);
     }
 
@@ -168,13 +170,13 @@ public class FinalCustomerManagementService {
         FinalCustomerContact current = requireActiveContact(customerId, contactId, companyId);
         ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(AccessModule.CUSTOMERS, ChangeOperation.CANCEL);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
-            ChangeRequest request = createContactChangeRequest(ChangeRequestOperation.CANCEL, contactId, contactAuditData(current),
+            ChangeRequest request = createContactChangeRequest(ChangeRequestOperation.CANCEL, contactId, FinalCustomerRecordRestoration.contactAuditData(current),
                     customerId, Map.of("deactivate", true), justification);
             return new FinalCustomerCancellationResult(request, mode);
         }
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerContact saved = contactRepository.save(current.deactivate());
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.DEACTIVATE, "FinalCustomerContact", saved.getId(),
-                contactAuditData(current), contactAuditData(saved), metadata(customerId, "direct"));
+        restoration.recordContact(AuditAction.DEACTIVATE, current, saved, before, metadata(customerId, "direct"));
         return new FinalCustomerCancellationResult(null, mode);
     }
 
@@ -203,7 +205,7 @@ public class FinalCustomerManagementService {
         }
         FinalCustomerAddress address = persistAddress(companyId, customerId, command);
         auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.CREATE, "FinalCustomerAddress", address.getId(),
-                null, addressAuditData(address), metadata(customerId, "direct"));
+                null, FinalCustomerRecordRestoration.addressAuditData(address), metadata(customerId, "direct"));
         return new FinalCustomerAddressChangeResult(address, null, mode);
     }
 
@@ -215,13 +217,13 @@ public class FinalCustomerManagementService {
         validateAddress(command, companyId, customerId);
         ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(AccessModule.CUSTOMERS, ChangeOperation.UPDATE);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
-            ChangeRequest request = createAddressChangeRequest(ChangeRequestOperation.UPDATE, addressId, addressAuditData(current),
+            ChangeRequest request = createAddressChangeRequest(ChangeRequestOperation.UPDATE, addressId, FinalCustomerRecordRestoration.addressAuditData(current),
                     customerId, addressProposal(command), command.justification());
             return new FinalCustomerAddressChangeResult(null, request, mode);
         }
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerAddress saved = updateAddress(companyId, customerId, current, command);
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomerAddress", saved.getId(),
-                addressAuditData(current), addressAuditData(saved), metadata(customerId, "direct"));
+        restoration.recordAddress(AuditAction.UPDATE, current, saved, before, metadata(customerId, "direct"));
         return new FinalCustomerAddressChangeResult(saved, null, mode);
     }
 
@@ -232,13 +234,13 @@ public class FinalCustomerManagementService {
         FinalCustomerAddress current = requireActiveAddress(customerId, addressId, companyId);
         ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(AccessModule.CUSTOMERS, ChangeOperation.UPDATE);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
-            ChangeRequest request = createAddressChangeRequest(ChangeRequestOperation.UPDATE, addressId, addressAuditData(current),
+            ChangeRequest request = createAddressChangeRequest(ChangeRequestOperation.UPDATE, addressId, FinalCustomerRecordRestoration.addressAuditData(current),
                     customerId, Map.of("setPrimary", true), null);
             return new FinalCustomerAddressChangeResult(null, request, mode);
         }
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerAddress saved = makePrimaryAddress(companyId, customerId, current);
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomerAddress", saved.getId(),
-                addressAuditData(current), addressAuditData(saved), metadata(customerId, "direct"));
+        restoration.recordAddress(AuditAction.UPDATE, current, saved, before, metadata(customerId, "direct"));
         return new FinalCustomerAddressChangeResult(saved, null, mode);
     }
 
@@ -249,13 +251,13 @@ public class FinalCustomerManagementService {
         FinalCustomerAddress current = requireActiveAddress(customerId, addressId, companyId);
         ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(AccessModule.CUSTOMERS, ChangeOperation.CANCEL);
         if (mode == ChangeAuthorizationMode.REQUEST_APPROVAL) {
-            ChangeRequest request = createAddressChangeRequest(ChangeRequestOperation.CANCEL, addressId, addressAuditData(current),
+            ChangeRequest request = createAddressChangeRequest(ChangeRequestOperation.CANCEL, addressId, FinalCustomerRecordRestoration.addressAuditData(current),
                     customerId, Map.of("deactivate", true), justification);
             return new FinalCustomerCancellationResult(request, mode);
         }
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerAddress saved = addressRepository.save(current.deactivate());
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.DEACTIVATE, "FinalCustomerAddress", saved.getId(),
-                addressAuditData(current), addressAuditData(saved), metadata(customerId, "direct"));
+        restoration.recordAddress(AuditAction.DEACTIVATE, current, saved, before, metadata(customerId, "direct"));
         return new FinalCustomerCancellationResult(null, mode);
     }
 
@@ -266,13 +268,14 @@ public class FinalCustomerManagementService {
         findCustomer(customerId, request.getCompanyId());
         FinalCustomerContact contact = persistContact(request.getCompanyId(), customerId, contactFromProposal(proposal));
         auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.CREATE, "FinalCustomerContact", contact.getId(),
-                null, contactAuditData(contact), metadata(customerId, "approved-change-request", request.getId()));
+                null, FinalCustomerRecordRestoration.contactAuditData(contact), metadata(customerId, "approved-change-request", request.getId()));
     }
 
     @Transactional
     public void applyApprovedContactUpdate(ChangeRequest request) {
         UUID customerId = proposalCustomerId(request.getSnapshot().proposedData().values());
         FinalCustomerContact current = requireActiveContact(customerId, request.getEntityId(), request.getCompanyId());
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerContact saved;
         if (Boolean.TRUE.equals(request.getSnapshot().proposedData().values().get("setPrimary"))) {
             saved = makePrimaryContact(request.getCompanyId(), customerId, current);
@@ -280,17 +283,16 @@ public class FinalCustomerManagementService {
             saved = updateContact(request.getCompanyId(), customerId, current,
                     contactFromProposal(request.getSnapshot().proposedData().values()));
         }
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomerContact", saved.getId(),
-                contactAuditData(current), contactAuditData(saved), metadata(customerId, "approved-change-request", request.getId()));
+        restoration.recordContact(AuditAction.UPDATE, current, saved, before, metadata(customerId, "approved-change-request", request.getId()));
     }
 
     @Transactional
     public void applyApprovedContactCancellation(ChangeRequest request) {
         UUID customerId = proposalCustomerId(request.getSnapshot().proposedData().values());
         FinalCustomerContact current = requireActiveContact(customerId, request.getEntityId(), request.getCompanyId());
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerContact saved = contactRepository.save(current.deactivate());
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.DEACTIVATE, "FinalCustomerContact", saved.getId(),
-                contactAuditData(current), contactAuditData(saved), metadata(customerId, "approved-change-request", request.getId()));
+        restoration.recordContact(AuditAction.DEACTIVATE, current, saved, before, metadata(customerId, "approved-change-request", request.getId()));
     }
 
     @Transactional
@@ -300,13 +302,14 @@ public class FinalCustomerManagementService {
         findCustomer(customerId, request.getCompanyId());
         FinalCustomerAddress address = persistAddress(request.getCompanyId(), customerId, addressFromProposal(proposal));
         auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.CREATE, "FinalCustomerAddress", address.getId(),
-                null, addressAuditData(address), metadata(customerId, "approved-change-request", request.getId()));
+                null, FinalCustomerRecordRestoration.addressAuditData(address), metadata(customerId, "approved-change-request", request.getId()));
     }
 
     @Transactional
     public void applyApprovedAddressUpdate(ChangeRequest request) {
         UUID customerId = proposalCustomerId(request.getSnapshot().proposedData().values());
         FinalCustomerAddress current = requireActiveAddress(customerId, request.getEntityId(), request.getCompanyId());
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerAddress saved;
         if (Boolean.TRUE.equals(request.getSnapshot().proposedData().values().get("setPrimary"))) {
             saved = makePrimaryAddress(request.getCompanyId(), customerId, current);
@@ -314,17 +317,16 @@ public class FinalCustomerManagementService {
             saved = updateAddress(request.getCompanyId(), customerId, current,
                     addressFromProposal(request.getSnapshot().proposedData().values()));
         }
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomerAddress", saved.getId(),
-                addressAuditData(current), addressAuditData(saved), metadata(customerId, "approved-change-request", request.getId()));
+        restoration.recordAddress(AuditAction.UPDATE, current, saved, before, metadata(customerId, "approved-change-request", request.getId()));
     }
 
     @Transactional
     public void applyApprovedAddressCancellation(ChangeRequest request) {
         UUID customerId = proposalCustomerId(request.getSnapshot().proposedData().values());
         FinalCustomerAddress current = requireActiveAddress(customerId, request.getEntityId(), request.getCompanyId());
+        Map<String, Object> before = restoration.state(current);
         FinalCustomerAddress saved = addressRepository.save(current.deactivate());
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.DEACTIVATE, "FinalCustomerAddress", saved.getId(),
-                addressAuditData(current), addressAuditData(saved), metadata(customerId, "approved-change-request", request.getId()));
+        restoration.recordAddress(AuditAction.DEACTIVATE, current, saved, before, metadata(customerId, "approved-change-request", request.getId()));
     }
 
     @Transactional
@@ -352,9 +354,10 @@ public class FinalCustomerManagementService {
             return new FinalCustomerChangeResult(null, request, mode);
         }
         FinalCustomer saved = customerRepository.save(current.withActive(active));
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, active ? AuditAction.UPDATE : AuditAction.DEACTIVATE,
+        auditEventRecorder.recordUndoableAction(AuditModule.CUSTOMERS, active ? AuditAction.UPDATE : AuditAction.DEACTIVATE,
                 "FinalCustomer", saved.getId(), auditData(current), auditData(saved),
-                Map.of("origin", "direct", "operation", active ? "REACTIVATE" : "DEACTIVATE"));
+                Map.of("origin", "direct", "operation", active ? "REACTIVATE" : "DEACTIVATE"),
+                FinalCustomerRecordRestoration.state(current), FinalCustomerRecordRestoration.state(saved));
         return new FinalCustomerChangeResult(saved, null, mode);
     }
 
@@ -365,10 +368,11 @@ public class FinalCustomerManagementService {
         boolean active = Boolean.TRUE.equals(request.getSnapshot().proposedData().values().get("active"));
         requireActiveChange(current, active);
         FinalCustomer saved = customerRepository.save(current.withActive(active));
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, active ? AuditAction.UPDATE : AuditAction.DEACTIVATE,
+        auditEventRecorder.recordUndoableAction(AuditModule.CUSTOMERS, active ? AuditAction.UPDATE : AuditAction.DEACTIVATE,
                 "FinalCustomer", saved.getId(), auditData(current), auditData(saved),
                 Map.of("origin", "approved-change-request", "changeRequestId", request.getId().toString(),
-                        "operation", active ? "REACTIVATE" : "DEACTIVATE"));
+                        "operation", active ? "REACTIVATE" : "DEACTIVATE"),
+                FinalCustomerRecordRestoration.state(current), FinalCustomerRecordRestoration.state(saved));
     }
 
     private static void requireActiveChange(FinalCustomer current, boolean active) {
@@ -392,8 +396,9 @@ public class FinalCustomerManagementService {
         FinalCustomer proposed = current.updateProfile(command.customerType(), command.name(), command.document());
         ensureDocumentAvailable(request.getCompanyId(), proposed.getDocument(), current.getId());
         FinalCustomer saved = customerRepository.save(proposed);
-        auditEventRecorder.recordDirectAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomer", saved.getId(),
-                auditData(current), auditData(saved), Map.of("origin", "approved-change-request", "changeRequestId", request.getId().toString()));
+        auditEventRecorder.recordUndoableAction(AuditModule.CUSTOMERS, AuditAction.UPDATE, "FinalCustomer", saved.getId(),
+                auditData(current), auditData(saved), Map.of("origin", "approved-change-request", "changeRequestId", request.getId().toString()),
+                FinalCustomerRecordRestoration.state(current), FinalCustomerRecordRestoration.state(saved));
     }
 
     private FinalCustomer persist(UUID companyId, CreateFinalCustomerCommand command) {
@@ -562,14 +567,6 @@ public class FinalCustomerManagementService {
             throw new TenantResourceNotFoundException("Final customer address");
         }
         return address;
-    }
-
-    private Map<String, Object> contactAuditData(FinalCustomerContact contact) {
-        return Map.of("active", contact.isActive(), "primaryContact", contact.isPrimaryContact());
-    }
-
-    private Map<String, Object> addressAuditData(FinalCustomerAddress address) {
-        return Map.of("active", address.isActive(), "primaryAddress", address.isPrimaryAddress());
     }
 
     private Map<String, Object> metadata(UUID customerId, String origin) {

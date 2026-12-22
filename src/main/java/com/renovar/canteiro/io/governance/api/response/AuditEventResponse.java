@@ -1,5 +1,6 @@
 package com.renovar.canteiro.io.governance.api.response;
 
+import com.renovar.canteiro.io.governance.application.undo.AuditUndoService;
 import com.renovar.canteiro.io.governance.domain.AuditAction;
 import com.renovar.canteiro.io.governance.domain.AuditActorType;
 import com.renovar.canteiro.io.governance.domain.AuditModule;
@@ -33,6 +34,9 @@ public record AuditEventResponse(
         String origin,
         String supportContext,
         String correlationId,
-        @Schema(description = "Only explicitly allow-listed, non-sensitive audit metadata") Map<String, Object> metadata
+        @Schema(description = "Only explicitly allow-listed, non-sensitive audit metadata") Map<String, Object> metadata,
+        @Schema(description = "Undo situation for the current user: AVAILABLE, PENDING_APPROVAL or UNDONE. Null when this event cannot be undone. The preview is the one that detects newer changes.", nullable = true)
+        AuditUndoService.Status undoStatus,
+        @Schema(description = "Reason informed when this event undid another change", nullable = true) String undoReason
 ) {
 }

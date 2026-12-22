@@ -75,6 +75,10 @@ public final class Role {
         this.description = description;
     }
 
+    public void reactivate() {
+        active = true;
+    }
+
     public void deactivate() {
         active = false;
     }

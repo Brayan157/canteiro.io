@@ -10,5 +10,7 @@ interface FinalCustomerContactJpaRepository extends JpaRepository<FinalCustomerC
 
     List<FinalCustomerContactJpaEntity> findByFinalCustomerIdAndCompanyId(UUID finalCustomerId, UUID companyId);
 
+    Optional<FinalCustomerContactJpaEntity> findByIdAndCompanyId(UUID id, UUID companyId);
+
     Optional<FinalCustomerContactJpaEntity> findByIdAndFinalCustomerIdAndCompanyId(UUID id, UUID finalCustomerId, UUID companyId);
 }

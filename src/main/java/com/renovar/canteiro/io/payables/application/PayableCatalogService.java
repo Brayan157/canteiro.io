@@ -78,6 +78,24 @@ public class PayableCatalogService {
         if(mode==ChangeAuthorizationMode.REQUEST_APPROVAL)return pending(AuditModule.PAYABLES,"Supplier",id,expectedVersion,operation,current==null?null:supplierAudit(current),data,justification);
         return saveSupplier(current,proposed,"direct",null);
     }
+    /** Volta o fornecedor a um estado anterior, inclusive de inativo para ativo. */
+    @Transactional public Result restoreSupplier(UUID id,Map<String,Object> target,String justification){
+        Supplier current=requireSupplier(company(),id);Supplier proposed=restored(current,target);
+        var operation=SupplierUndoHandler.operation(current.active(),proposed.active());
+        if(authorization.requireChangeAuthorization(AccessModule.PAYABLES,operation)==ChangeAuthorizationMode.REQUEST_APPROVAL){
+            var data=supplierProposal(proposed);data.put("restore",true);
+            return pending(AuditModule.PAYABLES,"Supplier",id,current.version(),operation,supplierAudit(current),data,justification);
+        }
+        return saveSupplier(current,proposed,"direct",null);
+    }
+    private Supplier restored(Supplier current,Map<String,Object> p){
+        Supplier proposed=current.restore((String)p.get("name"),(String)p.get("document"),(String)p.get("contactName"),(String)p.get("contactPhone"),
+                (String)p.get("contactEmail"),Boolean.TRUE.equals(p.get("active")));
+        if(proposed.active())requireUsableDocument(current,proposed);
+        if(!current.active()&&proposed.active()&&proposed.document()!=null&&suppliers.activeDocumentExists(proposed.companyId(),proposed.document(),proposed.id()))
+            throw duplicatedDocument();
+        return proposed;
+    }
     @Transactional public Result changeCategory(UUID id,ChangeOperation operation,long expectedVersion,String code,String name,String description,FinancialCategoryType type,String justification){
         var mode=authorization.requireChangeAuthorization(AccessModule.COSTS_EXPENSES,operation);
         justification=PayableCatalogValues.text(justification,1000,false);
@@ -96,6 +114,7 @@ public class PayableCatalogService {
         if("Supplier".equals(request.getEntityType())) {
             Supplier current=request.getOperation()==ChangeRequestOperation.CREATE?null:requireSupplier(company,request.getEntityId());
             if(current!=null)requireVersion(request.getEntityVersion(),current.version());
+            if(current!=null&&Boolean.TRUE.equals(p.get("restore")))return saveSupplier(current,restored(current,p),"approval",request.getId());
             Supplier proposed=current==null?Supplier.create(company,(String)p.get("name"),(String)p.get("document")):
                     request.getOperation()==ChangeRequestOperation.CANCEL?current.deactivate():current.update((String)p.get("name"),(String)p.get("document"));
             if(request.getOperation()!=ChangeRequestOperation.CANCEL)proposed=proposed.withContact((String)p.get("contactName"),(String)p.get("contactPhone"),(String)p.get("contactEmail"));
@@ -121,7 +140,10 @@ public class PayableCatalogService {
         String problem=PayableCatalogValues.documentProblem(document);
         if(problem!=null)throw documentError(HttpStatus.BAD_REQUEST,ErrorCode.VALIDATION_FAILED,problem,"SUPPLIER_DOCUMENT_INVALID");
         if(suppliers.activeDocumentExists(proposed.companyId(),document,proposed.id()))
-            throw documentError(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,"Já existe um fornecedor ativo com este documento nesta empresa.","SUPPLIER_DOCUMENT_ALREADY_EXISTS");
+            throw duplicatedDocument();
+    }
+    private static ApiException duplicatedDocument(){
+        return documentError(HttpStatus.CONFLICT,ErrorCode.BUSINESS_RULE_VIOLATION,"Já existe um fornecedor ativo com este documento nesta empresa.","SUPPLIER_DOCUMENT_ALREADY_EXISTS");
     }
     private static ApiException documentError(HttpStatus status,ErrorCode code,String message,String reason){
         return new ApiException(status,code,message,List.of(new FieldViolation("document",message)),reason);
@@ -129,7 +151,9 @@ public class PayableCatalogService {
     private Result saveSupplier(Supplier before,Supplier proposed,String origin,UUID request){
         Supplier saved=suppliers.save(proposed);
         var after=new LinkedHashMap<>(supplierAudit(saved));after.put("documentChanged",before!=null&&!java.util.Objects.equals(before.document(),saved.document()));
-        audit.recordDirectAction(AuditModule.PAYABLES,action(before==null,saved.active()),"Supplier",saved.id(),before==null?null:supplierAudit(before),after,metadata(origin,request));
+        if(before==null)audit.recordDirectAction(AuditModule.PAYABLES,AuditAction.CREATE,"Supplier",saved.id(),null,after,metadata(origin,request));
+        else audit.recordUndoableAction(AuditModule.PAYABLES,!before.active()&&saved.active()?AuditAction.REACTIVATE:before.active()&&!saved.active()?AuditAction.CANCEL:AuditAction.UPDATE,
+                "Supplier",saved.id(),supplierAudit(before),after,metadata(origin,request),SupplierUndoHandler.state(before),SupplierUndoHandler.state(saved));
         return new Result(saved,null,null,ChangeAuthorizationMode.DIRECT);
     }
     private Result saveCategory(FinancialCategory before,FinancialCategory proposed,String origin,UUID request){

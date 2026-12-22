@@ -556,6 +556,10 @@ Base: `/api/v1/company/audit-events`
 | Método | Caminho | Entrada | Resposta | Status |
 |---|---|---|---|---|
 | GET | `/` | `page`, `size`, `sort` | `PageResponse<AuditEventResponse>` | `200`; exige `AUDIT.READ` |
+| GET | `/{eventId}/undo` | — | `AuditUndoPreviewResponse` | `200`, `403`, `404` |
+| POST | `/{eventId}/undo` | `{ "reason": "..." }`, até 500 caracteres | `AuditUndoResponse` | `200` aplicado, `202` aguardando aprovação, `400`, `403`, `404`, `409` |
+
+`undoStatus` do item diz se o usuário atual pode desfazer: `AVAILABLE`, `PENDING_APPROVAL`, `UNDONE` ou nulo. A lista não detecta mudança posterior; a prévia responde `CHANGED_LATER` e o POST recusa com `409`. `undoReason` traz o motivo quando o evento desfez outro. Motivos de `409`: `UNDO_CHANGED_LATER`, `UNDO_ALREADY_DONE`, `UNDO_PENDING_APPROVAL`, `UNDO_NOTHING_TO_RESTORE`, `UNDO_PRIMARY_UNAVAILABLE` ou a regra do próprio cadastro. A prévia pode ter dados sensíveis do registro: não guardar em cache persistente, URL ou log. Regras em [DESFAZER-AUDITORIA](DESFAZER-AUDITORIA.md).
 
 Para a linha do tempo, use `actorDisplayName` como identificação do responsável. A API prefere o nome do funcionário ligado à conta na mesma empresa. Quando a conta é de um proprietário sem vínculo, a identificação é `Proprietário da empresa`; para outro membro sem nome vinculado, `Usuário da empresa`. O e-mail de contato continua em `actorEmail`. Para eventos `SYSTEM`, a identificação é `Sistema` e `actorUserId` e `actorEmail` são nulos. Em eventos de cadastro de cliente, `entityDisplayName` é o nome do cliente da empresa. Rótulos legados indisponíveis podem ser preenchidos na leitura com dados da própria empresa, preservando o evento original. Os dados de `beforeData` e `afterData` são internos à auditoria.
 

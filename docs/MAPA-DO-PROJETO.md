@@ -29,7 +29,7 @@ Os nomes abaixo são termos de busca no [código Java](../src/main/java/com/reno
 | Domínio | Classes e termos de busca | Onde ler |
 |---|---|---|
 | Identidade, onboarding e acesso | `AuthenticationController`, `CompanyOnboardingController`, `CompanyAccessController`, `tenancy` | SDD §§4, 6.3–6.4 · [Ativação](FRONTEND-ACCOUNT-ACTIVATION.md), [recuperação de senha](FRONTEND-PASSWORD-RESET.md) |
-| Aprovação e auditoria | `ChangeRequestController`, `ChangeRequestDecisionService`, `AuditEventController`, `AuditPresentationService` | SDD §§4.3–4.4 · [Guia de endpoints](FRONTEND-API-ENDPOINTS.md) §§2.9–2.9.1 |
+| Aprovação e auditoria | `ChangeRequestController`, `ChangeRequestDecisionService`, `AuditEventController`, `AuditPresentationService`, `AuditUndoService` e `UndoHandler` | SDD §§4.3–4.4 · [Guia de endpoints](FRONTEND-API-ENDPOINTS.md) §§2.9–2.9.1 · [Desfazer pela auditoria](DESFAZER-AUDITORIA.md) |
 | Plataforma, catálogo e assinaturas | `PlatformCatalogController`, `PublicCatalogController`, `PlatformSubscriptionController`, `PlatformCompanyController` | SDD §5.6 · [Guia de endpoints](FRONTEND-API-ENDPOINTS.md) §§2.16–2.19 |
 | Funcionários e privacidade | `EmployeeController`, `payment-accounts`, `payment-details/reveal`, `photo` | AGENTS.md §6.1 · [Perfil](FRONTEND-EMPLOYEE-PROFILE.md), [privacidade](FRONTEND-PRIVACY-REMEDIATION.md) |
 | Datas de RH | `EmploymentContractTermController`, `EmploymentDatesController`, `EmploymentPeriodService` | SDD §5.9 · [Vínculos, férias, aviso e Visão geral](FRONTEND-EMPLOYMENT-DATES.md) |

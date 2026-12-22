@@ -219,17 +219,20 @@ public class CompanyAccessManagementService {
         Role role = findCurrentCompanyRole(roleId);
         requireMutableSystemRole(role);
         Map<String, Object> beforeData = roleAuditData(role);
+        Map<String, Object> undoBefore = AccessUndoHandlers.state(role);
         role.update(command.name(), command.description());
         requireAvailableRoleName(role.getCompanyId(), role.getName(), role.getId());
         Role updatedRole = roleRepository.save(role);
-        auditEventRecorder.recordDirectAction(
+        auditEventRecorder.recordUndoableAction(
                 AuditModule.ROLES,
                 AuditAction.UPDATE,
                 "Role",
                 updatedRole.getId(),
                 beforeData,
                 roleAuditData(updatedRole),
-                Map.of()
+                Map.of(),
+                undoBefore,
+                AccessUndoHandlers.state(updatedRole)
         );
         return updatedRole;
     }
@@ -242,17 +245,36 @@ public class CompanyAccessManagementService {
         delegation.requireRoleNotHeld(role);
         delegation.requireCanDelegateRoles(Set.of(role.getId()));
         Map<String, Object> beforeData = roleAuditData(role);
+        Map<String, Object> undoBefore = AccessUndoHandlers.state(role);
         role.deactivate();
         Role deactivatedRole = roleRepository.save(role);
-        auditEventRecorder.recordDirectAction(
+        auditEventRecorder.recordUndoableAction(
                 AuditModule.ROLES,
                 AuditAction.DEACTIVATE,
                 "Role",
                 deactivatedRole.getId(),
                 beforeData,
                 roleAuditData(deactivatedRole),
-                Map.of()
+                Map.of(),
+                undoBefore,
+                AccessUndoHandlers.state(deactivatedRole)
         );
+    }
+
+    /** Devolve o papel a quem o tinha; por isso valem os mesmos limites de quem o desativa. */
+    @Transactional
+    public void reactivateRole(UUID roleId) {
+        requireRolesManagement();
+        Role role = findCurrentCompanyRole(roleId);
+        requireMutableSystemRole(role);
+        delegation.requireRoleNotHeld(role);
+        delegation.requireCanDelegateRoles(Set.of(role.getId()));
+        Map<String, Object> beforeData = roleAuditData(role);
+        Map<String, Object> undoBefore = AccessUndoHandlers.state(role);
+        role.reactivate();
+        Role saved = roleRepository.save(role);
+        auditEventRecorder.recordUndoableAction(AuditModule.ROLES, AuditAction.REACTIVATE, "Role", saved.getId(),
+                beforeData, roleAuditData(saved), Map.of(), undoBefore, AccessUndoHandlers.state(saved));
     }
 
     @Transactional
@@ -278,14 +300,16 @@ public class CompanyAccessManagementService {
                 });
         permissionIds.forEach(permissionId -> activateRolePermission(role.getId(), permissionId, existingByPermissionId));
         Set<UUID> currentPermissionIds = activePermissionIds(role.getId());
-        auditEventRecorder.recordDirectAction(
+        auditEventRecorder.recordUndoableAction(
                 AuditModule.ROLES,
                 AuditAction.UPDATE,
                 "RolePermissions",
                 role.getId(),
                 relationshipAuditData("permissionIds", previousPermissionIds),
                 relationshipAuditData("permissionIds", currentPermissionIds),
-                Map.of()
+                Map.of(),
+                relationshipAuditData("permissionIds", previousPermissionIds),
+                relationshipAuditData("permissionIds", currentPermissionIds)
         );
         return currentPermissionIds;
     }
@@ -321,14 +345,16 @@ public class CompanyAccessManagementService {
                 });
         roleIds.forEach(roleId -> activateUserRole(employee.getId(), roleId, companyId, existingByRoleId));
         Set<UUID> currentRoleIds = activeRoleIds(employee.getId(), companyId);
-        auditEventRecorder.recordDirectAction(
+        auditEventRecorder.recordUndoableAction(
                 AuditModule.USERS,
                 AuditAction.UPDATE,
                 "UserRoles",
                 employee.getId(),
                 relationshipAuditData("roleIds", previousRoleIds),
                 relationshipAuditData("roleIds", currentRoleIds),
-                Map.of()
+                Map.of(),
+                relationshipAuditData("roleIds", previousRoleIds),
+                relationshipAuditData("roleIds", currentRoleIds)
         );
         return currentRoleIds;
     }
