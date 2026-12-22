@@ -461,6 +461,7 @@ Lotação por obra, autorização e apontamentos da Fase 12 também atendem à [
 | F13-03 | Concluído | Plano oficial versionado por obra/data e comparação com revisão efetiva ou histórica do Diário. Minutos-pessoa, união dos intervalos, atraso de início, marcos com evidência em revisão fechada e motivos do Diário. Cobertura ausente ou parcial explícita. Alçada, `202`, isolamento e contratos validados. V99 validada em PostgreSQL descartável e OpenAPI exportado. [Integração](FRONTEND-API-ENDPOINTS.md#252-comparação-do-diário-com-o-plano-f13-03). | F13-01, F13-02 | Sol xhigh |
 | F13-04 | Concluído | [Especificação de mão de obra e conciliação](SDD-MVP-Gestao-Financeira.md#base-gerencial-de-mão-de-obra-e-conciliação-f13-04) define taxa, competência, moeda, ajustes, evidência e atribuição. Casos sintéticos conferem coincidência integral, parcial e incerta, resíduo e estorno. A origem autorizada de folha permanece dependência da futura base efetiva. | F12-05, F06-02, F06-07/F06-09 para caixa, F10-01, SDD §5.7.2 | Sol ultra |
 | F13-05 | Concluído | [Resultado gerencial registrado](FRONTEND-API-ENDPOINTS.md#253-resultado-gerencial-do-diário-f13-05) por obra, contrato e serviço em uma moeda por consulta. Previsto e caixa usam suas próprias datas, deduplicam tributos por origem e preservam a atribuição comprovada. Validados isolamento, segregação financeira, estornos, moeda e resíduos. V100 validada em PostgreSQL descartável. A base de custo efetivo de folha depende de fonte conciliável. | F13-04 e recortes de faturamento, resultado previsto e caixa da Fase 6 | Sol ultra |
+| F13-06 | Implementado em 22/12/2026, não publicado | Diário como prova: causa, responsável, impacto informado e horário do aparelho (V148), permissão `WORK_DIARY.EXPORT` e PDF emitido com conferência pública (V149). Números de migration provisórios até a entrada na `main`. [Contrato](FRONTEND-API-ENDPOINTS.md#pdf-verificável-do-período-e-classificação-da-ocorrência). |
 
 **Ordem do Diário.** Refinar os contratos de identidade, participação e autorização (F12-01/F12-02/F12-04/F13-01), validar o apontamento comum (F12-05/F12-09) e entregar o registro operacional (F13-02), seguido da comparação versionada (F13-03). A apuração gerencial (F13-04/F13-05) tem dependências próprias e não bloqueia o Diário operacional.
 
@@ -479,6 +480,7 @@ Lotação por obra, autorização e apontamentos da Fase 12 também atendem à [
 | FRONT-F13-05 — horas no diário | F12-05 e F13-02 |
 | FRONT-F13-06 — cronograma | F13-03 |
 | FRONT-F13-07 — apuração gerencial | F13-04 e F13-05 |
+| FRONT-F13-11 e FRONT-F13-12 — prova e uso sem internet | F13-06 |
 
 As projeções de vínculos, lotações, concessões e operações efetivas estão publicadas no OpenAPI exportado para integração de FRONT-F13-02 a FRONT-F13-05. [Consultas de administração e acesso por obra](FRONTEND-API-ENDPOINTS.md#251-diário-de-obra-f13-02).
 
