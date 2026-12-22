@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 @Service
@@ -63,6 +64,12 @@ public class AccessAuthorizationService {
     @Transactional(readOnly = true)
     public boolean hasPermission(AccessModule module, AccessAction action) {
         return activeActionsForCurrentTenant(module).contains(action);
+    }
+
+    /** Mesma regra da sessão, para rotinas sem usuário conectado (ex.: envio de avisos). */
+    @Transactional(readOnly = true)
+    public boolean userHasPermission(UUID companyId, UUID userId, AccessModule module, AccessAction action) {
+        return activeActions(new TenantContext(userId, companyId), module).contains(action);
     }
 
     private Set<AccessAction> activeActionsForCurrentTenant(AccessModule module) {

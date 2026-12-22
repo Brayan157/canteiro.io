@@ -1357,3 +1357,7 @@ Sem rota, campo ou migration nova. O texto de `detail` destes motivos já é par
 
 - Cadastros antigos continuam editáveis: idade e documento do fornecedor só são conferidos quando mudam.
 - Quem tem `WORKFORCE.MANAGE_USERS` já registra a admissão ao cadastrar o funcionário. Nos demais casos, a lotação em obra registra a admissão pela data do cadastro, se ela não for posterior ao início da lotação.
+
+## Avisos por pessoa — 22/12/2026
+
+Lista, contagem, leitura e escolha de e-mail da própria pessoa em `/api/v1/company/notices`. Depende da V147 e de `USER_NOTICES_COMPANIES`. [Contrato, destinatários e rotina](FRONTEND-USER-NOTICES.md).
