@@ -296,6 +296,7 @@ class AuditUndoApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(jsonPath("$.document").value("11222333000181"));
         send(manager, HttpMethod.GET, AUDIT + "?entityType=FinalCustomer", null)
                 .andExpect(jsonPath("$.items[0].undoReason").value("Alterado por engano"))
+                .andExpect(jsonPath("$.items[0].origin").value("approval"))
                 .andExpect(jsonPath("$.items[?(@.id == '" + event + "')].undoStatus").value("UNDONE"));
     }
 
