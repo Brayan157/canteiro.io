@@ -277,7 +277,7 @@ class AuditEventApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(jsonPath("$.items[?(@.action == 'LOGIN_FAILED')].summary").value(org.hamcrest.Matchers.contains(
                         "Tentativa de entrada recusada na conta de Bruno Acesso (senha incorreta).")))
                 .andExpect(jsonPath("$.items[?(@.action == 'ACCESS_DENIED')].summary").value(org.hamcrest.Matchers.contains(
-                        "Bruno Acesso tentou uma ação sem permissão (POST /api/v1/company/access/roles).")))
+                        "Bruno Acesso tentou incluir um papel, mas não tem permissão.")))
                 .andExpect(jsonPath("$.items[?(@.action == 'LOGOUT')].summary").value(org.hamcrest.Matchers.contains("Bruno Acesso saiu do sistema.")))
                 .andExpect(jsonPath("$.items[*].metadata.ip").doesNotExist());
 
@@ -328,7 +328,7 @@ class AuditEventApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(jsonPath("$.totalItems").value(2))
                 .andExpect(jsonPath("$.items[*].actorDisplayName").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("Carla Compras"))))
                 .andExpect(jsonPath("$.items[*].summary").value(org.hamcrest.Matchers.hasItem(
-                        "Carla Compras tentou uma ação sem permissão (POST /api/v1/company/access/roles).")));
+                        "Carla Compras tentou incluir um papel, mas não tem permissão.")));
         mockMvc.perform(get("/api/v1/company/audit-events").with(ownerAuth).param("module", "USERS").param("action", "UPDATE"))
                 .andExpect(jsonPath("$.items[?(@.actorDisplayName == 'Diego Dono')]").isNotEmpty());
         mockMvc.perform(get("/api/v1/company/access/users").with(ownerAuth))
