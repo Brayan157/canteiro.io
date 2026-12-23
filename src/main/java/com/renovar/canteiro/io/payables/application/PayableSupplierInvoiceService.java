@@ -162,7 +162,7 @@ public class PayableSupplierInvoiceService {
         if (bytes.length == 0 || bytes.length > MAX_BYTES || filename == null
                 || !filename.toLowerCase(Locale.ROOT).endsWith(".xml")
                 || !("application/xml".equalsIgnoreCase(contentType) || "text/xml".equalsIgnoreCase(contentType))) {
-            throw new IllegalArgumentException("NF-e requires an XML attachment up to 10 MiB");
+            throw new IllegalArgumentException("Envie o XML da NF-e, com até 10 MB.");
         }
     }
 
@@ -176,7 +176,7 @@ public class PayableSupplierInvoiceService {
 
     private static ApiException conflict(String reason) {
         return new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                "Supplier invoice cannot be linked to this payable group", List.of(), reason);
+                "Esta nota do fornecedor não combina com a conta a pagar.", List.of(), reason);
     }
 
     private static TenantResourceNotFoundException missing() {

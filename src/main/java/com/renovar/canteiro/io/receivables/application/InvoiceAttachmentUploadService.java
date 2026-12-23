@@ -94,7 +94,7 @@ public class InvoiceAttachmentUploadService {
 
     private ApiException pdfRequired() {
         return new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.VALIDATION_FAILED,
-                "New invoice attachments require a PDF file.", List.of(), "INVOICE_ATTACHMENT_PDF_REQUIRED");
+                "O anexo da nota precisa ser um PDF.", List.of(), "INVOICE_ATTACHMENT_PDF_REQUIRED");
     }
 
     private String sanitizeFilename(String value) {

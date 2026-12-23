@@ -92,7 +92,7 @@ public class InvoiceXmlFiscalSnapshotController {
         String mime = file.getContentType();
         if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".xml")
                 || !("application/xml".equals(mime) || "text/xml".equals(mime))) {
-            throw new IllegalArgumentException("XML filename and MIME must match");
+            throw new IllegalArgumentException("O arquivo enviado não é um XML.");
         }
         byte[] bytes;
         try (var input = file.getInputStream()) {
@@ -103,7 +103,7 @@ public class InvoiceXmlFiscalSnapshotController {
     }
 
     private ApiException xmlTooLarge() {
-        return new ApiException(HttpStatus.CONTENT_TOO_LARGE, ErrorCode.VALIDATION_FAILED, "XML exceeds the 10 MiB limit");
+        return new ApiException(HttpStatus.CONTENT_TOO_LARGE, ErrorCode.VALIDATION_FAILED, "O XML passa de 10 MB.");
     }
 
     private ResponseEntity<InvoiceXmlFiscalSnapshotResponse> response(PreserveInvoiceXmlFiscalSnapshotUseCase.View view) {

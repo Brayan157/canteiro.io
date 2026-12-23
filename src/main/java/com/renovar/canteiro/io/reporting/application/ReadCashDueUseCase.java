@@ -64,7 +64,7 @@ public class ReadCashDueUseCase {
             works.findByIdAndCompanyId(workId, companyId).orElseThrow(() -> new TenantResourceNotFoundException("Work"));
         }
         if (horizonDays < 1 || horizonDays > MAX_HORIZON_DAYS) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "horizonDays must be between 1 and 365.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "O período precisa ter de 1 a 365 dias.");
         }
         Instant calculatedAt = clock.instant();
         LocalDate asOf = calendar.dateOf(companyId, calculatedAt);

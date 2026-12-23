@@ -86,7 +86,7 @@ public class CalculatedTaxObligationService {
                 return new Result(new TaxObligationCreationResult(tax, payables.findByTaxObligationIdAndCompanyId(tax.getId(), company).orElse(null), null, ChangeAuthorizationMode.DIRECT), op.calculation(), true);
             }
             var request = requests.findByIdAndCompanyId(op.requestId(), company).orElseThrow();
-            if (request.getStatus() != ChangeRequestStatus.PENDING) throw new IllegalStateException("Tax proposal was decided; use a new operation ID");
+            if (request.getStatus() != ChangeRequestStatus.PENDING) throw new IllegalStateException("Esta solicitação de imposto já foi decidida. Recarregue a página.");
             return new Result(new TaxObligationCreationResult(null, null, request, ChangeAuthorizationMode.REQUEST_APPROVAL), null, true);
         }
         taxes.validate(command.legacy(), company);

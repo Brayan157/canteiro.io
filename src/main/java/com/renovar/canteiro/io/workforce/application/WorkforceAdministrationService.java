@@ -58,7 +58,7 @@ public class WorkforceAdministrationService {
                                                                      int offset, int limit) {
         UUID company = requireManager(AccessAction.MANAGE_USERS).companyId();
         if (from.isAfter(through)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "Use an ordered assignment period");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "A data final precisa ser igual ou posterior à inicial.");
         }
         return workforce.listAssignments(company, work, from, through, offset, limit);
     }
@@ -154,11 +154,17 @@ public class WorkforceAdministrationService {
                 .orElseThrow(WorkforceAdministrationService::notFound);
         lockEmployee(companyId, current.employeeId());
         requireDates(current.startedOn(), endedOn);
-        if (endedOn == null || workforce.hasAssignmentAfter(companyId, employmentId, endedOn)
-                || workforce.hasRecordedTimeAfter(companyId, employmentId, null, endedOn)
-                || periods.preventsEnding(companyId, employmentId, endedOn)
-                || !workforce.endEmployment(companyId, employmentId, endedOn, expectedVersion)) {
-            throw conflict("O vínculo tem alocação ou período nessas datas, já terminou ou foi alterado por outra pessoa.");
+        if (endedOn != null && workforce.hasAssignmentAfter(companyId, employmentId, endedOn)) {
+            throw conflict("O funcionário ainda está na equipe de uma obra nessa data. Registre a saída dele na Equipe da obra antes de desligar.");
+        }
+        if (endedOn != null && workforce.hasRecordedTimeAfter(companyId, employmentId, null, endedOn)) {
+            throw conflict("O Diário de Obra tem horas deste funcionário depois dessa data. Confira a data do desligamento ou corrija o Diário.");
+        }
+        if (endedOn != null && periods.preventsEnding(companyId, employmentId, endedOn)) {
+            throw conflict("Há férias ou aviso prévio registrados depois dessa data. Corrija ou cancele o período antes de desligar.");
+        }
+        if (endedOn == null || !workforce.endEmployment(companyId, employmentId, endedOn, expectedVersion)) {
+            throw conflict("O vínculo já terminou ou foi alterado por outra pessoa. Recarregue a página.");
         }
         audit.recordDirectAction(AuditModule.EMPLOYEES, AuditAction.UPDATE, "EmployeeEmployment", employmentId,
                 Map.of("version", expectedVersion), Map.of("version", expectedVersion + 1), null);

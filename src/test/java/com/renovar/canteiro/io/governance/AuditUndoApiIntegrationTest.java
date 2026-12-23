@@ -134,7 +134,7 @@ class AuditUndoApiIntegrationTest extends AbstractPostgresIntegrationTest {
         send(manager, HttpMethod.GET, contacts, null).andExpect(jsonPath("$[0].name").value("Ana"))
                 .andExpect(jsonPath("$[0].phone").value("11999990000")).andExpect(jsonPath("$[0].primaryContact").value(true));
         send(manager, HttpMethod.GET, AUDIT + "?entityType=FinalCustomerContact", null)
-                .andExpect(jsonPath("$.items[0].entityDisplayName").value("Contato do cliente Cliente"));
+                .andExpect(jsonPath("$.items[0].entityDisplayName").value("Contato Ana do cliente Cliente"));
 
         // Trocar o principal tira a posição de Ana; desfazer devolve.
         send(manager, HttpMethod.POST, contacts, "{\"name\":\"Bia\",\"email\":\"bia@example.com\",\"primaryContact\":false}").andExpect(status().isCreated());

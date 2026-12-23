@@ -24,10 +24,10 @@ public record ContractFilter(
         LocalDate completedTo
 ) {
     public ContractFilter {
-        validateRange(startedFrom, startedTo, "startedFrom must not be after startedTo");
+        validateRange(startedFrom, startedTo, "A data final precisa ser igual ou posterior à inicial.");
         validateRange(expectedCompletionFrom, expectedCompletionTo,
-                "expectedCompletionFrom must not be after expectedCompletionTo");
-        validateRange(completedFrom, completedTo, "completedFrom must not be after completedTo");
+                "A data final precisa ser igual ou posterior à inicial.");
+        validateRange(completedFrom, completedTo, "A data final precisa ser igual ou posterior à inicial.");
     }
 
     public String normalizedName() { return normalize(name); }

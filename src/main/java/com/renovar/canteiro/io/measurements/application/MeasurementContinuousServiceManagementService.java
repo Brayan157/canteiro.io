@@ -76,7 +76,7 @@ public class MeasurementContinuousServiceManagementService {
         UUID company=company(); continuity.lockMeasurement(company,mid);
         Measurement m=measurement(company,mid); writable(m);
         MeasurementContinuousService existing=service(company,mid,sid);
-        if(existing.lockVersion()!=expectedVersion) conflict("Service destination changed; reload the measurement");
+        if(existing.lockVersion()!=expectedVersion) conflict("O destino do serviço mudou. Recarregue a medição.");
         validateDestination(company,m,action,target);
         immutableDestination(company,mid,existing,action,target);
         ChangeAuthorizationMode mode=auth.requireChangeAuthorization(AccessModule.MEASUREMENTS,ChangeOperation.UPDATE);

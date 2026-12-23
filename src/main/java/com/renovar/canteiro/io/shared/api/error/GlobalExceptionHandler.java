@@ -217,7 +217,11 @@ public class GlobalExceptionHandler {
     }
 
     private ProblemDetail problem(HttpStatus status, ErrorCode errorCode, String detail, HttpServletRequest request) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        String shown = UserFacingDetail.of(status, detail);
+        if (!shown.equals(detail)) {
+            LOGGER.info("Technical message replaced [correlationId={}]: {}", CorrelationIdFilter.getCorrelationId(request), detail);
+        }
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, shown);
         problem.setType(URI.create("urn:canteiro:problem:" + errorCode.name().toLowerCase()));
         problem.setTitle(errorCode.name());
         problem.setProperty("code", errorCode.name());

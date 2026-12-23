@@ -80,11 +80,20 @@ public class PayableCatalogService {
     }
     /** Volta o fornecedor a um estado anterior, inclusive de inativo para ativo. */
     @Transactional public Result restoreSupplier(UUID id,Map<String,Object> target,String justification){
-        Supplier current=requireSupplier(company(),id);Supplier proposed=restored(current,target);
+        return restore(requireSupplier(company(),id),target,justification);
+    }
+    @Transactional public Result reactivateSupplier(UUID id,long expectedVersion,String justification){
+        Supplier current=requireSupplier(company(),id);requireVersion(expectedVersion,current.version());
+        if(current.active())throw new IllegalStateException("Este fornecedor já está ativo.");
+        var target=SupplierUndoHandler.state(current);target.put("active",true);
+        return restore(current,target,PayableCatalogValues.text(justification,1000,false));
+    }
+    private Result restore(Supplier current,Map<String,Object> target,String justification){
+        Supplier proposed=restored(current,target);
         var operation=SupplierUndoHandler.operation(current.active(),proposed.active());
         if(authorization.requireChangeAuthorization(AccessModule.PAYABLES,operation)==ChangeAuthorizationMode.REQUEST_APPROVAL){
             var data=supplierProposal(proposed);data.put("restore",true);
-            return pending(AuditModule.PAYABLES,"Supplier",id,current.version(),operation,supplierAudit(current),data,justification);
+            return pending(AuditModule.PAYABLES,"Supplier",current.id(),current.version(),operation,supplierAudit(current),data,justification);
         }
         return saveSupplier(current,proposed,"direct",null);
     }
@@ -173,7 +182,7 @@ public class PayableCatalogService {
     private UUID company(){return tenants.requireCurrentTenant().companyId();}
     private Supplier requireSupplier(UUID company,UUID id){return suppliers.find(company,id).orElseThrow(()->new TenantResourceNotFoundException("Supplier"));}
     private FinancialCategory requireCategory(UUID company,UUID id){return categories.find(company,id).orElseThrow(()->new TenantResourceNotFoundException("Financial category"));}
-    private void requireVersion(long expected,long current){if(expected<0)throw new IllegalArgumentException("Versão inválida.");if(expected!=current)throw new IllegalStateException("Catalog record changed; reload its current version");}
+    private void requireVersion(long expected,long current){if(expected<0)throw new IllegalArgumentException("Versão inválida.");if(expected!=current)throw new IllegalStateException("O cadastro mudou. Recarregue a página e confira antes de enviar de novo.");}
     private Pageable ordered(Pageable page){
         if(page.getOffset()>Integer.MAX_VALUE)throw new IllegalArgumentException("Página muito alta.");
         var sort=page.getSort().isSorted()?page.getSort():Sort.by("name");

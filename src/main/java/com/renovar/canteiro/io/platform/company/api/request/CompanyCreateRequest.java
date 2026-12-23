@@ -5,22 +5,22 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record CompanyCreateRequest(
-        @NotBlank(message = "Corporate name is required")
-        @Size(max = 255, message = "Corporate name must be less than 255 characters")
+        @NotBlank(message = "Informe a razão social.")
+        @Size(max = 255, message = "A razão social aceita até 255 caracteres.")
         String corporateName,
-        @Size(max = 255, message = "Trade name must be less than 255 characters")
+        @Size(max = 255, message = "O nome fantasia aceita até 255 caracteres.")
         String tradeName,
-        @NotBlank(message = "Document is required")
-        @Size(max = 20, message = "Document must be less than 20 characters")
+        @NotBlank(message = "Informe o CNPJ ou CPF.")
+        @Size(max = 20, message = "O documento aceita até 20 caracteres.")
         String document,
-        @NotBlank(message = "Email is required")
-        @Email(message = "Email must be valid")
+        @NotBlank(message = "Informe o e-mail.")
+        @Email(message = "Informe um e-mail válido.")
         String email,
-        @Size(max = 20, message = "Phone must be less than 20 characters")
+        @Size(max = 20, message = "O telefone aceita até 20 caracteres.")
         String phone,
-        @Size(max = 255, message = "Address must be less than 255 characters")
+        @Size(max = 255, message = "O endereço aceita até 255 caracteres.")
         String address,
-        @Size(max = 255, message = "Logo must be less than 255 characters")
+        @Size(max = 255, message = "O logo aceita até 255 caracteres.")
         String logo
 ) {
 }

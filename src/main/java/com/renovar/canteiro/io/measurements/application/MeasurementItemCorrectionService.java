@@ -319,7 +319,7 @@ public class MeasurementItemCorrectionService {
     }
     private void preview(String field, BigDecimal proposed, BigDecimal official, int scale) {
         if (proposed != null && proposed.setScale(scale).compareTo(official.setScale(scale)) != 0)
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, field + " does not match the official backend calculation");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, "O valor calculado na tela é diferente do valor oficial. Recarregue a medição e confira.");
     }
     private void conflict(String message) { throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION, message); }
     private Map<String, Object> baseProposal(UUID measurementId, UUID versionId, UUID itemId) {

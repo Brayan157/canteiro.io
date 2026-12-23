@@ -395,6 +395,9 @@ class UserNoticeIntegrationTest extends AbstractPostgresIntegrationTest {
             assertThat(item.get("contractId").isNull()).isEqualTo(!invoice);
         }
 
+        jdbc.update("UPDATE billing_installment SET reference = NULL WHERE company_id = ?", company);
+        assertThat(inbox(owner).get("items").toString()).contains("vence em 20/01/2027");
+
         UUID invoice = invoice(origin);
         assertThat(kinds(owner)).doesNotContain("INVOICE_MISSING");
         jdbc.update("UPDATE invoice SET status = 'CANCELLED' WHERE id = ?", invoice);

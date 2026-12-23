@@ -57,7 +57,7 @@ public class PayableSupplierInvoiceController {
     public ResponseEntity<SupplierInvoiceResponse> upload(@PathVariable UUID financialGroupId,
             @Parameter(schema = @Schema(type = "string", format = "binary")) @RequestParam MultipartFile file) throws IOException {
         if (file.getSize() > PayableSupplierInvoiceService.MAX_BYTES) {
-            throw new IllegalArgumentException("NF-e attachment exceeds 10 MiB");
+            throw new IllegalArgumentException("O arquivo da NF-e passa de 10 MB.");
         }
         var result = service.upload(financialGroupId, file.getOriginalFilename(), file.getContentType(), file.getBytes());
         return ResponseEntity.status(result.created() ? 201 : 200).cacheControl(CacheControl.noStore())

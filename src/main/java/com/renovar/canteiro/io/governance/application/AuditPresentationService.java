@@ -30,6 +30,8 @@ public class AuditPresentationService {
     private final EmployeeRepository employeeRepository;
     private final RoleRepository roleRepository;
     private final FinalCustomerRepository finalCustomerRepository;
+    private final com.renovar.canteiro.io.customers.domain.FinalCustomerContactRepository customerContactRepository;
+    private final com.renovar.canteiro.io.customers.domain.FinalCustomerAddressRepository customerAddressRepository;
     private final com.renovar.canteiro.io.payables.domain.SupplierRepository supplierRepository;
     private final com.renovar.canteiro.io.payables.domain.FinancialCategoryRepository categoryRepository;
     private final com.renovar.canteiro.io.payables.domain.PayableRepository payableRepository;
@@ -79,7 +81,10 @@ public class AuditPresentationService {
             return denied(actor, event.getMetadata().values(), stored.origin());
         }
         String name = stored.entityDisplayName();
-        if (name == null || HISTORICAL.equals(name)) {
+        String recorded = recordedName(event);
+        if (recorded != null) {
+            name = recorded;
+        } else if (name == null || HISTORICAL.equals(name)) {
             name = recoverEntityName(event, name);
         }
         if (java.util.Objects.equals(actor, stored.actorDisplayName()) && java.util.Objects.equals(name, stored.entityDisplayName())) {
@@ -118,8 +123,25 @@ public class AuditPresentationService {
                 }
                 yield current;
             }
-            default -> fallback;
+            default -> {
+                String label = type == null ? HISTORICAL : safeType(type);
+                yield HISTORICAL.equals(label) ? fallback : label;
+            }
         };
+    }
+
+    /** Almoxarifado e EPI guardam o próprio nome no registro da alteração. */
+    private String recordedName(AuditEvent event) {
+        String label = "Warehouse".equals(event.getEntityType()) ? "Almoxarifado" : "PpeItem".equals(event.getEntityType()) ? "EPI" : null;
+        if (label == null) return null;
+        String name = payloadName(event.getAfterData());
+        if (name == null) name = payloadName(event.getBeforeData());
+        if (name == null) return null;
+        return name.toLowerCase(java.util.Locale.ROOT).startsWith(label.toLowerCase(java.util.Locale.ROOT)) ? name : label + " " + name;
+    }
+
+    private String payloadName(com.renovar.canteiro.io.governance.domain.AuditPayload payload) {
+        return payload != null && payload.values().get("name") instanceof String name ? safeDisplayName(name, null) : null;
     }
 
     /**
@@ -194,7 +216,10 @@ public class AuditPresentationService {
         }
         if (("FinalCustomerContact".equals(type) || "FinalCustomerAddress".equals(type)) && companyId != null
                 && metadata != null && uuid(metadata.get("customerId")) != null) {
-            String label = "FinalCustomerContact".equals(type) ? "Contato do cliente" : "Endereço do cliente";
+            String own = safeDisplayName(id == null ? null : "FinalCustomerContact".equals(type)
+                    ? customerContactRepository.findByIdAndCompanyId(id, companyId).map(contact -> contact.getName()).orElse(null)
+                    : customerAddressRepository.findByIdAndCompanyId(id, companyId).map(address -> address.getLabel()).orElse(null), null);
+            String label = ("FinalCustomerContact".equals(type) ? "Contato" : "Endereço") + (own == null ? "" : " " + own) + " do cliente";
             return finalCustomerRepository.findByIdAndCompanyId(uuid(metadata.get("customerId")), companyId)
                     .map(customer -> new EntityLabel(label + " " + safeDisplayName(customer.getName(), ""), null))
                     .orElse(new EntityLabel(label, null));
@@ -293,7 +318,15 @@ public class AuditPresentationService {
     private String origin(Map<String,Object> metadata, AuditActorType type) { if (type == AuditActorType.SYSTEM) return "system"; Object value=metadata.get("origin"); return value instanceof String s && s.contains("approv") ? "approval" : type == AuditActorType.PLATFORM_USER ? "support" : "direct"; }
     private String correlationId(Map<String,Object> metadata) { Object value=metadata.get("correlationId"); return value instanceof String s ? safe(s, null) : null; }
     private UUID uuid(Object value) { try { return value instanceof String s ? UUID.fromString(s) : null; } catch (IllegalArgumentException ignored) { return null; } }
-    private String safeType(String type) { return switch (type) { case "EmployeeAddress" -> "Endereço principal do funcionário"; case "EmployeePaymentAccount" -> "Referência de pagamento do funcionário"; case "Invoice" -> "Nota fiscal"; case "Receivable" -> "Conta a receber"; case "Measurement" -> "Medição"; case "Warehouse" -> "Almoxarifado"; case "PpeItem" -> "Cadastro de EPI"; case "PpePurchase" -> "Compra de EPI"; case "PpeStockCount" -> "Contagem de estoque de EPI"; case "ContractAuthorizedTomador" -> "Empresa autorizada a receber NF do contrato"; default -> HISTORICAL; }; }
+    private String safeType(String type) { return switch (type) { case "EmployeeAddress" -> "Endereço principal do funcionário"; case "EmployeePaymentAccount" -> "Referência de pagamento do funcionário"; case "Invoice" -> "Nota fiscal"; case "Receivable" -> "Conta a receber"; case "Measurement" -> "Medição"; case "Warehouse" -> "Almoxarifado"; case "PpeItem" -> "Cadastro de EPI"; case "PpePurchase" -> "Compra de EPI"; case "PpeStockCount" -> "Contagem de estoque de EPI"; case "ContractAuthorizedTomador" -> "Empresa autorizada a receber NF do contrato";
+            case "WorkDiary" -> "Diário de Obra"; case "WorkDiaryPlan" -> "Planejamento do Diário"; case "WorkDiaryReport" -> "PDF do Diário"; case "WorkDiaryZone" -> "Fuso horário do Diário"; case "DiaryPhoto" -> "Foto do Diário";
+            case "WorkAccessGrant" -> "Permissão na equipe da obra"; case "WorkAssignment" -> "Lotação na obra"; case "EmployeeEmployment" -> "Vínculo de trabalho"; case "EmploymentPeriod" -> "Férias ou aviso prévio"; case "EmploymentPeriodDocument" -> "Documento de férias ou aviso prévio";
+            case "EmployeeComplianceRecord" -> "Curso ou exame"; case "TrainingCertificate" -> "Certificado de curso"; case "OccupationalExamAttachment" -> "Anexo de exame";
+            case "ContractService" -> "Serviço do contrato"; case "ContractDiscount" -> "Desconto do contrato"; case "ContractServiceDiscount" -> "Desconto do serviço"; case "ContractDocument" -> "Documento do contrato";
+            case "MeasurementWorkflow" -> "Andamento da medição"; case "MeasurementItem", "MeasurementItemInsertion", "MeasurementItemService" -> "Item da medição"; case "MeasurementItemReorder" -> "Ordem dos itens da medição"; case "MeasurementVersion" -> "Versão da medição"; case "MeasurementRevision", "MeasurementItemCorrectiveRevision" -> "Revisão da medição"; case "MeasurementDiscount" -> "Desconto da medição"; case "MeasurementDocument" -> "Documento da medição"; case "MeasurementAccumulatedReport" -> "Relatório da medição"; case "MeasurementContinuousService" -> "Serviço da medição"; case "MeasurementServiceDestination" -> "Destino do serviço no contrato"; case "MeasurementContractComposition", "MeasurementCompositionReversal" -> "Medição somada ao contrato";
+            case "BillingInstallment" -> "Cobrança"; case "BillingAllocation" -> "Serviço da cobrança"; case "InvoiceItem" -> "Item da nota fiscal"; case "InvoiceAttachment" -> "Anexo da nota fiscal"; case "TaxObligation" -> "Imposto da nota fiscal";
+            case "ReceivableSettlement" -> "Recebimento"; case "ReceivableSettlementAttachment" -> "Comprovante de recebimento"; case "ReceivableCredit" -> "Crédito do cliente"; case "ReceivableRenegotiation" -> "Renegociação"; case "PayableSettlement" -> "Pagamento"; case "PayableSupplierInvoice" -> "Nota do fornecedor"; case "CompanyBankAccount" -> "Conta bancária da empresa";
+            case "PlatformCharge" -> "Mensalidade"; case "PlatformChargeNotice" -> "Aviso de mensalidade"; case "Subscription", "CompanySubscriptionAccess", "SubscriptionServiceRequest" -> "Assinatura"; case "SubscriptionPriceAdjustment" -> "Reajuste da assinatura"; case "CourtesyLicense" -> "Limite de acessos da cortesia"; case "PaymentGatewayEvent" -> "Aviso do meio de pagamento"; default -> HISTORICAL; }; }
     private String safe(String value, String fallback) { if (value == null || value.isBlank()) return fallback; String clean=value.replaceAll("[\\p{Cntrl}]", " ").trim(); return clean.length() > 160 ? clean.substring(0,160) : clean; }
     private record EntityLabel(String name, String reference) { }
 }

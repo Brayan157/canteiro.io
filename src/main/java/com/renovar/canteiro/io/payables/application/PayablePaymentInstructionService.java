@@ -156,10 +156,10 @@ public class PayablePaymentInstructionService {
     private String context(UUID payable){return company()+"/"+payable;}
     private void requireSensitive(){authorization.requirePermission(AccessModule.PAYABLES,AccessAction.READ);authorization.requirePermission(AccessModule.PAYABLES,AccessAction.VIEW_PAYMENT_DETAILS);}
     private void requireMutable(Payable value){if(value.getStatus()!=PayableStatus.OPEN&&value.getStatus()!=PayableStatus.OVERDUE
-            &&value.getStatus()!=PayableStatus.PARTIALLY_PAID)throw new IllegalStateException("Payment instructions require an open payable");}
+            &&value.getStatus()!=PayableStatus.PARTIALLY_PAID)throw new IllegalStateException("Só conta em aberto pode ter dados de pagamento.");}
     private void requireVersion(long expected,PayablePaymentInstruction current){
         if(expected<0)throw new IllegalArgumentException("expectedVersion must be non-negative");
-        if(expected!=(current==null?0:current.version()))throw new IllegalStateException("Payment instructions changed; reload their current version");
+        if(expected!=(current==null?0:current.version()))throw new IllegalStateException("Os dados de pagamento mudaram. Recarregue a página.");
     }
     private void validatePdf(String name,String mime,byte[] bytes){
         if(name==null||!name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")||!"application/pdf".equals(mime)

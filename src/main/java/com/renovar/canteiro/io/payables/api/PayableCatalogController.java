@@ -5,6 +5,7 @@ import com.renovar.canteiro.io.payables.application.PayableCatalogService;
 import com.renovar.canteiro.io.payables.domain.FinancialCategoryType;
 import com.renovar.canteiro.io.payables.api.PayableCatalogRequests.SupplierCreateRequest;
 import com.renovar.canteiro.io.payables.api.PayableCatalogRequests.SupplierUpdateRequest;
+import com.renovar.canteiro.io.payables.api.PayableCatalogRequests.SupplierReactivateRequest;
 import com.renovar.canteiro.io.payables.api.PayableCatalogRequests.FinancialCategoryCreateRequest;
 import com.renovar.canteiro.io.payables.api.PayableCatalogRequests.FinancialCategoryUpdateRequest;
 import com.renovar.canteiro.io.payables.api.PayableCatalogResponses.SupplierResponse;
@@ -70,6 +71,12 @@ public class PayableCatalogController {
     public ResponseEntity<SupplierChangeResponse> deleteSupplier(@PathVariable UUID id,@RequestParam long expectedVersion,@RequestParam(required=false) String justification){
         var result=catalog.changeSupplier(id,ChangeOperation.CANCEL,expectedVersion,null,null,justification);
         return result.changeRequest()==null?ResponseEntity.noContent().build():ResponseEntity.accepted().body(SupplierChangeResponse.from(result));
+    }
+    @PostMapping("/api/v1/company/suppliers/{id}/reactivate") @Operation(summary="Reactivates an inactive supplier with PAYABLES update authority",description="Keeps the registered data. expectedVersion is mandatory. An active supplier, a stale version or a document already used by another active supplier returns 409. 202 does not reactivate anything until approval.")
+    @ApiResponses({@ApiResponse(responseCode="200",useReturnTypeSchema=true),@ApiResponse(responseCode="202",useReturnTypeSchema=true)})
+    public ResponseEntity<SupplierChangeResponse> reactivateSupplier(@PathVariable UUID id,@Valid @RequestBody SupplierReactivateRequest r){
+        var result=catalog.reactivateSupplier(id,r.expectedVersion(),r.justification());
+        return ResponseEntity.status(result.changeRequest()==null?200:202).body(SupplierChangeResponse.from(result));
     }
     @GetMapping("/api/v1/company/financial-categories")
     @Operation(summary="Lists tenant expense classifications",description="Requires COSTS_EXPENSES.READ. Name is a literal case-insensitive fragment; optional type filter. Active defaults true; page >= 0; size 1..100 (default 20). Allowed sorts: name,createdAt,updatedAt; default name asc, ties id asc. Classification never selects WORK/COMPANY scope automatically.")

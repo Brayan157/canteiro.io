@@ -130,7 +130,7 @@ public class EmployeePrivateDetailsService {
         boolean replacingPixKey = !blank(request.pixKey());
         boolean replacingPixReceiver = !blank(request.pixReceiverName()) || !blank(request.pixReceiverCity());
         if (replacingPixReceiver && !replacingPixKey && account.getPixKeyCiphertext() == null) {
-            throw new IllegalArgumentException("Pix receiver details require a Pix key");
+            throw new IllegalArgumentException("Informe a chave Pix junto com os dados de quem recebe.");
         }
         if (replacingAccountCheckDigit && !replacingAccountNumber && account.getAccountNumberCiphertext() == null) {
             throw new IllegalArgumentException("O dígito da conta só vale com uma conta bancária.");
@@ -245,7 +245,7 @@ public class EmployeePrivateDetailsService {
             pixStaticQrCodeGenerator.validate(request.pixKey(), request.pixReceiverName(), request.pixReceiverCity());
         }
         if (blank(request.pixKey()) && (!blank(request.pixReceiverName()) || !blank(request.pixReceiverCity()))) {
-            throw new IllegalArgumentException("Pix receiver details require a Pix key");
+            throw new IllegalArgumentException("Informe a chave Pix junto com os dados de quem recebe.");
         }
     }
 

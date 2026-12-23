@@ -353,7 +353,7 @@ public class MeasurementManagementService {
     private void validatePreview(String field, BigDecimal preview, BigDecimal officialValue, int scale) {
         if (preview != null && preview.setScale(scale).compareTo(officialValue.setScale(scale)) != 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    field + " does not match the official backend calculation");
+                    "O valor calculado na tela é diferente do valor oficial. Recarregue a medição e confira.");
         }
     }
 

@@ -51,14 +51,14 @@ public class MeasurementSpreadsheetImportParser {
         }
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(content))) {
             if (workbook.getNumberOfSheets()>0 && workbook.getSheetAt(0).getSheetName().startsWith("Acumulado")) {
-                throw new IllegalArgumentException("The accumulated report is read-only; import the current DRAFT version spreadsheet instead");
+                throw new IllegalArgumentException("Este é o relatório acumulado, que não pode ser importado. Use a planilha da versão em rascunho.");
             }
             if (workbook.getNumberOfSheets() == 0) {
-                throw new IllegalArgumentException("Spreadsheet must contain the Medição sheet");
+                throw new IllegalArgumentException("A planilha precisa ter a aba Medição.");
             }
             Sheet sheet = workbook.getSheet("Medição");
             if (sheet == null) {
-                throw new IllegalArgumentException("Spreadsheet must contain a sheet named Medição");
+                throw new IllegalArgumentException("A planilha precisa ter a aba Medição.");
             }
             Map<String, Integer> columns = findColumns(sheet);
             List<MeasurementSpreadsheetImportRow> rows = new ArrayList<>();
@@ -74,7 +74,7 @@ public class MeasurementSpreadsheetImportParser {
                     continue;
                 }
                 if (++rowCount > MAX_ROWS) {
-                    errors.add(new MeasurementSpreadsheetImportLineError(index + 1, "row", "Spreadsheet exceeds 10000 item rows"));
+                    errors.add(new MeasurementSpreadsheetImportLineError(index + 1, "row", "A planilha passa de 10.000 linhas."));
                     break;
                 }
                 try {
@@ -168,7 +168,7 @@ public class MeasurementSpreadsheetImportParser {
         if (cell != null && cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) return date(row, 3);
         try { return LocalDate.parse(value(cell), java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu")
                 .withResolverStyle(java.time.format.ResolverStyle.STRICT)); }
-        catch (RuntimeException ex) { throw new IllegalArgumentException(DATE + ": must use DD/MM/YYYY"); }
+        catch (RuntimeException ex) { throw new IllegalArgumentException(DATE + ": use o formato DD/MM/AAAA"); }
     }
 
     private BigDecimal presentedDecimal(Cell cell, String field) {
@@ -179,7 +179,7 @@ public class MeasurementSpreadsheetImportParser {
         // Only the explicit report presentation grammar is accepted; never parse via double.
         text = text.replaceFirst("^(R\\$|US\\$|€)\\s*", "").replaceFirst("\\s+(kg/m²|kg/m|m²|m)$", "").trim();
         if (!text.matches("-?(?:[0-9]{1,3}(?:\\.[0-9]{3})*|[0-9]+)(?:,[0-9]{1,4})?"))
-            throw new IllegalArgumentException(field + ": invalid report decimal");
+            throw new IllegalArgumentException(field + ": número inválido");
         return new BigDecimal(text.replace(".", "").replace(',', '.'));
     }
 
@@ -225,7 +225,7 @@ public class MeasurementSpreadsheetImportParser {
     private String value(Cell cell) {
         if (cell == null || cell.getCellType() == CellType.BLANK) return "";
         if (cell.getCellType() == CellType.FORMULA) {
-            throw new IllegalArgumentException("formula: Editable spreadsheet cells must not contain formulas");
+            throw new IllegalArgumentException("formula: As células da planilha não podem ter fórmulas");
         }
         return new DataFormatter(Locale.ROOT).formatCellValue(cell).trim();
     }
@@ -235,14 +235,14 @@ public class MeasurementSpreadsheetImportParser {
         try {
             return UUID.fromString(value);
         } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException(field + ": must be a UUID from the exported spreadsheet");
+            throw new IllegalArgumentException(field + ": mantenha o código que veio na planilha exportada");
         }
     }
 
     private LocalDate date(Row row, int column) {
         Cell cell = row.getCell(column);
         if (cell == null || cell.getCellType() == CellType.BLANK) {
-            throw new IllegalArgumentException(DATE + ": is required");
+            throw new IllegalArgumentException(DATE + ": preenchimento obrigatório");
         }
         if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
             return cell.getDateCellValue().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
@@ -251,7 +251,7 @@ public class MeasurementSpreadsheetImportParser {
         try {
             return LocalDate.parse(text);
         } catch (RuntimeException ex) {
-            throw new IllegalArgumentException(DATE + ": must use YYYY-MM-DD");
+            throw new IllegalArgumentException(DATE + ": use o formato AAAA-MM-DD");
         }
     }
 
@@ -264,7 +264,7 @@ public class MeasurementSpreadsheetImportParser {
         try {
             return new BigDecimal(text);
         } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException(field + ": must be a decimal number");
+            throw new IllegalArgumentException(field + ": informe um número");
         }
     }
 
@@ -275,12 +275,12 @@ public class MeasurementSpreadsheetImportParser {
             case "kg/m²", "KILOGRAM_PER_SQUARE_METER" -> MeasurementChargeType.KILOGRAM_PER_SQUARE_METER;
             case "kg/metro linear", "KILOGRAM_PER_LINEAR_METER" -> MeasurementChargeType.KILOGRAM_PER_LINEAR_METER;
             case "Unidade", "UNIT" -> MeasurementChargeType.UNIT;
-            default -> throw new IllegalArgumentException(TYPE + ": unsupported measurement charge type");
+            default -> throw new IllegalArgumentException(TYPE + ": tipo de cobrança não reconhecido");
         };
     }
 
     private String required(String value, String field) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException(field + ": is required");
+        if (value == null || value.isBlank()) throw new IllegalArgumentException(field + ": preenchimento obrigatório");
         return value.trim();
     }
 

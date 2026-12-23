@@ -251,7 +251,7 @@ public class MeasurementItemInsertionService {
     private void preview(String field, BigDecimal proposed, BigDecimal official, int scale) {
         if (proposed != null && proposed.setScale(scale).compareTo(official.setScale(scale)) != 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    field + " does not match the official backend calculation");
+                    "O valor calculado na tela é diferente do valor oficial. Recarregue a medição e confira.");
         }
     }
 

@@ -28,7 +28,7 @@ Aliases de acesso continuam a ser URLs distintas para a mesma operação de neg�
 
 O primeiro recorte de privacidade operacional está em validação: a listagem de funcionários agora usa projeção mínima e não aceita filtros/ordenações documentais ou salariais. O perfil completo e a remuneração permanecem no detalhe autenticado. Consulte [o guia de integração e pendências](FRONTEND-PRIVACY-REMEDIATION.md) antes de adaptar telas ou persistir filtros.
 
-Cadastros da Fase 6 concluídos: `GET/POST /api/v1/company/suppliers`, `GET/PUT/DELETE /api/v1/company/suppliers/{id}` e rotas equivalentes em `/api/v1/company/financial-categories`. [Guia de fornecedores/categorias e snapshot F06-01](FRONTEND-PAYABLE-CATALOGS.md).
+Cadastros da Fase 6 concluídos: `GET/POST /api/v1/company/suppliers`, `GET/PUT/DELETE /api/v1/company/suppliers/{id}`, `POST /api/v1/company/suppliers/{id}/reactivate` (devolve o fornecedor inativo à lista) e rotas equivalentes em `/api/v1/company/financial-categories`. [Guia de fornecedores/categorias e snapshot F06-01](FRONTEND-PAYABLE-CATALOGS.md).
 
 Contas a pagar operacionais incluem criação, lista e detalhe com escopo WORK/COMPANY e moeda oficial. [Guia de títulos](FRONTEND-PAYABLES.md). O saldo oficial também é consultável em `GET /api/v1/company/payables/{payableId}/balance`. A subrota `/settlements` lista o histórico e registra pagamentos parciais/totais. `POST /settlements/{settlementId}/reversals` registra estorno integral vinculado. [Guia de baixas, estornos e aprovação](FRONTEND-PAYABLE-SETTLEMENTS.md).
 

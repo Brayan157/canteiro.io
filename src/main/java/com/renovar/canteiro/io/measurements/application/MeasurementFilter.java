@@ -20,7 +20,7 @@ public record MeasurementFilter(
     public MeasurementFilter {
         if (measuredOnFrom != null && measuredOnTo != null && measuredOnFrom.isAfter(measuredOnTo)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER,
-                    "measuredOnFrom must not be after measuredOnTo");
+                    "A data final precisa ser igual ou posterior à inicial.");
         }
     }
 

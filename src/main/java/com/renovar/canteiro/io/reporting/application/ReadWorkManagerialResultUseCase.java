@@ -125,7 +125,7 @@ public class ReadWorkManagerialResultUseCase {
                 return value;
             }
         }
-        throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "Use a positive decimal for referenceHourlyRate.");
+        throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "Informe um valor por hora maior que zero.");
     }
 
     private static boolean hasParentFacts(Scope root, UUID contract, UUID service, boolean projected) {
