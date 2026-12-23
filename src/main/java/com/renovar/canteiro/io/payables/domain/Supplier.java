@@ -24,7 +24,7 @@ public record Supplier(UUID id, UUID companyId, String name, String document, St
         return new Supplier(id,companyId,name,document,contactName,contactPhone,contactEmail,active,version,createdAt,updatedAt);
     }
     public Supplier deactivate() {requireActive();return new Supplier(id,companyId,name,document,contactName,contactPhone,contactEmail,false,version,createdAt,updatedAt);}
-    /** Desfazer da auditoria: única forma de um fornecedor inativo voltar. */
+    /** Reativação ou desfazer da auditoria: únicas formas de um fornecedor inativo voltar. */
     public Supplier restore(String name,String document,String contactName,String contactPhone,String contactEmail,boolean active){
         return new Supplier(id,companyId,name,document,contactName,contactPhone,contactEmail,active,version,createdAt,updatedAt);
     }

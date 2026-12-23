@@ -24,7 +24,7 @@ public enum CurrencyCode {
 
     public void requireSame(CurrencyCode other) {
         if (this != other) {
-            throw new IllegalStateException("Currencies must match; currency conversion is not supported");
+            throw new IllegalStateException("As moedas precisam ser iguais. O sistema não converte moeda.");
         }
     }
 }

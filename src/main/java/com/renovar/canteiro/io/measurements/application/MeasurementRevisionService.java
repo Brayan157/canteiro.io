@@ -15,6 +15,8 @@ import com.renovar.canteiro.io.governance.domain.ChangeRequest;
 import com.renovar.canteiro.io.governance.domain.ChangeRequestOperation;
 import com.renovar.canteiro.io.governance.domain.ChangeRequestSnapshot;
 import com.renovar.canteiro.io.measurements.domain.Measurement;
+import com.renovar.canteiro.io.measurements.domain.MeasurementDiscount;
+import com.renovar.canteiro.io.measurements.domain.MeasurementDiscountRepository;
 import com.renovar.canteiro.io.measurements.domain.MeasurementItem;
 import com.renovar.canteiro.io.measurements.domain.MeasurementItemRepository;
 import com.renovar.canteiro.io.measurements.domain.MeasurementRepository;
@@ -45,6 +47,7 @@ public class MeasurementRevisionService {
     private final MeasurementRepository measurementRepository;
     private final MeasurementVersionRepository measurementVersionRepository;
     private final MeasurementItemRepository measurementItemRepository;
+    private final MeasurementDiscountRepository measurementDiscountRepository;
     private final ChangeRequestService changeRequestService;
     private final AuditEventRecorder auditEventRecorder;
 
@@ -98,6 +101,9 @@ public class MeasurementRevisionService {
         List<MeasurementItem> revisionItems = latestVersion.getStatus() == MeasurementVersionStatus.REJECTED
                 ? copyActiveRejectedItems(companyId, latestVersion, revision)
                 : List.of();
+        if (latestVersion.getStatus() == MeasurementVersionStatus.REJECTED) {
+            copyDiscount(companyId, latestVersion, revision);
+        }
         auditEventRecorder.recordDirectAction(
                 AuditModule.MEASUREMENTS, AuditAction.UPDATE, "MeasurementRevision", persistedMeasurement.getId(),
                 beforeData, measurementAuditData(persistedMeasurement, revision),
@@ -139,6 +145,13 @@ public class MeasurementRevisionService {
                 .sorted(Comparator.comparingInt(MeasurementItem::getItemNumber))
                 .map(item -> measurementItemRepository.save(item.copyToRevision(revision.getId(), item.getId())))
                 .toList();
+    }
+
+    /** A correção parte da medição recusada, com o desconto que o cliente já conhecia. */
+    private void copyDiscount(UUID companyId, MeasurementVersion rejectedVersion, MeasurementVersion revision) {
+        measurementDiscountRepository.findByMeasurementVersionIdAndCompanyId(rejectedVersion.getId(), companyId)
+                .ifPresent(discount -> measurementDiscountRepository.save(MeasurementDiscount.create(companyId, revision.getId(),
+                        discount.getDiscountType(), discount.getDiscountValue())));
     }
 
     private Map<String, Object> measurementAuditData(Measurement measurement, MeasurementVersion version) {

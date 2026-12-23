@@ -153,6 +153,9 @@ class PpeApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 String.class, owner.company());
         assertTrue(audit.contains("Warehouse:CREATE:Almoxarifado"), audit);
         assertTrue(audit.contains("PpeItem:UPDATE:Cadastro de EPI"), audit);
+        String history = call(actor(owner.company(), Map.of(AccessModule.AUDIT, List.of(AccessAction.READ))), get("/api/v1/company/audit-events").param("size", "50"), null, 200).toString();
+        assertTrue(history.contains("\"Almoxarifado Central\""), history);
+        assertTrue(history.contains("\"EPI " + boot.path("name").asText() + "\""), history);
     }
 
     @Test

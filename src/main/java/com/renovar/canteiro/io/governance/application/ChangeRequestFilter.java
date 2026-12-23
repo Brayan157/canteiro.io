@@ -24,7 +24,7 @@ public record ChangeRequestFilter(
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     ErrorCode.INVALID_FILTER,
-                    "createdFrom must be on or before createdTo"
+                    "A data final precisa ser igual ou posterior à inicial."
             );
         }
     }
@@ -35,7 +35,7 @@ public record ChangeRequestFilter(
         }
         String normalized = value.replaceAll("[\\p{Cntrl}]", " ").trim();
         if (normalized.length() > 160) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "search must contain at most 160 characters");
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_FILTER, "A busca aceita até 160 caracteres.");
         }
         return normalized.isEmpty() ? null : normalized;
     }

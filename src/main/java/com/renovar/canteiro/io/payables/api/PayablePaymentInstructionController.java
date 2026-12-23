@@ -57,7 +57,7 @@ public class PayablePaymentInstructionController {
     public ResponseEntity<PayablePaymentInstructionChangeResponse> upload(@PathVariable UUID payableId,
             @Parameter(schema=@Schema(type="string",format="binary")) @RequestParam MultipartFile file,
             @RequestParam long expectedVersion,@RequestParam(required=false) String justification)throws IOException{
-        if(file.getSize()>10L*1024*1024)throw new IllegalArgumentException("PDF exceeds 10 MB");
+        if(file.getSize()>10L*1024*1024)throw new IllegalArgumentException("O PDF passa de 10 MB.");
         return result(service.uploadPdf(payableId,expectedVersion,file.getOriginalFilename(),file.getContentType(),file.getBytes(),justification));
     }
     @GetMapping(value="/boleto",produces=MediaType.APPLICATION_PDF_VALUE)

@@ -83,8 +83,8 @@ record ComplianceAttachmentContent(byte[] bytes, String contentType) {
     private static ApiException invalid(Kind kind) {
         String detail = switch (kind) {
             case ASO -> "Envie um PDF, JPEG ou PNG válido, dentro do tamanho aceito.";
-            case CERTIFICATE -> "A valid PDF certificate of up to ten pages is required";
-            case OCCUPATIONAL_EXAM -> "A valid PDF of up to ten pages is required";
+            case CERTIFICATE -> "Envie o certificado em PDF, com até dez páginas.";
+            case OCCUPATIONAL_EXAM -> "Envie um PDF válido, com até dez páginas.";
         };
         return new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BUSINESS_RULE_VIOLATION, detail);
     }

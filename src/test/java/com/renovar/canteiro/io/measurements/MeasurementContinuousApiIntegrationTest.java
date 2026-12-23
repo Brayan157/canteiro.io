@@ -269,6 +269,21 @@ class MeasurementContinuousApiIntegrationTest extends AbstractPostgresIntegratio
     }
 
     @Test
+    void refusesToSendAnEmptyMeasurementAndKeepsTheDiscountWhenARejectedOneIsRevised() throws Exception {
+        Fixture f=fixture(true);UUID mid=measurement(f,true),vid=version(f,mid),sid=service(f,mid,"Reboco","CREATE_NEW_SERVICE",null);
+        JsonNode refused=call(f,post(base(mid)+"/versions/"+vid+"/workflow"),Map.of("action","SEND"),409);
+        assertEquals("MEASUREMENT_WITHOUT_ITEMS",refused.path("reason").asText());
+        item(f,mid,vid,sid,1,"Parede","4.0000","25.00");
+        call(f,post(base(mid)+"/versions/"+vid+"/discount"),Map.of("discountType","PERCENTAGE","discountValue","10.00"),201);
+        workflow(f,mid,vid,"SEND",null);workflow(f,mid,vid,"AWAIT_EXTERNAL_ACCEPTANCE",null);
+        call(f,post(base(mid)+"/versions/"+vid+"/workflow"),Map.of("action","RECORD_EXTERNAL_ACCEPTANCE","externallyAccepted",false,
+            "externalAcceptanceOn","2026-10-11","externalAcceptanceNotes","Cliente pediu ajuste"),200);
+        UUID revised=revision(f,mid);
+        accept(f,mid,revised);
+        assertEquals("90.00",accumulated(f,mid).at("/acceptedTotals/netAmount").asText());
+    }
+
+    @Test
     void preventsAcceptedReductionUntilTheOriginalBillingIsCancelled() throws Exception {
         Fixture f=fixture(true);UUID mid=measurement(f,true),vid=version(f,mid),sid=service(f,mid,"Redução faturada","CREATE_NEW_SERVICE",null);
         UUID original=item(f,mid,vid,sid,1,"Original","4.0000","25.00");accept(f,mid,vid);

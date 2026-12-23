@@ -57,7 +57,7 @@ public class SupportTargetContextFilter extends OncePerRequestFilter {
         } catch (AccessDeniedException exception) {
             writeProblem(response, request, HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "Acesso negado.");
         } catch (IllegalArgumentException exception) {
-            writeProblem(response, request, HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "Target company header is invalid.");
+            writeProblem(response, request, HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, "A empresa escolhida no suporte é inválida.");
         } catch (ApiException exception) {
             writeProblem(response, request, exception.getStatus(), exception.getErrorCode(), exception.getMessage());
         } finally {

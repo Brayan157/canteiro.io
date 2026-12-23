@@ -194,7 +194,7 @@ public class InvoiceSettlementService {
         ledger.lockOperation(request.getCompanyId(), command.operationId());
         var intent = ledger.findOperation(request.getCompanyId(), command.operationId()).orElseThrow();
         if (!request.getId().equals(intent.requestId()) || intent.settlementId() != null || !intent.fingerprint().equals(fingerprint(command)))
-            throw conflict("SETTLEMENT_OPERATION_CONFLICT", "Proposal no longer matches its receipt intent.");
+            throw conflict("SETTLEMENT_OPERATION_CONFLICT", "A solicitação não combina mais com o recebimento. Envie uma nova.");
         var title = lock(request.getCompanyId(), command);
         validatePosition(request.getCompanyId(), title, command);
         var settlement = persist(request.getCompanyId(), title, command, request.getId());

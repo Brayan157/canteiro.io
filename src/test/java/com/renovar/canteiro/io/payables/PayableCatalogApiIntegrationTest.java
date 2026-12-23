@@ -80,6 +80,26 @@ class PayableCatalogApiIntegrationTest extends AbstractPostgresIntegrationTest {
         assertEquals("Fornecedor aço",presentation);
     }
 
+    @Test void reactivatesOnlyAnInactiveSupplierWithTheCurrentVersionAndFreeDocumentAlsoByApproval()throws Exception{
+        var f=owner();String id=call(f,post(SUPPLIERS),Map.of("name","Volta","document","ZX-10","contactName","Ana"),201).at("/supplier/id").asText();
+        String path=SUPPLIERS+"/"+id;call(f,post(path+"/reactivate"),Map.of("expectedVersion",0),409);
+        call(f,delete(path).param("expectedVersion","0"),null,204);
+        call(f,post(path+"/reactivate"),Map.of("expectedVersion",0),409);
+        String other=call(f,post(SUPPLIERS),Map.of("name","Mesmo documento","document","ZX-10"),201).at("/supplier/id").asText();
+        call(f,post(path+"/reactivate"),Map.of("expectedVersion",1),409);
+        call(f,delete(SUPPLIERS+"/"+other).param("expectedVersion","0"),null,204);
+        var requester=actor(f.company(),Map.of(AccessModule.PAYABLES,List.of(AccessAction.READ,AccessAction.REQUEST_UPDATE)));
+        var approver=actor(f.company(),Map.of(AccessModule.PAYABLES,List.of(AccessAction.APPROVE)));
+        var pending=call(requester,post(path+"/reactivate"),Map.of("expectedVersion",1,"justification","Voltou a vender"),202);
+        assertFalse(call(f,get(path),null,200).path("active").asBoolean());
+        call(approver,post(approve(pending.path("changeRequestId").asText())),Map.of(),200);
+        var back=call(f,get(path),null,200);
+        assertTrue(back.path("active").asBoolean());assertEquals("ZX10",back.path("document").asText());assertEquals("Ana",back.path("contactName").asText());
+        call(f,delete(path).param("expectedVersion","2"),null,204);
+        var direct=call(f,post(path+"/reactivate"),Map.of("expectedVersion",3),200);
+        assertEquals("DIRECT",direct.path("mode").asText());assertTrue(direct.at("/supplier/active").asBoolean());
+    }
+
     @Test void refusesInvalidOrRepeatedBrazilianDocumentsOnlyWhenTheDocumentChanges()throws Exception{
         var f=owner();
         for(String invalid:List.of("111.111.111-11","529.982.247-26","11.222.333/0001-82")){

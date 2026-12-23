@@ -24,9 +24,9 @@ public record WorkFilter(
         LocalDate expectedCompletionTo
 ) {
     public WorkFilter {
-        validateRange(startedFrom, startedTo, "startedFrom must not be after startedTo");
+        validateRange(startedFrom, startedTo, "A data final precisa ser igual ou posterior à inicial.");
         validateRange(expectedCompletionFrom, expectedCompletionTo,
-                "expectedCompletionFrom must not be after expectedCompletionTo");
+                "A data final precisa ser igual ou posterior à inicial.");
     }
 
     public String normalizedName() { return normalize(name); }

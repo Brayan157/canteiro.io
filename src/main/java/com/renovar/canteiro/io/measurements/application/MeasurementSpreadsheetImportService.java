@@ -87,7 +87,7 @@ public class MeasurementSpreadsheetImportService {
         ImportContext context = prepare(companyId, measurementId, versionId, originalFilename, spreadsheet, true);
         if (!context.hash().equalsIgnoreCase(expectedSpreadsheetHash)) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Spreadsheet content changed after its preview; generate a new preview before confirming");
+                    "A planilha mudou depois da conferência. Confira de novo antes de confirmar.");
         }
         requireValid(context);
         ChangeAuthorizationMode mode = authorizationService.requireChangeAuthorization(
@@ -157,7 +157,7 @@ public class MeasurementSpreadsheetImportService {
         }
         if (measurement.getStatus() != MeasurementStatus.DRAFT || version.getStatus() != MeasurementVersionStatus.DRAFT
             || !measurementVersionRepository.findLatestByMeasurementIdAndCompanyId(measurementId,companyId).orElseThrow().getId().equals(versionId)) {
-            conflict("Spreadsheet import is allowed only for a DRAFT version; create a new revision for accepted or finalized versions");
+            conflict("Só dá para importar planilha numa versão em rascunho. Crie uma revisão para medição aceita ou finalizada.");
         }
         List<MeasurementItem> existing = (lock
                 ? measurementItemRepository.findWithLockByMeasurementVersionIdAndCompanyId(versionId, companyId)
@@ -178,7 +178,7 @@ public class MeasurementSpreadsheetImportService {
             MeasurementItem current = row.itemId() == null ? null : activeById.get(row.itemId());
             if (row.itemId() != null && current == null) {
                 errors.add(new MeasurementSpreadsheetImportLineError(row.spreadsheetRow(), "Item ID",
-                        "Item ID does not belong to an active item in this measurement version"));
+                        "Este item não faz parte desta versão da medição"));
                 continue;
             }
             try {
@@ -388,7 +388,7 @@ public class MeasurementSpreadsheetImportService {
     private void requireValid(ImportContext context) {
         if (!context.lineErrors().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
-                    "Spreadsheet has invalid rows; request a preview and correct its line errors");
+                    "A planilha tem linhas com erro. Confira e corrija antes de importar.");
         }
     }
 

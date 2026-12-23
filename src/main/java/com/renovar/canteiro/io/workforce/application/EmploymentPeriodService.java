@@ -211,7 +211,7 @@ public class EmploymentPeriodService implements ChangeRequestApprovalHandler {
 
     private void requirePeriodRead(Kind kind) {
         if (kind == Kind.CONTRACT_TERM) {
-            throw badRequest("Contract terms use their own endpoint");
+            throw badRequest("O prazo do contrato é alterado na própria tela dele.");
         }
         authorization.requirePermission(module(kind), AccessAction.READ);
     }

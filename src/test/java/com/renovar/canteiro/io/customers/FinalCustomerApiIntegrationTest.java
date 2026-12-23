@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -46,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class FinalCustomerApiIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private CompanyRepository companyRepository;
     @Autowired private FinalCustomerRepository finalCustomerRepository;
     @Autowired private FinalCustomerContactRepository contactRepository;
@@ -151,6 +153,8 @@ class FinalCustomerApiIntegrationTest extends AbstractPostgresIntegrationTest {
                 .andExpect(status().isNoContent());
         assertFalse(contactRepository.findByIdAndFinalCustomerIdAndCompanyId(contact.getId(), customer.getId(), company.getId())
                 .orElseThrow().isActive());
+        assertEquals("Contato Ana Comercial Atualizada do cliente Cliente de Contatos", jdbc.queryForObject(
+                "select entity_display_name from audit_event where entity_id = ? and action = 'DEACTIVATE'", String.class, contact.getId()));
 
         mockMvc.perform(post("/api/v1/company/customers/{customerId}/addresses", customer.getId())
                         .with(jwt().jwt(token -> token.subject(manager.getId().toString())))

@@ -104,10 +104,14 @@ public class JdbcDeadlineSource implements DeadlineSource {
                    m.id AS target_id, m.title AS subject, m.reference AS detail, NULL::uuid AS subject_user_id
             """ + MeasurementCompositionEligibilitySql.BILLABLE_ORIGINS;
 
-    /** Cobrança com algum serviço inteiro sem nota registrada. Nota cancelada não conta. */
+    /** Cobrança com algum serviço inteiro sem nota registrada. Nota cancelada não conta. Sem referência, serviço e vencimento a identificam. */
     private static final String INVOICE = """
             SELECT i.id, i.contract_id, (i.created_at AT TIME ZONE :zone)::date AS due_on, customer.name AS subject,
-                   i.reference AS detail
+                   COALESCE(NULLIF(btrim(i.reference), ''), (
+                       SELECT left(string_agg(DISTINCT s.name, ', '), 45) FROM billing_allocation b
+                       JOIN contract_service s ON s.id = b.contract_service_id AND s.company_id = b.company_id
+                       WHERE b.billing_installment_id = i.id AND b.company_id = i.company_id AND b.status = 'ACTIVE'
+                   ) || ', vence em ' || to_char(i.due_on, 'DD/MM/YYYY')) AS detail
             FROM billing_installment i
             JOIN contract c ON c.id = i.contract_id AND c.company_id = i.company_id
             JOIN obra w ON w.id = c.work_id AND w.company_id = c.company_id

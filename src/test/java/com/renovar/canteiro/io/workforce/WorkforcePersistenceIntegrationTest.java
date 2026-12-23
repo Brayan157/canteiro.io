@@ -1856,7 +1856,7 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
             assertThatThrownBy(() -> administration.recordAssignment(createWork(first.companyId()), employment.id(),
                     LAST_DAY, null)).isInstanceOf(ApiException.class);
             assertThatThrownBy(() -> administration.endEmployment(employment.id(), LAST_DAY, employment.version()))
-                    .isInstanceOf(ApiException.class);
+                    .isInstanceOf(ApiException.class).hasMessageContaining("Registre a saída dele na Equipe da obra");
             administration.endAssignment(assignment.id(), LAST_DAY, assignment.version());
             administration.endEmployment(employment.id(), LAST_DAY, employment.version());
             assertThat(jdbc.queryForObject("""

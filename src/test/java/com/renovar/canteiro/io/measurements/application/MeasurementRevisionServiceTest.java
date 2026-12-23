@@ -39,7 +39,8 @@ class MeasurementRevisionServiceTest {
         MeasurementVersionRepository versionRepository = mock(MeasurementVersionRepository.class);
         MeasurementItemRepository itemRepository = mock(MeasurementItemRepository.class);
         MeasurementRevisionService service = new MeasurementRevisionService(tenantContextHolder, authorizationService,
-                measurementRepository, versionRepository, itemRepository, mock(ChangeRequestService.class),
+                measurementRepository, versionRepository, itemRepository,
+                mock(com.renovar.canteiro.io.measurements.domain.MeasurementDiscountRepository.class), mock(ChangeRequestService.class),
                 mock(AuditEventRecorder.class));
         UUID companyId = UUID.randomUUID();
         UUID measurementId = UUID.randomUUID();

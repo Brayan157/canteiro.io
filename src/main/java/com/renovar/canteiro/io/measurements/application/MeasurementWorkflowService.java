@@ -191,6 +191,12 @@ public class MeasurementWorkflowService {
         if (command == null || command.action() == null) {
             throw new IllegalArgumentException("Informe a ação da medição.");
         }
+        if (command.action() == MeasurementWorkflowAction.SEND
+                || command.action() == MeasurementWorkflowAction.RECORD_EXTERNAL_ACCEPTANCE
+                && Boolean.TRUE.equals(command.externallyAccepted())
+                && version.getStatus() != com.renovar.canteiro.io.measurements.domain.MeasurementVersionStatus.ACCEPTED) {
+            requireContent(companyId, version);
+        }
         if (command.action() == MeasurementWorkflowAction.RECORD_EXTERNAL_ACCEPTANCE) {
             if (command.externallyAccepted() == null || command.externalAcceptanceOn() == null) {
                 throw new IllegalArgumentException("Informe o resultado e a data do aceite.");
@@ -209,6 +215,24 @@ public class MeasurementWorkflowService {
                 || command.externalAcceptanceNotes() != null || !correctionItemIds(command).isEmpty()) {
             throw new IllegalArgumentException("Dados de aceite só valem ao registrar o aceite.");
         }
+    }
+
+    /** Versão sem itens só avança quando corrige uma aceita retirando o que ela tinha. */
+    private void requireContent(UUID companyId, MeasurementVersion version) {
+        List<MeasurementItem> items = measurementItemRepository.findByMeasurementVersionIdAndCompanyId(version.getId(), companyId);
+        boolean active = items.stream().anyMatch(MeasurementItem::isActive);
+        if (active || items.stream().anyMatch(item -> item.getSourceItemId() != null) && correctsAccepted(companyId, version)) {
+            return;
+        }
+        throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BUSINESS_RULE_VIOLATION,
+                "A medição está sem itens. Inclua pelo menos um item antes de continuar.", List.of(), "MEASUREMENT_WITHOUT_ITEMS");
+    }
+
+    private boolean correctsAccepted(UUID companyId, MeasurementVersion version) {
+        return version.getPreviousVersionId() != null
+                && measurementVersionRepository.findByIdAndCompanyId(version.getPreviousVersionId(), companyId)
+                .filter(previous -> previous.getStatus() == com.renovar.canteiro.io.measurements.domain.MeasurementVersionStatus.ACCEPTED)
+                .isPresent();
     }
 
     private void materializeServiceGroups(UUID companyId, UUID versionId) {

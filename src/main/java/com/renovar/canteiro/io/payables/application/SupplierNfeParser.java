@@ -127,7 +127,7 @@ final class SupplierNfeParser {
     }
 
     private static IllegalArgumentException invalid() {
-        return new IllegalArgumentException("Invalid processed NF-e 4.00 model 55 XML or unsupported fiscal profile");
+        return new IllegalArgumentException("Este arquivo não é o XML de uma NF-e autorizada.");
     }
 
     record Invoice(String accessKey, String number, LocalDate issuedOn, String issuerDocument,

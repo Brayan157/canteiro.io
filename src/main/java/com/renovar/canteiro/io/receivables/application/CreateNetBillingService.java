@@ -69,7 +69,7 @@ public class CreateNetBillingService {
             }
             if (op.installmentId() != null) return replay(company, op.installmentId());
             var request = requests.findByIdAndCompanyId(op.changeRequestId(), company).orElseThrow();
-            if (request.getStatus() != ChangeRequestStatus.PENDING) throw new IllegalStateException("This proposal was decided; use a new operation ID and current capacity");
+            if (request.getStatus() != ChangeRequestStatus.PENDING) throw new IllegalStateException("Esta solicitação já foi decidida. Recarregue a página e confira o valor disponível.");
             return new Result(new BillingInstallmentApprovalResult(null, List.of(), null, request, ChangeAuthorizationMode.REQUEST_APPROVAL), true);
         }
         lockContract(company, command.contractId());
@@ -94,7 +94,7 @@ public class CreateNetBillingService {
         var operation = operations.findOperation(company, command.operationId()).orElseThrow();
         if (!request.getId().equals(operation.changeRequestId()) || operation.installmentId() != null
                 || !operation.fingerprint().equals(fingerprint(command))) {
-            throw new IllegalStateException("Net billing proposal no longer matches its immutable operation");
+            throw new IllegalStateException("A solicitação de cobrança não combina mais com o que foi enviado. Crie uma nova.");
         }
         lockContract(company, command.contractId());
         var result = persist(company, command, validate(company, command), request.getId());
@@ -107,9 +107,9 @@ public class CreateNetBillingService {
     private NetBillingCapacityService.State validate(UUID company, CreateNetBillingCommand command) {
         requireCommand(command);
         var state = capacities.calculate(company, command.contractId());
-        if (!state.capacityVersion().equals(command.capacityVersion())) throw new IllegalStateException("Billing capacity changed; refresh the official capacity before submitting");
+        if (!state.capacityVersion().equals(command.capacityVersion())) throw new IllegalStateException("O valor disponível para cobrar mudou. Recarregue a página e confira antes de enviar.");
         if (command.serviceIntent() != null && !ResolveServiceNetBilling.resolve(state, command.serviceIntent()).equals(command.allocations())) {
-            throw new IllegalStateException("Service billing resolution no longer matches its official capacity");
+            throw new IllegalStateException("O valor disponível do serviço mudou. Recarregue a página.");
         }
         if (installments.existsActiveReference(company, command.contractId(), command.reference()))
             throw new com.renovar.canteiro.io.receivables.domain.BillingReferenceAlreadyUsedException(command.reference());

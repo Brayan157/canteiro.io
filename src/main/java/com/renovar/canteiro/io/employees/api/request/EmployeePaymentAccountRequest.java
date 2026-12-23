@@ -10,7 +10,7 @@ public record EmployeePaymentAccountRequest(
         @Size(max = 150) String bankName, @Size(max = 20) String bankCode, @Size(max = 30) String branch,
         EmployeeBankAccountType accountType,
         @Size(max = 80) @Schema(writeOnly = true, description = "Complete account number. Stored encrypted and never returned.") String accountNumber,
-        @Pattern(regexp = "^[A-Za-z0-9]{1,2}$", message = "Account check digit must have one or two letters or numbers")
+        @Pattern(regexp = "^[A-Za-z0-9]{1,2}$", message = "O dígito da conta tem uma ou duas letras ou números.")
         @Schema(writeOnly = true, description = "Optional account check digit. Stored encrypted and only revealed through the controlled payment-details action.") String accountCheckDigit,
         EmployeePixKeyType pixKeyType,
         @Size(max = 255) @Schema(writeOnly = true, description = "Complete Pix key. Stored encrypted and only revealed through the controlled payment-details action.") String pixKey,
