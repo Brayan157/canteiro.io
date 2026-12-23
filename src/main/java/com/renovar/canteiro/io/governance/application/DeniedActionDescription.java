@@ -83,12 +83,19 @@ record DeniedActionDescription(String action, String area) {
         subject("uma moeda", "moedas", "currencies");
         subject("a logo da empresa", "a logo da empresa", "logo");
         subject("o fuso horário", "o fuso horário", "time-zone");
+        subject("o estoque de EPI", "estoque de EPI", "ppe", "ppe/stock", "ppe/works", "ppe/suppliers", "stock/movements", "stock/below-minimum");
+        subject("um almoxarifado", "almoxarifados", "warehouses");
+        subject("uma contagem de estoque", "contagens de estoque", "warehouses/initial-counts", "warehouses/counts");
+        subject("um EPI", "EPIs", "ppe/items");
+        subject("o estoque mínimo de um EPI", "estoque mínimo de EPI", "items/minimum-stock");
+        subject("uma compra de EPI", "compras de EPI", "ppe/purchases");
+        subject("o pagamento de uma compra de EPI", "pagamentos de compras de EPI", "purchases/payment");
         SUBJECTS.put("access", new Subject("um acesso", "acessos"));
         SUBJECTS.put("workforce", new Subject("dados da equipe", "dados da equipe"));
 
         verb("aprovar", "approve");
         verb("recusar", "reject");
-        verb("cancelar", "cancellation");
+        verb("cancelar", "cancel", "cancellation");
         verb("reverter", "reversal", "reversals");
         verb("desativar", "deactivate", "deactivation", "inactivate");
         verb("reativar", "reactivate");

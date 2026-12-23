@@ -1,6 +1,7 @@
 package com.renovar.canteiro.io.reporting.infrastructure;
 
 import com.renovar.canteiro.io.reporting.domain.WorkManagerialResultRepository;
+import com.renovar.canteiro.io.shared.domain.BusinessCalendar;
 import com.renovar.canteiro.io.shared.domain.CurrencyCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -21,7 +22,7 @@ class JdbcWorkManagerialResultRepository implements WorkManagerialResultReposito
     private static final String PROJECTED_FACTS = """
             WITH facts AS (
                 SELECT a.contract_id, a.contract_service_id AS service_id, 'BILLED' AS kind, a.allocated_amount AS amount,
-                    (i.created_at AT TIME ZONE 'UTC')::date AS date
+                    (i.created_at AT TIME ZONE :zone)::date AS date
                 FROM contract c
                 JOIN billing_installment i ON i.company_id = c.company_id AND i.contract_id = c.id
                 JOIN billing_allocation a ON a.company_id = i.company_id AND a.contract_id = i.contract_id
@@ -31,7 +32,7 @@ class JdbcWorkManagerialResultRepository implements WorkManagerialResultReposito
                 UNION ALL
                 SELECT p.contract_id, NULL::uuid,
                     CASE WHEN p.status = 'RENEGOTIATED' THEN 'UNCERTAIN_EXPENSE' ELSE 'WORK_EXPENSE' END,
-                    p.original_amount, (p.created_at AT TIME ZONE 'UTC')::date
+                    p.original_amount, (p.created_at AT TIME ZONE :zone)::date
                 FROM payable p
                 WHERE p.company_id = :company AND p.work_id = :work AND p.financial_scope = 'WORK'
                     AND p.currency = :currency AND p.tax_obligation_id IS NULL
@@ -40,7 +41,7 @@ class JdbcWorkManagerialResultRepository implements WorkManagerialResultReposito
                 SELECT t.contract_id, NULL::uuid,
                     CASE t.treatment WHEN 'WITHHELD_BY_CUSTOMER' THEN 'WITHHELD_TAX'
                          WHEN 'INFORMATIONAL' THEN 'INFORMATIONAL_TAX' ELSE 'TAX' END,
-                    t.amount, (t.created_at AT TIME ZONE 'UTC')::date
+                    t.amount, (t.created_at AT TIME ZONE :zone)::date
                 FROM tax_obligation t JOIN contract c ON c.company_id = t.company_id AND c.id = t.contract_id
                 WHERE t.company_id = :company AND c.work_id = :work AND c.currency = :currency
                     AND t.status = 'REGISTERED' AND t.treatment IN ('PAYABLE_BY_COMPANY', 'WITHHELD_BY_CUSTOMER', 'INFORMATIONAL')
@@ -65,6 +66,7 @@ class JdbcWorkManagerialResultRepository implements WorkManagerialResultReposito
             )
             """;
     private final JdbcClient jdbc;
+    private final BusinessCalendar calendar;
 
     @Override
     public boolean containsTarget(UUID company, UUID work, UUID contract, UUID service) {
@@ -185,11 +187,13 @@ class JdbcWorkManagerialResultRepository implements WorkManagerialResultReposito
 
     private LocalDate earliest(String query, UUID company, UUID work, CurrencyCode currency, LocalDate to) {
         return jdbc.sql(query).param("company", company).param("work", work).param("currency", currency.name())
-                .param("to", to).query((row, index) -> row.getObject(1, LocalDate.class)).optional().orElse(null);
+                .param("zone", calendar.zone(company).getId()).param("to", to)
+                .query((row, index) -> row.getObject(1, LocalDate.class)).optional().orElse(null);
     }
 
     private List<Fact> totals(String query, UUID company, UUID work, CurrencyCode currency, LocalDate from, LocalDate to) {
         return jdbc.sql(query).param("company", company).param("work", work).param("currency", currency.name())
+                .param("zone", calendar.zone(company).getId())
                 .param("from", from).param("to", to).query((row, index) -> new Fact(row.getObject("contract_id", UUID.class),
                         row.getObject("service_id", UUID.class), Kind.valueOf(row.getString("kind")),
                         row.getBigDecimal("amount"))).list();

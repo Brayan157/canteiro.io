@@ -21,6 +21,7 @@ public enum AuditModule {
     INVOICES,
     RECEIVABLES,
     PAYABLES,
+    PPE,
     COSTS_EXPENSES,
     REPORTING,
     AUDIT

@@ -131,7 +131,8 @@ public class JdbcDeadlineSource implements DeadlineSource {
             Map.entry(AuditModule.SERVICES, "Serviços"), Map.entry(AuditModule.DISCOUNTS, "Descontos"),
             Map.entry(AuditModule.MEASUREMENTS, "Medições"), Map.entry(AuditModule.BILLING, "Faturamento"),
             Map.entry(AuditModule.INVOICES, "Notas fiscais"), Map.entry(AuditModule.RECEIVABLES, "Contas a receber"),
-            Map.entry(AuditModule.PAYABLES, "Contas a pagar"), Map.entry(AuditModule.COSTS_EXPENSES, "Custos e despesas"),
+            Map.entry(AuditModule.PAYABLES, "Contas a pagar"), Map.entry(AuditModule.PPE, "EPI e almoxarifado"),
+            Map.entry(AuditModule.COSTS_EXPENSES, "Custos e despesas"),
             Map.entry(AuditModule.REPORTING, "Relatórios"), Map.entry(AuditModule.AUDIT, "Auditoria"));
 
     private final JdbcClient jdbc;

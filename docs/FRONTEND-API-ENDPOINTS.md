@@ -363,7 +363,7 @@ Cada marco tem ID, título e data prevista. Para registrar conclusão observada,
 
 #### 2.5.3 Resultado gerencial do Diário (F13-05)
 
-`GET /api/v1/company/works/{workId}/diary/managerial-result` recebe `currency` (`BRL`, `USD` ou `EUR`) e `to` inclusivo até hoje UTC. `from` é inclusivo e opcional. Quando omitido, o início retornado é a primeira data, até `to`, entre os fatos da obra na moeda consultada e nas bases permitidas, incluindo atividades gerais e dias explicitamente declarados sem execução no Diário quando há alçada. Na ausência de fatos, o início retornado coincide com `to`. Por padrão retorna a obra. Informe `contractId` para detalhar o contrato e adicione `serviceId` para detalhar o serviço. Ambos são validados contra a cadeia da obra e do tenant. Exige concessão `READ_FINANCIAL` na obra e permissões `WORKS.READ` e `REPORTING.READ`.
+`GET /api/v1/company/works/{workId}/diary/managerial-result` recebe `currency` (`BRL`, `USD` ou `EUR`) e `to` inclusivo até hoje no fuso da empresa. No previsto, a data do registro da cobrança, do gasto ou do tributo também usa esse fuso. `from` é inclusivo e opcional. Quando omitido, o início retornado é a primeira data, até `to`, entre os fatos da obra na moeda consultada e nas bases permitidas, incluindo atividades gerais e dias explicitamente declarados sem execução no Diário quando há alçada. Na ausência de fatos, o início retornado coincide com `to`. Por padrão retorna a obra. Informe `contractId` para detalhar o contrato e adicione `serviceId` para detalhar o serviço. Ambos são validados contra a cadeia da obra e do tenant. Exige concessão `READ_FINANCIAL` na obra e permissões `WORKS.READ` e `REPORTING.READ`.
 
 | Visão | Fontes e data-base | Permissões adicionais |
 |---|---|---|

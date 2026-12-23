@@ -34,6 +34,15 @@ class DeniedActionDescriptionTest {
             "POST, notices/ID/read, ler um aviso, Avisos",
             "POST, subscription/price-adjustments/ID/acknowledgement, fazer uma ação na assinatura, Assinatura",
             "POST, payables/ID/novidade, fazer uma ação em contas a pagar, Contas a pagar",
+            "POST, ppe/warehouses, incluir um almoxarifado, Almoxarifados",
+            "POST, ppe/warehouses/ID/counts, incluir uma contagem de estoque, Contagens de estoque",
+            "PUT, ppe/items/ID, alterar um EPI, EPIs",
+            "PUT, ppe/items/ID/minimum-stock, alterar o estoque mínimo de um EPI, Estoque mínimo de EPI",
+            "GET, ppe/stock, ver estoque de EPI, Estoque de EPI",
+            "GET, ppe/works, ver estoque de EPI, Estoque de EPI",
+            "POST, ppe/purchases/ID/payment, incluir o pagamento de uma compra de EPI, Pagamentos de compras de EPI",
+            "POST, ppe/purchases/ID/cancel, cancelar uma compra de EPI, Compras de EPI",
+            "PUT, measurements/ID/items/ID, alterar um item de medição, Itens de medições",
             "POST, novidade/ID, fazer uma ação, Acesso ao sistema"
     })
     void describesTheDeniedRequestInPlainWords(String method, String path, String action, String area) {
