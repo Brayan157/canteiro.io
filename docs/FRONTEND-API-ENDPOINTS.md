@@ -1380,4 +1380,4 @@ Sem rota, campo ou migration nova. O texto de `detail` destes motivos já é par
 
 ## Avisos por pessoa — 22/12/2026
 
-Lista, contagem, leitura e escolha de e-mail da própria pessoa em `/api/v1/company/notices`. Depende da V147 e de `USER_NOTICES_COMPANIES`. [Contrato, destinatários e rotina](FRONTEND-USER-NOTICES.md).
+Lista, contagem, leitura e escolha de e-mail da própria pessoa em `/api/v1/company/notices`. Depende da V147, da V151 para os avisos da segunda etapa, e de `USER_NOTICES_COMPANIES`. [Contrato, destinatários e rotina](FRONTEND-USER-NOTICES.md).

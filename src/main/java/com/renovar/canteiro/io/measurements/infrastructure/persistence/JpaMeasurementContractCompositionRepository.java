@@ -48,28 +48,7 @@ public class JpaMeasurementContractCompositionRepository implements MeasurementC
     @Override
     public Page<BillableMeasurementOrigin> findBillableOrigins(UUID companyId, UUID contractId,
             UUID measurementId, UUID contractServiceId, Pageable pageable) {
-        String from = """
-                from measurement_contract_composition c
-                join measurement m on m.id = c.measurement_id and m.company_id = c.company_id
-                join measurement_version v on v.id = c.measurement_version_id
-                    and v.measurement_id = m.id and v.company_id = c.company_id
-                join measurement_service g on g.id = c.measurement_service_id
-                    and g.measurement_version_id = v.id and g.company_id = c.company_id
-                join contract_service s on s.id = c.contract_service_id
-                    and s.contract_id = c.contract_id and s.company_id = c.company_id
-                join lateral (
-                    select coalesce(sum(b.allocated_amount), 0) as amount,
-                        coalesce(sum(coalesce(b.net_billing_gross_amount,b.allocated_amount)),0) as capacity from billing_allocation b
-                    where b.company_id = c.company_id and b.contract_id = c.contract_id
-                    and b.contract_service_id = c.contract_service_id
-                    and b.measurement_contract_composition_id = c.id and b.status = 'ACTIVE'
-                ) allocated on true
-                where c.company_id = :company and c.contract_id = :contract
-                and v.status = 'ACCEPTED' and m.status <> 'CANCELLED' and s.status <> 'CANCELLED'
-                and not exists (select 1 from measurement_composition_adjustment a
-                    where a.company_id = c.company_id and a.composition_id = c.id)
-                and c.net_amount > allocated.capacity and not (
-                """ + MeasurementCompositionEligibilitySql.UNRECONCILED_REDUCTION + ")";
+        String from = MeasurementCompositionEligibilitySql.BILLABLE_ORIGINS + " and c.contract_id = :contract";
         if (measurementId != null) from += " and c.measurement_id = :measurement";
         if (contractServiceId != null) from += " and c.contract_service_id = :service";
         String select = """

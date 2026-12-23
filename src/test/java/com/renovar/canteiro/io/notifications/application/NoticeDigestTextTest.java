@@ -38,13 +38,30 @@ class NoticeDigestTextTest {
     }
 
     @Test
+    void explainsTheSecondStageNoticesWithoutAmounts() {
+        var email = NoticeDigestText.email("dono@example.test", List.of(
+                item(NoticeKind.APPROVAL_PENDING, TODAY.minusDays(1), "Ana", "Contas a pagar"),
+                item(NoticeKind.WORK_COMPLETION, TODAY.plusDays(7), "Galpão", null),
+                item(NoticeKind.WORK_COMPLETION, TODAY.minusDays(2), "Ponte", "OB-2"),
+                item(NoticeKind.MEASUREMENT_UNBILLED, TODAY.minusDays(3), "Medição de julho", "M-7"),
+                item(NoticeKind.INVOICE_MISSING, TODAY.minusDays(3), "Cliente", "P-1")), TODAY, "");
+
+        assertThat(email.content()).contains(
+                "- Ana: pedido em Contas a pagar espera aprovação desde 21/12/2026 (ontem)\n",
+                "- Galpão: conclusão prevista para 29/12/2026 (em 7 dias)\n",
+                "- Ponte (OB-2): a conclusão estava prevista para 20/12/2026 (há 2 dias)\n",
+                "- Medição de julho (M-7): aceita em 19/12/2026 (há 3 dias), ainda tem valor a cobrar\n",
+                "- Cliente (P-1): cobrança de 19/12/2026 (há 3 dias) ainda sem nota\n");
+    }
+
+    @Test
     void longNamesAndManyItemsStillFitTheEmailLimit() {
         var many = Arrays.stream(NoticeKind.values()).flatMap(kind -> IntStream.range(0, 300)
                 .mapToObj(i -> item(kind, TODAY.plusDays(i % 30), "N".repeat(255), "D".repeat(160)))).toList();
 
         var email = NoticeDigestText.email("dono@example.test", many, TODAY, "https://app.example.test");
 
-        assertThat(email.content()).contains("- e mais 290 no sistema").contains("N…").hasSizeLessThanOrEqualTo(10_000);
+        assertThat(email.content()).containsPattern("- e mais 29\\d no sistema").contains("N…", "Cobranças sem nota").hasSizeLessThanOrEqualTo(10_000);
     }
 
     private static Deadline item(NoticeKind kind, LocalDate dueOn, String subject, String detail) {

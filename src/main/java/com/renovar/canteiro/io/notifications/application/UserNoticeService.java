@@ -2,6 +2,7 @@ package com.renovar.canteiro.io.notifications.application;
 
 import com.renovar.canteiro.io.access.application.AccessAuthorizationService;
 import com.renovar.canteiro.io.access.application.TenantResourceNotFoundException;
+import com.renovar.canteiro.io.governance.application.ApprovalAudienceService;
 import com.renovar.canteiro.io.notifications.domain.Deadline;
 import com.renovar.canteiro.io.notifications.domain.DeadlineSource;
 import com.renovar.canteiro.io.notifications.domain.NoticeKind;
@@ -20,6 +21,7 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +37,7 @@ public class UserNoticeService {
     private final UserNoticeRepository notices;
     private final DeadlineSource deadlines;
     private final AccessAuthorizationService authorization;
+    private final ApprovalAudienceService approvals;
     private final TenantContextHolder tenants;
     private final BusinessCalendar calendar;
     private final UserNoticeProperties properties;
@@ -97,22 +100,47 @@ public class UserNoticeService {
     /** Assuntos que os papéis atuais da pessoa permitem, sem depender de sessão. */
     Set<NoticeTopic> allowedTopics(UUID companyId, UUID userId) {
         return Arrays.stream(NoticeTopic.values())
-                .filter(topic -> authorization.userHasPermission(companyId, userId, topic.module(), topic.action()))
+                .filter(topic -> topic.permissions().stream().allMatch(permission ->
+                        authorization.userHasPermission(companyId, userId, permission.module(), permission.action())))
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(NoticeTopic.class)));
     }
 
-    static boolean canReceive(UUID userId, Set<NoticeTopic> allowed, Deadline deadline) {
-        return allowed.contains(deadline.kind().topic()) && !userId.equals(deadline.subjectUserId());
+    Audience audience(UUID companyId, UUID userId) {
+        return new Audience(companyId, userId, allowedTopics(companyId, userId));
+    }
+
+    /** O que uma pessoa pode receber agora. Vive só durante uma geração ou consulta. */
+    final class Audience {
+        private final UUID companyId;
+        private final UUID userId;
+        private final Set<NoticeTopic> topics;
+        private final Map<Deadline.Approval, Boolean> approvable = new HashMap<>();
+
+        private Audience(UUID companyId, UUID userId, Set<NoticeTopic> topics) {
+            this.companyId = companyId;
+            this.userId = userId;
+            this.topics = topics;
+        }
+
+        Set<NoticeTopic> topics() {
+            return topics;
+        }
+
+        boolean canReceive(Deadline deadline) {
+            return topics.contains(deadline.kind().topic()) && !userId.equals(deadline.subjectUserId())
+                    && (deadline.approval() == null || approvable.computeIfAbsent(deadline.approval(), approval ->
+                            approvals.canApprove(companyId, userId, approval.module(), approval.workId())));
+        }
     }
 
     /** Um item por prazo: o aviso mais recente substitui os de antecedência maior. */
     List<VisibleNotice> visible(UUID companyId, UUID userId, LocalDate today) {
-        var allowed = allowedTopics(companyId, userId);
-        if (allowed.isEmpty()) {
+        var audience = audience(companyId, userId);
+        if (audience.topics().isEmpty()) {
             return List.of();
         }
-        Map<Occurrence, Deadline> open = deadlines.open(companyId, allowed, today).stream()
-                .filter(deadline -> canReceive(userId, allowed, deadline))
+        Map<Occurrence, Deadline> open = deadlines.open(companyId, audience.topics(), today).stream()
+                .filter(audience::canReceive)
                 .collect(Collectors.toMap(item -> new Occurrence(item.kind(), item.sourceId(), item.dueOn()),
                         Function.identity(), (first, repeated) -> first));
         Set<Occurrence> shown = new HashSet<>();
