@@ -6,6 +6,9 @@ import com.renovar.canteiro.io.access.domain.AccessAction;
 import com.renovar.canteiro.io.access.domain.AccessModule;
 import com.renovar.canteiro.io.access.domain.ChangeAuthorizationMode;
 import com.renovar.canteiro.io.access.domain.ChangeOperation;
+import com.renovar.canteiro.io.customers.domain.FinalCustomer;
+import com.renovar.canteiro.io.customers.domain.FinalCustomerRepository;
+import com.renovar.canteiro.io.governance.application.comparison.ComparableRecord;
 import com.renovar.canteiro.io.governance.application.undo.UndoFields;
 import com.renovar.canteiro.io.governance.application.undo.UndoHandler;
 import com.renovar.canteiro.io.governance.domain.ChangeRequest;
@@ -25,7 +28,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-class WorkUndoHandler implements UndoHandler {
+class WorkUndoHandler implements UndoHandler, ComparableRecord {
     private static final Map<String, String> STATUS = Map.of("DRAFT", "Rascunho", "OPEN", "Aberta", "ACTIVE", "Ativa",
             "COMPLETED", "Concluída", "FINALIZED", "Finalizada", "SUSPENDED", "Suspensa", "CANCELLED", "Cancelada");
     private static final Map<String, String> LOCATION = Map.of("FINAL_CUSTOMER_LOCATION", "Local do cliente final",
@@ -33,6 +36,7 @@ class WorkUndoHandler implements UndoHandler {
 
     private final AccessAuthorizationService authorization;
     private final WorkRepository works;
+    private final FinalCustomerRepository customers;
     private final WorkManagementService service;
 
     static Map<String, Object> state(Work work) {
@@ -54,6 +58,11 @@ class WorkUndoHandler implements UndoHandler {
     }
 
     @Override
+    public AccessModule readModule() {
+        return AccessModule.WORKS;
+    }
+
+    @Override
     public boolean permitted() {
         return authorization.hasPermission(AccessModule.WORKS, AccessAction.READ) && authority(Map.of(), Map.of()).isPresent();
     }
@@ -72,6 +81,7 @@ class WorkUndoHandler implements UndoHandler {
     @Override
     public List<Field> describe(UUID companyId, Map<String, Object> current, Map<String, Object> target) {
         return new UndoFields(current, target).text("name", "Nome").text("reference", "Referência")
+                .text("finalCustomerId", "Cliente", id -> customerName(companyId, id))
                 .choice("status", "Situação", STATUS).choice("executionLocationType", "Local de execução", LOCATION)
                 .text("executionAddress", "Endereço").date("startedOn", "Início")
                 .date("expectedCompletionOn", "Previsão de conclusão").date("completedOn", "Conclusão").list();
@@ -83,6 +93,12 @@ class WorkUndoHandler implements UndoHandler {
                 WorkExecutionLocationType.valueOf((String) target.get("executionLocationType")), (String) target.get("executionAddress"),
                 WorkStatus.valueOf((String) target.get("status")), date(target.get("startedOn")),
                 date(target.get("expectedCompletionOn")), date(target.get("completedOn")), reason)).changeRequest();
+    }
+
+    /** O cliente só aparece na aprovação de uma obra nova; depois ele não muda. */
+    private String customerName(UUID companyId, String id) {
+        if (!authorization.hasPermission(AccessModule.CUSTOMERS, AccessAction.READ)) return "Sem permissão para ver o cliente";
+        return customers.findByIdAndCompanyId(UUID.fromString(id), companyId).map(FinalCustomer::getName).orElse("Cliente indisponível");
     }
 
     private static String text(LocalDate value) {

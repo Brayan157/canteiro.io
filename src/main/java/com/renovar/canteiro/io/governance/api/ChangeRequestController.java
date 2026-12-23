@@ -3,6 +3,7 @@ package com.renovar.canteiro.io.governance.api;
 import com.renovar.canteiro.io.governance.api.request.ChangeRequestDecisionRequest;
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestDecisionResponse;
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestEntityResponse;
+import com.renovar.canteiro.io.governance.api.response.ChangeRequestFieldResponse;
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestRequesterResponse;
 import com.renovar.canteiro.io.governance.api.response.ChangeRequestResponse;
 import com.renovar.canteiro.io.governance.api.response.BillingApprovalReviewResponse;
@@ -132,6 +133,7 @@ public class ChangeRequestController {
                 item.proposedSummary(), BillingApprovalReviewResponse.from(item.billingReview()),
                 SettlementApprovalReviewResponse.from(item.settlementReview()),
                 PayableApprovalReviewResponse.from(item.payableReview()),
+                ChangeRequestFieldResponse.from(item.fieldChanges()),
                 request.getJustification(), request.getCreatedAt()
         );
     }

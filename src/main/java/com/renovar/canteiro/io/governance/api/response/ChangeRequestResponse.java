@@ -7,6 +7,7 @@ import com.renovar.canteiro.io.governance.domain.ChangeRequestStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -34,6 +35,11 @@ public record ChangeRequestResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "Pending payable creation only. Requires PAYABLES.READ and PAYABLES.APPROVE in addition to inbox access.")
         PayableApprovalReviewResponse payableReview,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "Fields that change if approved, compared with the current record. Requires READ on the record's module. "
+                + "Absent when the record type has no comparison, the caller cannot read it or it cannot be compared; empty when nothing changes. "
+                + "Tax documents are never returned, only whether they are present or replaced.")
+        List<ChangeRequestFieldResponse> fieldChanges,
         String justification,
         Instant createdAt
 ) {

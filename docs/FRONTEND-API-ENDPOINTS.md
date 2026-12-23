@@ -569,6 +569,19 @@ Para um `CREATE` de funcionário pendente, `entity.id` é `null`; use `entity.di
 
 `requester.employeeId` e `requester.photoUrl` são opcionais. Eles só existem quando o solicitante está vinculado a funcionário da mesma empresa e há foto cadastrada. `photoUrl` é uma rota autenticada — não é URL pública nem chave de storage — e seu download exige `EMPLOYEES.READ`.
 
+`fieldChanges` mostra o que muda se a solicitação for aprovada, comparando a proposta com o registro atual. Existe para clientes, contatos, endereços, obras, contratos e fornecedores, inclusive em pedidos de Desfazer:
+
+```json
+"fieldChanges": [
+  { "label": "Nome", "currentValue": "Construtora Antiga", "proposedValue": "Construtora Nova" },
+  { "label": "CPF/CNPJ", "currentValue": "Informado", "proposedValue": "Outro número informado" }
+]
+```
+
+- Os rótulos e valores já vêm prontos para a tela. Valor `null` é campo em branco.
+- Lista vazia: nada muda. Campo ausente: tipo sem comparação, falta de `READ` no módulo do registro ou proposta que não pôde ser comparada.
+- O número de CPF/CNPJ nunca é devolvido. O nome do cliente da obra exige `CUSTOMERS.READ`, e o da obra do contrato exige `WORKS.READ`.
+
 ### 2.9.1 Auditoria — JWT de empresa
 
 Base: `/api/v1/company/audit-events`
