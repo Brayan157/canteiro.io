@@ -509,6 +509,8 @@ Moeda de gasto com contrato é herdada, ou validada se explicitada; sem contrato
 
 O resultado de uma obra e o resultado corporativo são indicadores separados. Despesas/tributos COMPANY entram somente no corporativo, sem rateio implícito nas obras. Ainda não existe relatório oficial de lucro/margem implementado: critérios de período, reconhecimento, completude e eventual percentual dependem de definição antes da entrega. Retenção não é universalmente custo definitivo; antecipação/crédito/obrigação/pagamento precisam de classificação por tributo, operação, regime e competência. A mesma origem TaxObligation/Payable não pode ser deduzida duas vezes. O recorte de privacidade de 22/10/2026 não cria motor fiscal nem altera as fórmulas/invariantes acima.
 
+**EPI e almoxarifado · 22/12/2026:** a compra de EPI registra o lote no estoque e o título a pagar na mesma transação, com escopo Obra quando o material é da obra e Empresa quando é estoque geral. O título segue as regras desta seção, inclusive aprovação. O estoque não tem etapa de aprovação, por decisão do usuário. Contrato e estado em [FRONTEND-PPE](FRONTEND-PPE.md).
+
 ### 5.5.1 Planejamento futuro — locações e lembretes de contas de aluguel
 
 **Somente planejamento, registrado em 25/10/2026.** O lançamento de contas a pagar existente continua recebendo títulos explícitos. Não há implementação de locação, cálculo recorrente, pagamento ou lembrete nesta atualização; nenhuma rota, DTO, enum ou migration é publicada para esses recursos.

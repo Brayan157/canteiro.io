@@ -286,12 +286,44 @@ class CompanyDataPurgeIntegrationTest extends AbstractPostgresIntegrationTest {
         rolePermissions.save(RolePermission.create(role.getId(),
                 permissions.findByModuleAndAction(AccessModule.BILLING, AccessAction.READ).orElseThrow().getId()));
 
+        ppeStock(company.getId(), work.getId(), user.getId());
+
         LocalDate today = LocalDate.now(clock);
         var subscription = Subscription.create(company.getId(), new CatalogPriceQuote(Set.of(UUID.randomUUID()),
                 new BigDecimal("99.90"), today.minusDays(200), CatalogPricingSource.INDIVIDUAL_PLANS, null));
         subscription.startTrial(today.minusDays(200));
         subscription.advanceTrial(today.minusDays(170));
         return new Tenant(company.getId(), subscriptions.save(subscription).getId(), user.getId());
+    }
+
+    /** Histórico de EPI não aceita exclusão comum; só a limpeza da empresa encerrada passa. */
+    private void ppeStock(UUID company, UUID work, UUID user) {
+        UUID warehouse = UUID.randomUUID(), item = UUID.randomUUID(), size = UUID.randomUUID(), purchase = UUID.randomUUID(), lot = UUID.randomUUID();
+        jdbc.update("insert into warehouse(id, company_id, name, work_id, created_at) values (?, ?, 'Depósito', ?, now())", warehouse, company, work);
+        jdbc.update("""
+                insert into ppe_item(id, company_id, name, kind, delivery_unit, has_ca, must_return, created_at)
+                values (?, ?, 'Luva', 'UPPER_LIMBS', 'PAIR', true, false, now())
+                """, item, company);
+        jdbc.update("insert into ppe_item_size(id, company_id, item_id, position) values (?, ?, ?, 0)", size, company, item);
+        jdbc.update("insert into ppe_minimum_stock(company_id, warehouse_id, item_id, minimum_quantity) values (?, ?, ?, 5)", company, warehouse, item);
+        jdbc.update("""
+                insert into ppe_purchase(id, company_id, operation_id, payload_hash, warehouse_id, supplier_name, bought_on, bought_by,
+                    items_amount, freight_amount, discount_amount, total_amount, recorded_by, recorded_at)
+                values (?, ?, ?, 'hash', ?, 'Loja', current_date, 'Pessoa', 10, 0, 0, 10, ?, now())
+                """, purchase, company, UUID.randomUUID(), warehouse, user);
+        jdbc.update("""
+                insert into ppe_purchase_payment(company_id, purchase_id, sequence, mode, payable_operation_id, recorded_by, recorded_at)
+                values (?, ?, 1, 'TO_PAY', ?, ?, now())
+                """, company, purchase, UUID.randomUUID(), user);
+        jdbc.update("""
+                insert into ppe_lot(id, company_id, size_id, purchase_id, entered_on, quantity, items_amount, total_cost, created_at)
+                values (?, ?, ?, ?, current_date, 2, 10, 10, now())
+                """, lot, company, size, purchase);
+        jdbc.update("""
+                insert into ppe_stock_movement(id, company_id, operation_id, kind, warehouse_id, lot_id, quantity, occurred_on, recorded_by, recorded_at)
+                values (?, ?, ?, 'PURCHASE', ?, ?, 2, current_date, ?, now())
+                """, UUID.randomUUID(), company, UUID.randomUUID(), warehouse, lot, user);
+        jdbc.update("insert into ppe_stock_operation(company_id, operation_id, payload_hash, recorded_at) values (?, ?, 'hash', now())", company, UUID.randomUUID());
     }
 
     private void terminate(Tenant tenant, LocalDate endedOn) {

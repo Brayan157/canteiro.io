@@ -21,7 +21,7 @@ class InitialPermissionCatalogIntegrationTest extends AbstractPostgresIntegratio
 
     @Test
     void seedsControlledPermissionsForEachInitialAccessCategory() {
-        assertEquals(200, permissionCount());
+        assertEquals(206, permissionCount());
         assertPermission(AccessModule.CUSTOMERS, AccessAction.READ);
         assertPermission(AccessModule.CONTRACTS, AccessAction.CREATE_DIRECT);
         assertPermission(AccessModule.CONTRACTS, AccessAction.CANCEL_DIRECT);
