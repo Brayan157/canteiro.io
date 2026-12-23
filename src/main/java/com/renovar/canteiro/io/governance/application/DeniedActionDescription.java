@@ -90,6 +90,12 @@ record DeniedActionDescription(String action, String area) {
         subject("o estoque mínimo de um EPI", "estoque mínimo de EPI", "items/minimum-stock");
         subject("uma compra de EPI", "compras de EPI", "ppe/purchases");
         subject("o pagamento de uma compra de EPI", "pagamentos de compras de EPI", "purchases/payment");
+        subject("uma entrega de EPI", "entregas de EPI", "ppe/handovers", "people/handovers");
+        subject("a assinatura de uma entrega de EPI", "assinaturas de entregas de EPI", "handovers/signature");
+        subject("quem recebe EPI", "quem recebe EPI", "ppe/people", "ppe/external-people");
+        subject("uma devolução de EPI", "devoluções de EPI", "ppe/returns");
+        subject("uma ficha de EPI", "fichas de EPI", "people/sheet", "works/sheets");
+        subject("uma foto de EPI", "fotos de EPI", "items/photo");
         SUBJECTS.put("access", new Subject("um acesso", "acessos"));
         SUBJECTS.put("workforce", new Subject("dados da equipe", "dados da equipe"));
 
@@ -105,7 +111,7 @@ record DeniedActionDescription(String action, String area) {
         verb("reabrir", "reopen");
         verb("renovar", "renew");
         verb("importar", "import");
-        verb("conferir", "preview", "verification");
+        verb("conferir", "preview", "verification", "resolve");
         verb("mudar a situação de", "status", "workflow");
         verb("ler", "read");
         verb("corrigir", "corrective-revision");

@@ -18,7 +18,7 @@ public interface PpeStockRepository {
     void insertMovement(UUID company, Movement movement);
     /** Trava o lote. Todo cálculo de saldo para gravar vem depois desta trava. */
     Optional<LotState> lockLot(UUID company, UUID lotId);
-    int balance(UUID company, UUID lotId, UUID warehouseId, UUID costWorkId);
+    int balance(UUID company, UUID lotId, UUID warehouseId, UUID costWorkId, boolean used);
 
     Page<StockRow> stock(PpeScope scope, StockFilter filter, int page, int size);
     Page<MovementRow> movements(PpeScope scope, UUID warehouseId, UUID lotId, int page, int size);
@@ -27,9 +27,11 @@ public interface PpeStockRepository {
     record Lot(UUID id, UUID sizeId, UUID purchaseId, String lotCode, String caNumber, LocalDate caExpiresOn,
                LocalDate manufacturerExpiresOn, LocalDate enteredOn, int quantity, BigDecimal itemsAmount, BigDecimal totalCost) { }
 
-    record LotState(UUID id, UUID purchaseId, boolean purchaseCancelled, UUID costWorkId) { }
+    record LotState(UUID id, UUID sizeId, String itemName, UUID purchaseId, boolean purchaseCancelled, UUID costWorkId, String costWorkName,
+                    LocalDate enteredOn, LocalDate caExpiresOn, LocalDate manufacturerExpiresOn) { }
 
-    record Movement(UUID id, UUID operationId, PpeMovementKind kind, UUID warehouseId, UUID lotId, UUID costWorkId,
+    /** used: já passou por alguém. É um saldo à parte, sempre do estoque geral e sem valor. */
+    record Movement(UUID id, UUID operationId, PpeMovementKind kind, UUID warehouseId, UUID lotId, UUID costWorkId, boolean used,
                     int quantity, LocalDate occurredOn, String reason, UUID recordedBy, Instant recordedAt) { }
 
     record StockFilter(UUID warehouseId, UUID itemId, String search, boolean includeEmpty) { }
@@ -37,10 +39,10 @@ public interface PpeStockRepository {
     record StockRow(UUID lotId, UUID warehouseId, String warehouseName, UUID itemId, String itemName, PpeDeliveryUnit deliveryUnit,
                     boolean hasCa, String sizeLabel, String lotCode, String caNumber, LocalDate caExpiresOn,
                     LocalDate manufacturerExpiresOn, LocalDate enteredOn, UUID purchaseId, UUID costWorkId, String costWorkName,
-                    int quantity, int lotQuantity, BigDecimal lotTotalCost) { }
+                    boolean used, int quantity, int lotQuantity, BigDecimal lotTotalCost) { }
 
     record MovementRow(UUID id, PpeMovementKind kind, String warehouseName, String itemName, String sizeLabel, String lotCode,
-                       String caNumber, int quantity, LocalDate occurredOn, String reason, String recordedByName, Instant recordedAt) { }
+                       String caNumber, boolean used, int quantity, LocalDate occurredOn, String reason, String recordedByName, Instant recordedAt) { }
 
     record LowStockRow(UUID warehouseId, String warehouseName, UUID itemId, String itemName, int quantity, int minimumQuantity) { }
 }

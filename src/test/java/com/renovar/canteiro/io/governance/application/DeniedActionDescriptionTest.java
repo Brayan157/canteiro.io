@@ -42,6 +42,13 @@ class DeniedActionDescriptionTest {
             "GET, ppe/works, ver estoque de EPI, Estoque de EPI",
             "POST, ppe/purchases/ID/payment, incluir o pagamento de uma compra de EPI, Pagamentos de compras de EPI",
             "POST, ppe/purchases/ID/cancel, cancelar uma compra de EPI, Compras de EPI",
+            "POST, ppe/handovers, incluir uma entrega de EPI, Entregas de EPI",
+            "POST, ppe/handovers/ID/cancel, cancelar uma entrega de EPI, Entregas de EPI",
+            "POST, ppe/handovers/ID/signature, incluir a assinatura de uma entrega de EPI, Assinaturas de entregas de EPI",
+            "POST, ppe/returns/ID/resolve, conferir uma devolução de EPI, Devoluções de EPI",
+            "GET, ppe/people/EMPLOYEE/ID/sheet/pdf, baixar uma ficha de EPI, Fichas de EPI",
+            "GET, ppe/works/ID/sheets/pdf, baixar uma ficha de EPI, Fichas de EPI",
+            "PUT, ppe/items/ID/photo, alterar uma foto de EPI, Fotos de EPI",
             "PUT, measurements/ID/items/ID, alterar um item de medição, Itens de medições",
             "POST, novidade/ID, fazer uma ação, Acesso ao sistema"
     })

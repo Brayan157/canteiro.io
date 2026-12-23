@@ -40,31 +40,34 @@ public final class PpeResponses {
     public record PpeMinimumStockResponse(UUID warehouseId, int minimumQuantity) { }
 
     public record PpeItemResponse(UUID id, String name, PpeKind kind, PpeDeliveryUnit deliveryUnit, boolean hasCa, boolean mustReturn,
-            Integer replacementDays, boolean active, long version, List<PpeSizeResponse> sizes, List<PpeMinimumStockResponse> minimums) {
+            Integer replacementDays, boolean active, long version, List<PpeSizeResponse> sizes, List<PpeMinimumStockResponse> minimums,
+            @Schema(description = "Changes whenever the photo changes. Null when the item has no photo.") UUID photoId) {
         static PpeItemResponse from(PpeItem i) {
             return new PpeItemResponse(i.id(), i.name(), i.kind(), i.deliveryUnit(), i.hasCa(), i.mustReturn(), i.replacementDays(), i.active(), i.version(),
                     i.sizes().stream().map(s -> new PpeSizeResponse(s.id(), s.label(), s.active())).toList(),
-                    i.minimums().stream().map(m -> new PpeMinimumStockResponse(m.warehouseId(), m.quantity())).toList());
+                    i.minimums().stream().map(m -> new PpeMinimumStockResponse(m.warehouseId(), m.quantity())).toList(), i.photoId());
         }
     }
 
     @Schema(description = "One balance: lot, warehouse and cost owner. costWorkId null is the general company stock.")
     public record PpeStockResponse(UUID lotId, UUID warehouseId, String warehouseName, UUID itemId, String itemName, PpeDeliveryUnit deliveryUnit,
             boolean hasCa, String sizeLabel, String lotCode, String caNumber, LocalDate caExpiresOn, LocalDate manufacturerExpiresOn, LocalDate enteredOn,
-            UUID purchaseId, UUID costWorkId, String costWorkName, int quantity, PpeDeliveryBlock deliveryBlock,
-            @Schema(description = "False for an initial count: the lot has no value, which is not zero.") boolean hasValue, @Schema(type = "string", format = "decimal", pattern = PpeRequests.MONEY, example = "150.00", nullable = true, description = "Null without PPE.VIEW_PPE_COSTS or when the lot has no value.") String amount) {
+            UUID purchaseId, UUID costWorkId, String costWorkName,
+            @Schema(description = "Returned by someone and cleaned. A separate balance, always in the general stock and without value: the cost was already counted.") boolean used,
+            int quantity, PpeDeliveryBlock deliveryBlock,
+            @Schema(description = "False for an initial count or used material: it has no value, which is not zero.") boolean hasValue, @Schema(type = "string", format = "decimal", pattern = PpeRequests.MONEY, example = "150.00", nullable = true, description = "Null without PPE.VIEW_PPE_COSTS or when the lot has no value.") String amount) {
         static PpeStockResponse from(StockRow r, boolean costs, LocalDate today) {
             return new PpeStockResponse(r.lotId(), r.warehouseId(), r.warehouseName(), r.itemId(), r.itemName(), r.deliveryUnit(), r.hasCa(), r.sizeLabel(),
                     r.lotCode(), r.caNumber(), r.caExpiresOn(), r.manufacturerExpiresOn(), r.enteredOn(), r.purchaseId(), r.costWorkId(), r.costWorkName(),
-                    r.quantity(), PpeDeliveryBlock.of(r.purchaseId() != null, r.enteredOn(), r.caExpiresOn(), r.manufacturerExpiresOn(), today),
-                    r.lotTotalCost() != null, money(PpeLotCosting.remaining(r.lotTotalCost(), r.lotQuantity(), r.quantity()), costs));
+                    r.used(), r.quantity(), PpeDeliveryBlock.of(r.purchaseId() != null, r.enteredOn(), r.caExpiresOn(), r.manufacturerExpiresOn(), today),
+                    r.lotTotalCost() != null && !r.used(), r.used() ? null : money(PpeLotCosting.remaining(r.lotTotalCost(), r.lotQuantity(), r.quantity()), costs));
         }
     }
 
     public record PpeMovementResponse(UUID id, PpeMovementKind kind, String warehouseName, String itemName, String sizeLabel, String lotCode, String caNumber,
-            int quantity, LocalDate occurredOn, String reason, String recordedByName, Instant recordedAt) {
+            boolean used, int quantity, LocalDate occurredOn, String reason, String recordedByName, Instant recordedAt) {
         static PpeMovementResponse from(MovementRow r) {
-            return new PpeMovementResponse(r.id(), r.kind(), r.warehouseName(), r.itemName(), r.sizeLabel(), r.lotCode(), r.caNumber(), r.quantity(),
+            return new PpeMovementResponse(r.id(), r.kind(), r.warehouseName(), r.itemName(), r.sizeLabel(), r.lotCode(), r.caNumber(), r.used(), r.quantity(),
                     r.occurredOn(), r.reason(), r.recordedByName(), r.recordedAt());
         }
     }

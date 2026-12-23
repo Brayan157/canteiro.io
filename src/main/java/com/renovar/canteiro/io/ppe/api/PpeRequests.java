@@ -73,11 +73,12 @@ public final class PpeRequests {
             @NotEmpty @Size(max = 200) List<@NotNull @Valid Line> lines) {
         @Schema(name = "PpeStockCountLineRequest")
         public record Line(@NotNull UUID lotId, @Schema(description = "Cost owner exactly as returned by the stock row; null is the general stock.") UUID costWorkId,
+                @Schema(description = "As returned by the stock row; absent means new material.") Boolean used,
                 @NotNull @Min(0) @Max(1000000) @Schema(description = "Balance the person saw. A different current balance returns 409 and saves nothing.") Integer expectedQuantity,
                 @NotNull @Min(0) @Max(1000000) Integer countedQuantity) { }
 
         List<CountLine> toLines() {
-            return lines.stream().map(line -> new CountLine(line.lotId(), line.costWorkId(), line.expectedQuantity(), line.countedQuantity())).toList();
+            return lines.stream().map(line -> new CountLine(line.lotId(), line.costWorkId(), Boolean.TRUE.equals(line.used()), line.expectedQuantity(), line.countedQuantity())).toList();
         }
     }
 

@@ -136,7 +136,7 @@ public class PpePurchaseService {
         UUID operation = UUID.randomUUID();
         LocalDate today = calendar.today(company);
         lots.forEach(lot -> stock.insertMovement(company, new Movement(UUID.randomUUID(), operation, PpeMovementKind.PURCHASE_CANCEL,
-                purchase.warehouseId(), lot.lotId(), purchase.costWorkId(), -lot.quantity(), today, explanation, scope.userId(), now)));
+                purchase.warehouseId(), lot.lotId(), purchase.costWorkId(), false, -lot.quantity(), today, explanation, scope.userId(), now)));
         audit.recordDirectAction(AuditModule.PPE, AuditAction.CANCEL, "PpePurchase", purchaseId, null,
                 Map.of("lots", lots.size(), "payableCancelled", purchase.financialGroupId() != null
                         && purchase.paymentMode() != PpePaymentMode.EXISTING), null);
@@ -154,7 +154,7 @@ public class PpePurchaseService {
                     identity.manufacturerExpiresOn(), purchase.boughtOn(), line.quantity(), line.amount(), costs.get(index));
             stock.insertLot(company, lot, now);
             stock.insertMovement(company, new Movement(UUID.randomUUID(), command.operationId(), PpeMovementKind.PURCHASE,
-                    purchase.warehouseId(), lot.id(), purchase.costWorkId(), line.quantity(), purchase.boughtOn(), null, scope.userId(), now));
+                    purchase.warehouseId(), lot.id(), purchase.costWorkId(), false, line.quantity(), purchase.boughtOn(), null, scope.userId(), now));
         }
     }
 

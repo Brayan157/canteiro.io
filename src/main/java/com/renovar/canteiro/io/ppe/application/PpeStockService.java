@@ -76,7 +76,7 @@ public class PpeStockService {
                     identity.manufacturerExpiresOn(), today, line.quantity(), null, null);
             stock.insertLot(company, lot, now);
             stock.insertMovement(company, new Movement(UUID.randomUUID(), operationId, PpeMovementKind.INITIAL_COUNT, warehouseId,
-                    lot.id(), null, line.quantity(), today, null, scope.userId(), now));
+                    lot.id(), null, false, line.quantity(), today, null, scope.userId(), now));
         }
         audit.recordDirectAction(AuditModule.PPE, AuditAction.CREATE, "PpeStockCount", operationId, null,
                 Map.of("initial", true, "lots", lines.size()), Map.of("warehouseId", warehouseId.toString()));
@@ -90,16 +90,16 @@ public class PpeStockService {
         requireWarehouse(scope, warehouseId, true);
         String explanation = PpeAccess.text(reason);
         if (replayed(company, operationId, java.util.Arrays.asList("COUNT", warehouseId, explanation, lines))) return;
-        var counted = new HashSet<List<UUID>>();
+        var counted = new HashSet<List<Object>>();
         Instant now = clock.instant();
         LocalDate today = calendar.today(company);
         int changed = 0;
         // Ordem fixa das travas: duas contagens simultâneas não se bloqueiam em círculo.
         for (CountLine line : lines.stream().sorted(Comparator.comparing(CountLine::lotId)).toList()) {
-            if (!counted.add(java.util.Arrays.asList(line.lotId(), line.costWorkId()))) throw PpeAccess.invalid("O mesmo lote aparece duas vezes na contagem.");
+            if (!counted.add(java.util.Arrays.asList(line.lotId(), line.costWorkId(), line.used()))) throw PpeAccess.invalid("O mesmo lote aparece duas vezes na contagem.");
             var lot = stock.lockLot(company, line.lotId()).orElseThrow(() -> new TenantResourceNotFoundException("PPE lot"));
             if (lot.purchaseCancelled()) throw PpeAccess.conflict("PPE_PURCHASE_CANCELLED", "A compra deste lote foi cancelada.");
-            int balance = stock.balance(company, line.lotId(), warehouseId, line.costWorkId());
+            int balance = stock.balance(company, line.lotId(), warehouseId, line.costWorkId(), line.used());
             if (balance == 0 && line.expectedQuantity() == 0) throw new TenantResourceNotFoundException("PPE stock balance");
             if (balance != line.expectedQuantity()) {
                 throw PpeAccess.conflict("PPE_STOCK_CHANGED", "O saldo mudou enquanto você contava. Confira o saldo atual e conte de novo.");
@@ -109,7 +109,7 @@ public class PpeStockService {
             if (explanation == null) throw PpeAccess.invalid("Informe o motivo da diferença.");
             changed++;
             stock.insertMovement(company, new Movement(UUID.randomUUID(), operationId, PpeMovementKind.ADJUSTMENT, warehouseId,
-                    line.lotId(), line.costWorkId(), difference, today, explanation, scope.userId(), now));
+                    line.lotId(), line.costWorkId(), line.used(), difference, today, explanation, scope.userId(), now));
         }
         audit.recordDirectAction(AuditModule.PPE, AuditAction.UPDATE, "PpeStockCount", operationId, null,
                 Map.of("lots", lines.size(), "differences", changed), Map.of("warehouseId", warehouseId.toString()));
@@ -134,7 +134,8 @@ public class PpeStockService {
         return item;
     }
 
-    private boolean replayed(UUID company, UUID operationId, List<?> payload) {
+    /** Verdadeiro quando este mesmo pedido já foi gravado; outro pedido com a mesma chave é recusado. */
+    boolean replayed(UUID company, UUID operationId, List<?> payload) {
         stock.lockOperation(company, operationId);
         String hash = access.fingerprint(payload);
         var previous = stock.operationHash(company, operationId);
@@ -148,7 +149,7 @@ public class PpeStockService {
 
     public record InitialLine(UUID sizeId, int quantity, PpeLotIdentity identity) { }
 
-    public record CountLine(UUID lotId, UUID costWorkId, int expectedQuantity, int countedQuantity) { }
+    public record CountLine(UUID lotId, UUID costWorkId, boolean used, int expectedQuantity, int countedQuantity) { }
 
     public record StockPage(Page<StockRow> rows, boolean costsVisible, LocalDate today) { }
 }
