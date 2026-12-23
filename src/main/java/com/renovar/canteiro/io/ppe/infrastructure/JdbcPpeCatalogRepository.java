@@ -222,6 +222,31 @@ class JdbcPpeCatalogRepository implements PpeCatalogRepository {
                 .param("company", company).param("id", supplierId).query(Boolean.class).optional();
     }
 
+    @Override
+    public Optional<Photo> photo(UUID company, UUID itemId) {
+        return jdbc.sql("SELECT file_id, content_type, size_bytes, sha256 FROM ppe_item_photo WHERE company_id = :company AND item_id = :item")
+                .param("company", company).param("item", itemId)
+                .query((row, index) -> new Photo(row.getObject("file_id", UUID.class), row.getString("content_type"), row.getInt("size_bytes"),
+                        row.getString("sha256"))).optional();
+    }
+
+    @Override
+    public void savePhoto(UUID company, UUID itemId, Photo photo, UUID by, Instant at) {
+        jdbc.sql("""
+                INSERT INTO ppe_item_photo (item_id, company_id, file_id, content_type, size_bytes, sha256, uploaded_by, uploaded_at)
+                VALUES (:item, :company, :file, :type, :size, :sha, :by, :at)
+                ON CONFLICT (item_id) DO UPDATE SET file_id = EXCLUDED.file_id, content_type = EXCLUDED.content_type,
+                    size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, uploaded_by = EXCLUDED.uploaded_by, uploaded_at = EXCLUDED.uploaded_at
+                WHERE ppe_item_photo.company_id = EXCLUDED.company_id
+                """).param("item", itemId).param("company", company).param("file", photo.fileId()).param("type", photo.contentType())
+                .param("size", photo.sizeBytes()).param("sha", photo.sha256()).param("by", by).param("at", at.atOffset(ZoneOffset.UTC)).update();
+    }
+
+    @Override
+    public void deletePhoto(UUID company, UUID itemId) {
+        jdbc.sql("DELETE FROM ppe_item_photo WHERE company_id = :company AND item_id = :item").param("company", company).param("item", itemId).update();
+    }
+
     private List<PpeItem> withDetails(UUID company, List<PpeItem> items) {
         if (items.isEmpty()) return items;
         var ids = items.stream().map(PpeItem::id).toList();
@@ -239,9 +264,13 @@ class JdbcPpeCatalogRepository implements PpeCatalogRepository {
                 .query((row, index) -> Map.entry(row.getObject("item_id", UUID.class),
                         new PpeItem.Minimum(row.getObject("warehouse_id", UUID.class), row.getInt("minimum_quantity"))))
                 .list().stream().collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
+        Map<UUID, UUID> photos = jdbc.sql("SELECT item_id, file_id FROM ppe_item_photo WHERE company_id = :company AND item_id IN (:ids)")
+                .param("company", company).param("ids", ids)
+                .query((row, index) -> Map.entry(row.getObject("item_id", UUID.class), row.getObject("file_id", UUID.class)))
+                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         return items.stream().map(item -> new PpeItem(item.id(), item.name(), item.kind(), item.deliveryUnit(), item.hasCa(),
                 item.mustReturn(), item.replacementDays(), item.active(), item.version(),
-                sizes.getOrDefault(item.id(), List.of()), minimums.getOrDefault(item.id(), List.of()))).toList();
+                sizes.getOrDefault(item.id(), List.of()), minimums.getOrDefault(item.id(), List.of()), photos.get(item.id()))).toList();
     }
 
     private static RowMapper<PpeItem> itemMapper() {

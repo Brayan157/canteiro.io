@@ -30,11 +30,17 @@ public interface PpeCatalogRepository {
     boolean sizeHasBalance(UUID company, UUID sizeId);
     void setMinimum(UUID company, UUID warehouseId, UUID itemId, Integer quantity);
 
+    Optional<Photo> photo(UUID company, UUID itemId);
+    void savePhoto(UUID company, UUID itemId, Photo photo, UUID by, Instant at);
+    void deletePhoto(UUID company, UUID itemId);
+
     List<Option> works(PpeScope scope);
     boolean workReachable(PpeScope scope, UUID workId);
     List<Option> suppliers(UUID company, String search, int limit);
     /** Trava o cadastro do fornecedor e informa se está ativo; vazio quando não é da empresa. */
     Optional<Boolean> lockSupplier(UUID company, UUID supplierId);
+
+    record Photo(UUID fileId, String contentType, int sizeBytes, String sha256) { }
 
     record Option(UUID id, String name) { }
 }

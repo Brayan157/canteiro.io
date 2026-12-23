@@ -27,8 +27,8 @@ import static com.renovar.canteiro.io.ppe.infrastructure.PpeSql.scoped;
 @RequiredArgsConstructor
 class JdbcPpeStockRepository implements PpeStockRepository {
     private static final String STOCK = """
-            FROM (SELECT m.lot_id, m.warehouse_id, m.cost_work_id, SUM(m.quantity) AS quantity
-                  FROM ppe_stock_movement m WHERE m.company_id = :company GROUP BY m.lot_id, m.warehouse_id, m.cost_work_id) b
+            FROM (SELECT m.lot_id, m.warehouse_id, m.cost_work_id, m.used, SUM(m.quantity) AS quantity
+                  FROM ppe_stock_movement m WHERE m.company_id = :company GROUP BY m.lot_id, m.warehouse_id, m.cost_work_id, m.used) b
             JOIN ppe_lot l ON l.id = b.lot_id
             JOIN ppe_item_size s ON s.id = l.size_id
             JOIN ppe_item i ON i.id = s.item_id
@@ -89,12 +89,12 @@ class JdbcPpeStockRepository implements PpeStockRepository {
     @Override
     public void insertMovement(UUID company, Movement movement) {
         jdbc.sql("""
-                INSERT INTO ppe_stock_movement (id, company_id, operation_id, kind, warehouse_id, lot_id, cost_work_id, quantity,
+                INSERT INTO ppe_stock_movement (id, company_id, operation_id, kind, warehouse_id, lot_id, cost_work_id, used, quantity,
                     occurred_on, reason, recorded_by, recorded_at)
-                VALUES (:id, :company, :operation, :kind, :warehouse, :lot, :costWork, :quantity, :occurred, :reason, :by, :at)
+                VALUES (:id, :company, :operation, :kind, :warehouse, :lot, :costWork, :used, :quantity, :occurred, :reason, :by, :at)
                 """).param("id", movement.id()).param("company", company).param("operation", movement.operationId())
                 .param("kind", movement.kind().name()).param("warehouse", movement.warehouseId()).param("lot", movement.lotId())
-                .param("costWork", movement.costWorkId()).param("quantity", movement.quantity()).param("occurred", movement.occurredOn())
+                .param("costWork", movement.costWorkId()).param("used", movement.used()).param("quantity", movement.quantity()).param("occurred", movement.occurredOn())
                 .param("reason", movement.reason()).param("by", movement.recordedBy())
                 .param("at", movement.recordedAt().atOffset(ZoneOffset.UTC)).update();
     }
@@ -102,21 +102,26 @@ class JdbcPpeStockRepository implements PpeStockRepository {
     @Override
     public Optional<LotState> lockLot(UUID company, UUID lotId) {
         return jdbc.sql("""
-                SELECT l.id, l.purchase_id, p.cancelled_at IS NOT NULL AS cancelled, p.cost_work_id
-                FROM ppe_lot l LEFT JOIN ppe_purchase p ON p.id = l.purchase_id AND p.company_id = l.company_id
+                SELECT l.id, l.size_id, i.name AS item_name, l.purchase_id, p.cancelled_at IS NOT NULL AS cancelled, p.cost_work_id,
+                    o.name AS cost_work_name, l.entered_on, l.ca_expires_on, l.manufacturer_expires_on
+                FROM ppe_lot l JOIN ppe_item_size s ON s.id = l.size_id JOIN ppe_item i ON i.id = s.item_id
+                LEFT JOIN ppe_purchase p ON p.id = l.purchase_id AND p.company_id = l.company_id
+                LEFT JOIN obra o ON o.id = p.cost_work_id
                 WHERE l.company_id = :company AND l.id = :id FOR UPDATE OF l
                 """).param("company", company).param("id", lotId)
-                .query((row, index) -> new LotState(row.getObject("id", UUID.class), row.getObject("purchase_id", UUID.class),
-                        row.getBoolean("cancelled"), row.getObject("cost_work_id", UUID.class))).optional();
+                .query((row, index) -> new LotState(row.getObject("id", UUID.class), row.getObject("size_id", UUID.class),
+                        row.getString("item_name"), row.getObject("purchase_id", UUID.class), row.getBoolean("cancelled"),
+                        row.getObject("cost_work_id", UUID.class), row.getString("cost_work_name"), row.getObject("entered_on", LocalDate.class),
+                        row.getObject("ca_expires_on", LocalDate.class), row.getObject("manufacturer_expires_on", LocalDate.class))).optional();
     }
 
     @Override
-    public int balance(UUID company, UUID lotId, UUID warehouseId, UUID costWorkId) {
+    public int balance(UUID company, UUID lotId, UUID warehouseId, UUID costWorkId, boolean used) {
         return jdbc.sql("""
                 SELECT COALESCE(SUM(quantity), 0) FROM ppe_stock_movement
-                WHERE company_id = :company AND lot_id = :lot AND warehouse_id = :warehouse
+                WHERE company_id = :company AND lot_id = :lot AND warehouse_id = :warehouse AND used = :used
                   AND cost_work_id IS NOT DISTINCT FROM CAST(:costWork AS UUID)
-                """).param("company", company).param("lot", lotId).param("warehouse", warehouseId).param("costWork", costWorkId)
+                """).param("company", company).param("lot", lotId).param("warehouse", warehouseId).param("costWork", costWorkId).param("used", used)
                 .query(Integer.class).single();
     }
 
@@ -125,9 +130,9 @@ class JdbcPpeStockRepository implements PpeStockRepository {
         var rows = filtered(scoped(jdbc, """
                 SELECT b.lot_id, w.id AS warehouse_id, w.name AS warehouse_name, i.id AS item_id, i.name AS item_name, i.delivery_unit,
                     i.has_ca, s.label, l.lot_code, l.ca_number, l.ca_expires_on, l.manufacturer_expires_on, l.entered_on, l.purchase_id,
-                    b.cost_work_id, o.name AS cost_work_name, b.quantity, l.quantity AS lot_quantity, l.total_cost
+                    b.cost_work_id, o.name AS cost_work_name, b.used, b.quantity, l.quantity AS lot_quantity, l.total_cost
                 """ + STOCK + """
-                 ORDER BY LOWER(i.name), i.id, s.position, s.id, LOWER(w.name), w.id, l.entered_on, l.id, b.cost_work_id
+                 ORDER BY LOWER(i.name), i.id, s.position, s.id, LOWER(w.name), w.id, l.entered_on, l.id, b.used, b.cost_work_id
                  LIMIT :size OFFSET :offset
                 """, scope), filter).param("size", size).param("offset", (long) page * size)
                 .query((row, index) -> new StockRow(row.getObject("lot_id", UUID.class), row.getObject("warehouse_id", UUID.class),
@@ -136,7 +141,7 @@ class JdbcPpeStockRepository implements PpeStockRepository {
                         row.getString("lot_code"), row.getString("ca_number"), row.getObject("ca_expires_on", LocalDate.class),
                         row.getObject("manufacturer_expires_on", LocalDate.class), row.getObject("entered_on", LocalDate.class),
                         row.getObject("purchase_id", UUID.class), row.getObject("cost_work_id", UUID.class), row.getString("cost_work_name"),
-                        row.getInt("quantity"), row.getInt("lot_quantity"), row.getBigDecimal("total_cost"))).list();
+                        row.getBoolean("used"), row.getInt("quantity"), row.getInt("lot_quantity"), row.getBigDecimal("total_cost"))).list();
         long total = filtered(scoped(jdbc, "SELECT COUNT(*) " + STOCK, scope), filter).query(Long.class).single();
         return new PageImpl<>(rows, PageRequest.of(page, size), total);
     }
@@ -144,13 +149,13 @@ class JdbcPpeStockRepository implements PpeStockRepository {
     @Override
     public Page<MovementRow> movements(PpeScope scope, UUID warehouseId, UUID lotId, int page, int size) {
         var rows = scoped(jdbc, """
-                SELECT m.id, m.kind, w.name AS warehouse_name, i.name AS item_name, s.label, l.lot_code, l.ca_number, m.quantity,
+                SELECT m.id, m.kind, w.name AS warehouse_name, i.name AS item_name, s.label, l.lot_code, l.ca_number, m.used, m.quantity,
                     m.occurred_on, m.reason, a.display_name, m.recorded_at
                 """ + MOVEMENTS + " ORDER BY m.recorded_at DESC, m.id LIMIT :size OFFSET :offset", scope)
                 .param("warehouse", warehouseId).param("lot", lotId).param("size", size).param("offset", (long) page * size)
                 .query((row, index) -> new MovementRow(row.getObject("id", UUID.class), PpeMovementKind.valueOf(row.getString("kind")),
                         row.getString("warehouse_name"), row.getString("item_name"), row.getString("label"), row.getString("lot_code"),
-                        row.getString("ca_number"), row.getInt("quantity"), row.getObject("occurred_on", LocalDate.class),
+                        row.getString("ca_number"), row.getBoolean("used"), row.getInt("quantity"), row.getObject("occurred_on", LocalDate.class),
                         row.getString("reason"), row.getString("display_name"),
                         row.getObject("recorded_at", OffsetDateTime.class).toInstant())).list();
         long total = scoped(jdbc, "SELECT COUNT(*) " + MOVEMENTS, scope).param("warehouse", warehouseId).param("lot", lotId)

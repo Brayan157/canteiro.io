@@ -324,6 +324,28 @@ class CompanyDataPurgeIntegrationTest extends AbstractPostgresIntegrationTest {
                 values (?, ?, ?, 'PURCHASE', ?, ?, 2, current_date, ?, now())
                 """, UUID.randomUUID(), company, UUID.randomUUID(), warehouse, lot, user);
         jdbc.update("insert into ppe_stock_operation(company_id, operation_id, payload_hash, recorded_at) values (?, ?, 'hash', now())", company, UUID.randomUUID());
+        UUID person = UUID.randomUUID(), handover = UUID.randomUUID(), delivered = UUID.randomUUID(), after = UUID.randomUUID();
+        jdbc.update("insert into ppe_external_person(id, company_id, name, work_id, created_at) values (?, ?, 'Diarista', ?, now())", person, company, work);
+        for (UUID act : List.of(handover, after)) {
+            jdbc.update("""
+                    insert into ppe_handover(id, company_id, operation_id, external_person_id, warehouse_id, work_id, occurred_on, recorded_by, recorded_at)
+                    values (?, ?, ?, ?, ?, ?, current_date, ?, now())
+                    """, act, company, UUID.randomUUID(), person, warehouse, work, user);
+        }
+        jdbc.update("insert into ppe_handover_item(id, company_id, handover_id, position, size_id, lot_id, quantity) values (?, ?, ?, 0, ?, ?, 1)",
+                delivered, company, handover, size, lot);
+        jdbc.update("""
+                insert into ppe_handover_return(id, company_id, handover_id, item_id, quantity, reason, destination)
+                values (?, ?, ?, ?, 1, 'WEAR', 'DISCARDED')
+                """, UUID.randomUUID(), company, after, delivered);
+        jdbc.update("""
+                insert into ppe_signature(id, company_id, handover_id, sequence, method, content_type, size_bytes, sha256, encrypted, collected_by, collected_at)
+                values (?, ?, ?, 1, 'DRAWN', 'image/png', 10, 'hash', false, ?, now())
+                """, UUID.randomUUID(), company, handover, user);
+        jdbc.update("""
+                insert into ppe_item_photo(item_id, company_id, file_id, content_type, size_bytes, sha256, uploaded_by, uploaded_at)
+                values (?, ?, ?, 'image/png', 10, 'hash', ?, now())
+                """, item, company, UUID.randomUUID(), user);
     }
 
     private void terminate(Tenant tenant, LocalDate endedOn) {

@@ -204,7 +204,7 @@ public class PpeCatalogService {
     private static PpeItem withVisibleMinimums(PpeItem item, java.util.Set<UUID> visible) {
         return new PpeItem(item.id(), item.name(), item.kind(), item.deliveryUnit(), item.hasCa(), item.mustReturn(),
                 item.replacementDays(), item.active(), item.version(), item.sizes(),
-                item.minimums().stream().filter(minimum -> visible.contains(minimum.warehouseId())).toList());
+                item.minimums().stream().filter(minimum -> visible.contains(minimum.warehouseId())).toList(), item.photoId());
     }
 
     private static void requireFreeName(boolean taken, String what) {

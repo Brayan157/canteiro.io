@@ -171,10 +171,20 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
         var root = new ObjectMapper().readTree(openApi);
         String ppe = "/api/v1/company/ppe";
         for (String path : List.of("/warehouses", "/items", "/stock", "/stock/below-minimum", "/stock/movements", "/purchases", "/purchases/{purchaseId}",
-                "/works", "/suppliers")) {
+                "/works", "/suppliers", "/people", "/people/{personType}/{personId}", "/people/{personType}/{personId}/handovers", "/handovers/{handoverId}",
+                "/handovers/{handoverId}/signature", "/handovers/{handoverId}/receipt/pdf", "/returns/awaiting-cleaning", "/people/{personType}/{personId}/sheet/pdf",
+                "/works/{workId}/sheets/pdf", "/items/{itemId}/photo")) {
             assertOperation(root, ppe + path, "get", "200", "400", "401", "403", "404");
         }
         assertOperation(root, ppe + "/purchases", "post", "200", "201", "400", "401", "403", "404", "409");
+        assertOperation(root, ppe + "/handovers", "post", "200", "201", "400", "401", "403", "404", "409");
+        assertOperation(root, ppe + "/handovers/{handoverId}/cancel", "post", "200", "403", "404", "409");
+        assertOperation(root, ppe + "/handovers/{handoverId}/signature", "post", "200", "400", "403", "404", "409");
+        assertOperation(root, ppe + "/returns/{returnId}/resolve", "post", "204", "403", "404", "409");
+        assertOperation(root, ppe + "/external-people", "post", "201", "400", "403");
+        assertOperation(root, ppe + "/external-people/{personId}", "put", "200", "404", "409");
+        assertOperation(root, ppe + "/items/{itemId}/photo", "put", "200", "400", "403", "404");
+        assertOperation(root, ppe + "/items/{itemId}/photo", "delete", "204", "403", "404");
         assertOperation(root, ppe + "/purchases/{purchaseId}/payment", "post", "200", "403", "404", "409");
         assertOperation(root, ppe + "/purchases/{purchaseId}/cancel", "post", "200", "403", "404", "409");
         assertOperation(root, ppe + "/warehouses/{warehouseId}/initial-counts", "post", "204", "409");
