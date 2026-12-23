@@ -7,6 +7,7 @@ import com.renovar.canteiro.io.contracts.domain.ContractRepository;
 import com.renovar.canteiro.io.contracts.domain.ContractServiceRepository;
 import com.renovar.canteiro.io.employees.domain.Employee;
 import com.renovar.canteiro.io.employees.domain.EmployeeRepository;
+import com.renovar.canteiro.io.governance.application.comparison.ChangeRequestComparisonService;
 import com.renovar.canteiro.io.governance.domain.AuditModule;
 import com.renovar.canteiro.io.governance.domain.ChangeRequest;
 import com.renovar.canteiro.io.governance.domain.ChangeRequestOperation;
@@ -49,6 +50,7 @@ public class ChangeRequestPresentationService {
     private final WorkRepository works;
     private final SupplierRepository suppliers;
     private final ObjectMapper mapper;
+    private final ChangeRequestComparisonService comparison;
 
     public ChangeRequestListItem present(ChangeRequest request) {
         Map<String, Object> previous = safePayload(request, previousPayload(request));
@@ -63,7 +65,8 @@ public class ChangeRequestPresentationService {
                 proposedSummary,
                 billingReview(request),
                 settlementReview(request),
-                payableReview(request)
+                payableReview(request),
+                comparison.compare(request)
         );
     }
 
@@ -250,6 +253,8 @@ public class ChangeRequestPresentationService {
                     ? payableCreationTitle(request.getSnapshot().proposedData().values())
                     : entityTitle(request.getSnapshot().proposedData().values(), previousPayload(request));
             case WORK_DIARY -> diaryTitle(request);
+            case CUSTOMERS -> safeText(comparison.displayName(request),
+                    entityTitle(request.getSnapshot().proposedData().values(), previousPayload(request)));
             default -> entityTitle(request.getSnapshot().proposedData().values(), previousPayload(request));
         };
         return new ChangeRequestEntityProjection(request.getEntityType(), request.getEntityId(), displayName);

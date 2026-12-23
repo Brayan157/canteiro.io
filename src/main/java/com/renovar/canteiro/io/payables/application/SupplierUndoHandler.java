@@ -6,6 +6,7 @@ import com.renovar.canteiro.io.access.domain.AccessAction;
 import com.renovar.canteiro.io.access.domain.AccessModule;
 import com.renovar.canteiro.io.access.domain.ChangeAuthorizationMode;
 import com.renovar.canteiro.io.access.domain.ChangeOperation;
+import com.renovar.canteiro.io.governance.application.comparison.ComparableRecord;
 import com.renovar.canteiro.io.governance.application.undo.UndoFields;
 import com.renovar.canteiro.io.governance.application.undo.UndoHandler;
 import com.renovar.canteiro.io.governance.domain.ChangeRequest;
@@ -22,7 +23,7 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-class SupplierUndoHandler implements UndoHandler {
+class SupplierUndoHandler implements UndoHandler, ComparableRecord {
     private final AccessAuthorizationService authorization;
     private final SupplierRepository suppliers;
     private final PayableCatalogService service;
@@ -45,6 +46,19 @@ class SupplierUndoHandler implements UndoHandler {
     @Override
     public String entityType() {
         return "Supplier";
+    }
+
+    @Override
+    public AccessModule readModule() {
+        return AccessModule.PAYABLES;
+    }
+
+    @Override
+    public Map<String, Object> proposedState(ChangeRequest request, Map<String, Object> current) {
+        Map<String, Object> target = ComparableRecord.overlay(current, request.getSnapshot().proposedData().values());
+        // Todo fornecedor novo nasce ativo; isso não é um dado informado por quem pediu.
+        if (current.isEmpty()) target.remove("active");
+        return target;
     }
 
     @Override

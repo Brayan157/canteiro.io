@@ -1298,6 +1298,10 @@ class OpenApiContractIntegrationTest extends AbstractPostgresIntegrationTest {
         assertTrue(responseProperties.has("requester"));
         assertTrue(responseProperties.has("entity"));
         assertTrue(responseProperties.has("proposedSummary"));
+        assertEquals("#/components/schemas/ChangeRequestFieldResponse", responseProperties.at("/fieldChanges/items/$ref").asText());
+        for (String property : Set.of("label", "currentValue", "proposedValue")) {
+            assertTrue(document.at("/components/schemas/ChangeRequestFieldResponse/properties").has(property));
+        }
         assertTrue(responseProperties.path("billingReview").toString().contains("#/components/schemas/BillingApprovalReviewResponse"));
         for (String schema : List.of("BillingApprovalReviewResponse", "BillingApprovalReviewServiceResponse")) {
             var amount = document.at("/components/schemas/" + schema + "/properties/proposedAmount");

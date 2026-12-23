@@ -1,7 +1,9 @@
 package com.renovar.canteiro.io.governance.application;
 
+import com.renovar.canteiro.io.governance.application.undo.UndoHandler;
 import com.renovar.canteiro.io.governance.domain.ChangeRequest;
 
+import java.util.List;
 import java.util.Map;
 
 public record ChangeRequestListItem(
@@ -13,6 +15,7 @@ public record ChangeRequestListItem(
         Map<String, Object> proposedSummary,
         BillingApprovalReview billingReview,
         SettlementApprovalReview settlementReview,
-        PayableApprovalReview payableReview
+        PayableApprovalReview payableReview,
+        List<UndoHandler.Field> fieldChanges
 ) {
 }

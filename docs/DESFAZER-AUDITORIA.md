@@ -25,6 +25,8 @@ Desenho aprovado pelo usuário em 22/12/2026 ("Pode seguir"). Motivo: se alguém
 - `GET /api/v1/company/audit-events/{id}/undo`: prévia, com `status`, `requiresApproval`, `expiresAt` e `fields`.
 - `POST /api/v1/company/audit-events/{id}/undo` com `{"reason": "..."}`: `200` aplicado, `202` aguardando aprovação, `409` se mudou depois, já foi desfeito ou está pendente, `404` sem cópia disponível.
 
+- A solicitação criada por um `202` mostra ao aprovador os campos em `fieldChanges` ([contrato](FRONTEND-API-ENDPOINTS.md), seção 2.9), com os mesmos rótulos desta prévia.
+
 ## Plano
 
 - [x] V146, cifra, armazenamento e captura no `AuditEventRecorder`
