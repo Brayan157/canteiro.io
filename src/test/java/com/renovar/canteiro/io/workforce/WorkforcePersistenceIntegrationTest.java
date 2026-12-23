@@ -1629,6 +1629,31 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
     }
 
     @Test
+    void countsNightEntriesInTheCompanyDayOfTheWorkResult() throws Exception {
+        var actor = fixture();
+        grantRolePermissions(actor, "WORKS", "READ");
+        grantRolePermissions(actor, "REPORTING", "READ");
+        grantRolePermissions(actor, "BILLING", "READ");
+        grantRolePermissions(actor, "PAYABLES", "READ");
+        grantRolePermissions(actor, "INVOICES", "READ");
+        grantDiaryOperations(actor.companyId(), actor.workId(), actor.userId(), WorkOperation.READ_FINANCIAL);
+        UUID service = createService(actor.companyId(), actor.workId());
+        UUID contract = jdbc.queryForObject("SELECT contract_id FROM contract_service WHERE id = ?", UUID.class, service);
+        // 30/09 às 23h30 em São Paulo já é 01/10 em UTC.
+        String night = "2026-10-01 02:30:00Z";
+        billing(actor, contract, service, 1500, "OPEN", "ACTIVE", night);
+        payable(actor, actor.workId(), null, null, "WORK", 40, "BRL", night);
+        var auth = jwt().jwt(token -> token.subject(actor.userId().toString()));
+        String path = "/api/v1/company/works/" + actor.workId() + "/diary/managerial-result";
+        mvc.perform(get(path).param("currency", "BRL").param("to", "2026-09-30").with(auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.from").value("2026-09-30"))
+                .andExpect(jsonPath("$.projected.income").value("1500.00"))
+                .andExpect(jsonPath("$.projected.expense").value("40.00"));
+        mvc.perform(get(path).param("currency", "BRL").param("from", "2026-10-01").param("to", "2026-10-01").with(auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.projected.hasFacts").value(false));
+    }
+
+    @Test
     void estimatesReferenceLaborSeparatelyAcrossTwoContractsAndGeneralActivity() throws Exception {
         var actor = fixture();
         grantRolePermissions(actor, "WORKFORCE", "MANAGE_USERS");
@@ -1736,12 +1761,19 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
                 .andExpect(status().isNotFound());
     }
 
+    private static final String NOON = "2026-10-01 12:00:00Z";
+
     private UUID billing(Fixture actor, UUID contract, UUID service, int amount, String status, String allocationStatus) {
+        return billing(actor, contract, service, amount, status, allocationStatus, NOON);
+    }
+
+    private UUID billing(Fixture actor, UUID contract, UUID service, int amount, String status, String allocationStatus,
+                         String createdAt) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO billing_installment (id, company_id, contract_id, due_on, status, created_at)
-                VALUES (?, ?, ?, DATE '2026-10-31', ?, TIMESTAMPTZ '2026-10-01 12:00:00Z')
-                """, id, actor.companyId(), contract, status);
+                VALUES (?, ?, ?, DATE '2026-10-31', ?, CAST(? AS TIMESTAMPTZ))
+                """, id, actor.companyId(), contract, status, createdAt);
         jdbc.update("""
                 INSERT INTO billing_allocation (id, company_id, billing_installment_id, contract_id, contract_service_id,
                     allocated_amount, status, allocation_type)
@@ -1751,13 +1783,18 @@ class WorkforcePersistenceIntegrationTest extends AbstractPostgresIntegrationTes
     }
 
     private UUID payable(Fixture actor, UUID work, UUID contract, UUID tax, String scope, int amount, String currency) {
+        return payable(actor, work, contract, tax, scope, amount, currency, NOON);
+    }
+
+    private UUID payable(Fixture actor, UUID work, UUID contract, UUID tax, String scope, int amount, String currency,
+                         String createdAt) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO payable_financial_group (id, company_id) VALUES (?, ?)", id, actor.companyId());
         jdbc.update("""
                 INSERT INTO payable (id, company_id, financial_group_id, financial_scope, work_id, contract_id, tax_obligation_id,
                     reference, due_on, original_amount, currency, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'fixture', DATE '2026-10-31', ?, ?, TIMESTAMPTZ '2026-10-01 12:00:00Z')
-                """, id, actor.companyId(), id, scope, work, contract, tax, amount, currency);
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'fixture', DATE '2026-10-31', ?, ?, CAST(? AS TIMESTAMPTZ))
+                """, id, actor.companyId(), id, scope, work, contract, tax, amount, currency, createdAt);
         return id;
     }
 
